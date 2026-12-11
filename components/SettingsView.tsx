@@ -1,0 +1,420 @@
+'use client';
+
+import React, { useRef, useState } from 'react';
+import {
+  Download,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Share2,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { db } from '@/lib/db';
+import {
+  exportFullJsonBackup,
+  exportToCSV,
+  exportToExcel,
+  importFromSpreadsheet,
+  restoreFullJsonBackup,
+} from '@/lib/excel';
+import { CATEGORY_ICON_NAMES, COLOR_PALETTE, DynamicIcon } from '@/lib/icons';
+import { hashPin } from '@/lib/smart-suggest';
+import type { AppSettings, Category } from '@/lib/types';
+
+interface Props {
+  categories: Category[];
+  settings: AppSettings;
+}
+
+const CURRENCIES = ['Rs', 'PKR', '$', '€', '£', 'AED', 'SAR', '₹'];
+
+export function SettingsView({ categories, settings }: Props) {
+  const [statusMsg, setStatusMsg] = useState('');
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catType, setCatType] = useState<'expense' | 'income'>('expense');
+  const [catName, setCatName] = useState('');
+  const [catIcon, setCatIcon] = useState('Tag');
+  const [catColor, setCatColor] = useState(COLOR_PALETTE[0]);
+
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+
+  const importSheetRef = useRef<HTMLInputElement>(null);
+  const restoreJsonRef = useRef<HTMLInputElement>(null);
+
+  const updateSettings = async (patch: Partial<AppSettings>) => {
+    if (settings.id != null) {
+      await db.settings.update(settings.id, patch);
+    }
+  };
+
+  const handleImportSheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await importFromSpreadsheet(file);
+      setStatusMsg(`Imported ${res.imported} transactions successfully!`);
+    } catch {
+      setStatusMsg('Could not import file. Make sure it is a valid .xlsx or .csv.');
+    }
+    e.target.value = '';
+  };
+
+  const handleRestoreJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await restoreFullJsonBackup(file);
+      setStatusMsg(`Restored ${res.imported} transactions from backup!`);
+    } catch {
+      setStatusMsg('Invalid backup JSON file.');
+    }
+    e.target.value = '';
+  };
+
+  const handleSaveCategory = async () => {
+    if (!catName.trim()) return;
+    await db.categories.add({
+      name: catName.trim(),
+      type: catType,
+      icon: catIcon,
+      color: catColor,
+    });
+    setCatName('');
+    setCatModalOpen(false);
+  };
+
+  const handleSavePin = async () => {
+    if (!/^\d{4}$/.test(pinInput)) {
+      setStatusMsg('PIN must be exactly 4 digits.');
+      return;
+    }
+    const h = await hashPin(pinInput);
+    await updateSettings({ pinHash: h });
+    setPinInput('');
+    setPinModalOpen(false);
+    setStatusMsg('4-digit PIN lock enabled!');
+  };
+
+  const handleShare = async () => {
+    const url = window.location.origin;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Money Tracker PWA',
+          text: 'Fast, private, ad-free personal Money Tracker. Each person’s data stays 100% private on their own device.',
+          url,
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    setStatusMsg('App link copied! Share it with your friends.');
+  };
+
+  return (
+    <div className="space-y-4">
+      {statusMsg && (
+        <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 px-4 py-2.5 rounded-2xl text-xs font-medium flex items-center justify-between">
+          <span>{statusMsg}</span>
+          <button type="button" onClick={() => setStatusMsg('')}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Excel & Google Sheets */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-3">
+        <div className="flex items-center gap-2">
+          <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Excel, CSV & Google Sheets (100% Free)
+          </h3>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => exportToExcel(settings.currency)}
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-emerald-500 text-white text-xs font-semibold"
+          >
+            <Download className="w-4 h-4" /> Export .xlsx
+          </button>
+          <button
+            type="button"
+            onClick={exportToCSV}
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold"
+          >
+            <Download className="w-4 h-4" /> Google Sheets CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => importSheetRef.current?.click()}
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold"
+          >
+            <Upload className="w-4 h-4" /> Import Excel/CSV
+          </button>
+          <button
+            type="button"
+            onClick={exportFullJsonBackup}
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold"
+          >
+            <Download className="w-4 h-4" /> Full Backup (.json)
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => restoreJsonRef.current?.click()}
+          className="w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+        >
+          Restore from Full Backup (.json)
+        </button>
+        <input
+          ref={importSheetRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          onChange={handleImportSheet}
+          className="hidden"
+        />
+        <input
+          ref={restoreJsonRef}
+          type="file"
+          accept=".json"
+          onChange={handleRestoreJson}
+          className="hidden"
+        />
+      </div>
+
+      {/* Categories */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Categories ({categories.length})
+          </h3>
+          <button
+            type="button"
+            onClick={() => setCatModalOpen(true)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5" /> New Category
+          </button>
+        </div>
+        <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+          {categories.map((c) => (
+            <div
+              key={c.id}
+              className="py-2 flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-white"
+                  style={{ backgroundColor: c.color }}
+                >
+                  <DynamicIcon name={c.icon} className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                    {c.name}
+                  </div>
+                  <div className="text-[10px] uppercase text-slate-400">
+                    {c.type}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => c.id != null && db.categories.delete(c.id)}
+                className="p-1.5 text-slate-400 hover:text-rose-500"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Security & Preferences */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-3">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-emerald-500" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Security & Preferences
+          </h3>
+        </div>
+
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-slate-600 dark:text-slate-300">Currency</span>
+          <select
+            value={settings.currency}
+            onChange={(e) => updateSettings({ currency: e.target.value })}
+            className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold"
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-slate-600 dark:text-slate-300">Theme</span>
+          <select
+            value={settings.theme}
+            onChange={(e) =>
+              updateSettings({
+                theme: e.target.value as AppSettings['theme'],
+              })
+            }
+            className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold"
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <Lock className="w-4 h-4 text-slate-400" /> 4-Digit App PIN
+          </span>
+          {settings.pinHash ? (
+            <button
+              type="button"
+              onClick={() => updateSettings({ pinHash: null })}
+              className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-semibold"
+            >
+              Remove PIN
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPinModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+            >
+              Set PIN
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleShare}
+          className="w-full py-2.5 rounded-2xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2"
+        >
+          <Share2 className="w-4 h-4" /> Share App with Friends (100% Isolated Data)
+        </button>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Privacy Guarantee: Every person’s data is stored locally on their own device. Zero servers, zero ads, zero data mixing.
+        </p>
+      </div>
+
+      {/* Add Category Modal */}
+      {catModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-sm space-y-3.5 shadow-xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">New Category</h3>
+              <button type="button" onClick={() => setCatModalOpen(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {(['expense', 'income'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setCatType(t)}
+                  className={`py-2 rounded-xl text-xs font-semibold capitalize ${
+                    catType === t
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder="Category Name"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm"
+            />
+            <div className="flex flex-wrap gap-2">
+              {COLOR_PALETTE.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCatColor(c)}
+                  className={`w-6 h-6 rounded-full ${
+                    catColor === c ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+            <div className="grid grid-cols-6 gap-2 max-h-40 overflow-y-auto p-1">
+              {CATEGORY_ICON_NAMES.map((ic) => (
+                <button
+                  key={ic}
+                  type="button"
+                  onClick={() => setCatIcon(ic)}
+                  className={`p-2 rounded-xl flex items-center justify-center border ${
+                    catIcon === ic
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
+                      : 'border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <DynamicIcon name={ic} className="w-4 h-4" />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveCategory}
+              className="w-full py-2.5 rounded-xl bg-emerald-500 text-white font-semibold text-sm"
+            >
+              Add Category
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Set PIN Modal */}
+      {pinModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-xs space-y-3.5 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">Set 4-Digit PIN</h3>
+              <button type="button" onClick={() => setPinModalOpen(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="••••"
+              className="w-full text-center tracking-[0.5em] text-xl font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5"
+            />
+            <button
+              type="button"
+              onClick={handleSavePin}
+              className="w-full py-2.5 rounded-xl bg-emerald-500 text-white font-semibold text-sm"
+            >
+              Enable PIN Lock
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

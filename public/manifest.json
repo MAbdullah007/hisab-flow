@@ -1,0 +1,19 @@
+{
+  "name": "HisabFlow — Smart Money Tracker",
+  "short_name": "HisabFlow",
+  "description": "Fast, private, ad-free personal expense & income tracker.",
+  "start_url": "/hisab-flow/",
+  "scope": "/hisab-flow/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#10b981",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/hisab-flow/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
