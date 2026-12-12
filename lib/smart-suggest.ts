@@ -1,8 +1,14 @@
-import type { TitleSuggestion, Transaction, TransactionType } from './types';
+import type {
+  Account,
+  Budget,
+  Category,
+  TitleSuggestion,
+  Transaction,
+  TransactionType,
+} from './types';
 
 /**
  * Builds ranked smart autocomplete suggestions from past transactions.
- * Matches prefix first, then substring, ranked by frequency and recency.
  */
 export function getTitleSuggestions(
   query: string,
@@ -61,37 +67,224 @@ export function getTitleSuggestions(
 }
 
 /**
- * Parses natural voice phrases like "250 chaye", "biryani 450", or "1,500 petrol".
+ * Smart Roman Urdu + English voice entry parser.
+ * Example: "yaar chaye add kar do office expense ki category ke andar 250 rupay laga lo"
+ * -> { amount: 250, title: "Chaye", categoryName: "Office Expense" }
  */
-export function parseVoiceInput(transcript: string): {
+export function parseSmartVoiceEntry(
+  transcript: string,
+  categories: Category[],
+  accounts: Account[]
+): {
   amount?: number;
   title: string;
+  matchedCategoryId?: number;
+  newCategoryName?: string;
+  matchedAccountId?: number;
+  typeHint?: 'expense' | 'income';
 } {
-  const clean = transcript.trim();
-  if (!clean) return { title: '' };
+  let working = transcript.trim();
+  if (!working) return { title: '' };
 
-  // Match numbers (including commas/decimals) anywhere in the transcript
-  const numberMatch = clean.match(/(\d[\d,]*(\.\d+)?)/);
-  if (!numberMatch) {
-    return { title: clean };
+  let typeHint: 'expense' | 'income' | undefined;
+  if (/\b(income|salary|mila|mile|aaye|kamaya|received|bonus)\b/i.test(working)) {
+    typeHint = 'income';
   }
 
-  const rawNum = numberMatch[1].replace(/,/g, '');
-  const amount = parseFloat(rawNum);
-  const title = clean
-    .replace(numberMatch[0], '')
-    .replace(/\b(rs|rupees|pkr|inr|usd)\b/gi, '')
+  // 1. Extract amount
+  let amount: number | undefined;
+  const numMatch = working.match(/(\d[\d,]*(\.\d+)?)/);
+  if (numMatch) {
+    const parsed = parseFloat(numMatch[1].replace(/,/g, ''));
+    if (Number.isFinite(parsed) && parsed > 0) amount = parsed;
+    working = working.replace(numMatch[0], ' ');
+  }
+
+  // 2. Match Account if spoken
+  let matchedAccountId: number | undefined;
+  for (const acc of accounts) {
+    const accLower = acc.name.toLowerCase();
+    const accWords = accLower.split(/\s+/);
+    if (
+      working.toLowerCase().includes(accLower) ||
+      accWords.some((w) => w.length > 2 && working.toLowerCase().includes(w))
+    ) {
+      matchedAccountId = acc.id;
+      working = working.replace(new RegExp(acc.name, 'gi'), ' ');
+      break;
+    }
+  }
+
+  // 3. Extract explicit "... ki/ke/ka category" phrase if spoken
+  let matchedCategoryId: number | undefined;
+  let newCategoryName: string | undefined;
+
+  const catPhraseMatch = working.match(
+    /(?:in|into|under|ki|ke|ka)?\s*([a-zA-Z0-9\s&/-]{2,30}?)\s+(?:ki|ke|ka)?\s*category(?:\s+(?:ke\s+andar|mein|me|main))?/i
+  );
+
+  if (catPhraseMatch) {
+    const rawCat = catPhraseMatch[1]
+      .replace(/\b(add|kar|do|karo|daal|likh|yaar|bhai|please|in|into|under|ki|ke|ka|mein|me)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (rawCat.length >= 2) {
+      const existing = categories.find(
+        (c) =>
+          c.name.toLowerCase() === rawCat.toLowerCase() ||
+          c.name.toLowerCase().includes(rawCat.toLowerCase()) ||
+          rawCat.toLowerCase().includes(c.name.toLowerCase())
+      );
+      if (existing?.id != null) {
+        matchedCategoryId = existing.id;
+      } else {
+        newCategoryName = rawCat
+          .split(' ')
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+      }
+      working = working.replace(catPhraseMatch[0], ' ');
+    }
+  }
+
+  // Fallback: check if any existing category name appears directly in the sentence
+  if (!matchedCategoryId && !newCategoryName) {
+    const lowerWork = working.toLowerCase();
+    for (const cat of categories) {
+      if (lowerWork.includes(cat.name.toLowerCase())) {
+        matchedCategoryId = cat.id;
+        working = working.replace(new RegExp(cat.name, 'gi'), ' ');
+        break;
+      }
+    }
+  }
+
+  // 4. Strip Roman Urdu & English filler words so only the clean item title remains
+  const fillerRegex =
+    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|entry|record|expense|kharcha|ki|ke|ka|ko|se|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupees|rs|pkr|inr|usd|wala|wali|wale|ek|do|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas)\b/gi;
+
+  let cleanTitle = working
+    .replace(fillerRegex, ' ')
+    .replace(/\b(ki|ke|ka|mein|me|par|pe|add|do|kar)\b/gi, ' ')
+    .replace(/[^\w\s&/-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
+  if (cleanTitle) {
+    cleanTitle = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
+  }
+
   return {
-    amount: Number.isFinite(amount) && amount > 0 ? amount : undefined,
-    title: title || clean,
+    amount,
+    title: cleanTitle || transcript.trim(),
+    matchedCategoryId,
+    newCategoryName,
+    matchedAccountId,
+    typeHint,
   };
 }
 
 /**
- * Simple SHA-256 hash for local 4-digit PIN lock (never stored in plaintext).
+ * Answers Roman Urdu / English voice questions about spending, categories, and budgets.
+ */
+export function answerVoiceQuestion(
+  question: string,
+  transactions: Transaction[],
+  categories: Category[],
+  budgets: Budget[],
+  currency = 'Rs'
+): string {
+  const q = question.toLowerCase().trim();
+  const now = new Date();
+  const thisMonth = now.toISOString().slice(0, 7);
+  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+  const monthTx = transactions.filter((t) => t.date.startsWith(thisMonth));
+  const lastMonthTx = transactions.filter((t) => t.date.startsWith(lastMonth));
+
+  // Check if user is asking about total monthly expense / income / balance
+  if (
+    /\b(total|poora|kul|balance|income|kamai)\b/i.test(q) &&
+    !categories.some((c) => q.includes(c.name.toLowerCase()))
+  ) {
+    const exp = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const inc = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const bal = inc - exp;
+    return `Is mahine aapka total kharcha ${currency} ${exp.toLocaleString()} hai aur income ${currency} ${inc.toLocaleString()} hai. Net balance ${currency} ${bal.toLocaleString()} bacha hai.`;
+  }
+
+  // Check if user is asking about a specific category
+  const matchedCat = categories.find((c) =>
+    q.includes(c.name.toLowerCase()) ||
+    c.name
+      .toLowerCase()
+      .split(/\s+|&|\//)
+      .some((w) => w.length > 2 && q.includes(w))
+  );
+
+  if (matchedCat && /\b(budget|limit|category)\b/i.test(q)) {
+    const spent = monthTx
+      .filter((t) => t.type === 'expense' && t.categoryId === matchedCat.id)
+      .reduce((s, t) => s + t.amount, 0);
+    const b = budgets.find((x) => x.categoryId === matchedCat.id)?.amount ?? 0;
+    if (b > 0) {
+      const rem = b - spent;
+      return rem >= 0
+        ? `${matchedCat.name} par is mahine ${currency} ${spent.toLocaleString()} kharch hue hain. ${currency} ${b.toLocaleString()} ke budget mein se ${currency} ${rem.toLocaleString()} bache hain.`
+        : `${matchedCat.name} par ${currency} ${spent.toLocaleString()} kharch ho chuke hain — budget ${currency} ${Math.abs(rem).toLocaleString()} exceed ho gaya hai.`;
+    }
+    return `Is mahine ${matchedCat.name} par total ${currency} ${spent.toLocaleString()} kharcha hua hai (koi budget limit set nahi hai).`;
+  }
+
+  // Otherwise extract keyword (e.g. "chaye", "biryani", "petrol")
+  const stopWords =
+    /\b(yaar|bhai|batao|bata|kitna|kitne|kitni|kharcha|bill|hua|hai|hain|par|pe|mein|me|is|mahine|month|aaj|total|how|much|spent|on|the|ka|ki|ke|aaya|aya|gaya)\b/gi;
+  const keyword = q.replace(stopWords, ' ').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  if (keyword.length >= 2) {
+    const thisMatches = monthTx.filter(
+      (t) =>
+        t.title.toLowerCase().includes(keyword) ||
+        t.description.toLowerCase().includes(keyword)
+    );
+    const lastMatches = lastMonthTx.filter(
+      (t) =>
+        t.title.toLowerCase().includes(keyword) ||
+        t.description.toLowerCase().includes(keyword)
+    );
+    const thisSum = thisMatches.reduce((s, t) => s + t.amount, 0);
+    const lastSum = lastMatches.reduce((s, t) => s + t.amount, 0);
+
+    if (thisMatches.length > 0) {
+      let msg = `Is mahine "${keyword}" par total ${currency} ${thisSum.toLocaleString()} kharcha hua hai (${thisMatches.length} baar).`;
+      if (lastSum > 0) {
+        const diffPct = Math.round(((thisSum - lastSum) / lastSum) * 100);
+        msg +=
+          diffPct > 0
+            ? ` Pichle mahine ${currency} ${lastSum.toLocaleString()} tha — is baar ${diffPct}% zyada hai.`
+            : ` Pichle mahine ${currency} ${lastSum.toLocaleString()} tha — is baar ${Math.abs(diffPct)}% kam hai.`;
+      }
+      return msg;
+    }
+
+    // Check all-time if none this month
+    const allMatches = transactions.filter((t) =>
+      t.title.toLowerCase().includes(keyword)
+    );
+    if (allMatches.length > 0) {
+      const allSum = allMatches.reduce((s, t) => s + t.amount, 0);
+      return `Is mahine "${keyword}" par koi kharcha nahi hai, lekin total history mein ${allMatches.length} baar ${currency} ${allSum.toLocaleString()} kharch hue hain.`;
+    }
+  }
+
+  const exp = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  return `Is mahine ab tak total ${currency} ${exp.toLocaleString()} kharcha hua hai. Aap kisi cheez ka naam bol kar bhi pooch sakte hain, jaise "chaye par kitna kharcha hua?".`;
+}
+
+/**
+ * Simple SHA-256 hash for local 4-digit PIN lock.
  */
 export async function hashPin(pin: string): Promise<string> {
   const encoder = new TextEncoder();
@@ -102,7 +295,7 @@ export async function hashPin(pin: string): Promise<string> {
 }
 
 /**
- * Compresses an image file/dataUrl client-side so receipts stay lightweight in IndexedDB.
+ * Compresses an image client-side so receipts stay lightweight in IndexedDB.
  */
 export function compressReceiptImage(file: File, maxWidth = 900): Promise<string> {
   return new Promise((resolve, reject) => {

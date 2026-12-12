@@ -22,7 +22,6 @@ import type { Transaction } from '@/lib/types';
 type Tab = 'records' | 'charts' | 'reports' | 'settings';
 
 export default function MoneyTrackerApp() {
-  const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('records');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -30,7 +29,7 @@ export default function MoneyTrackerApp() {
   const [unlocked, setUnlocked] = useState(false);
 
   useEffect(() => {
-    ensureSeeded().then(() => setReady(true));
+    ensureSeeded();
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/hisab-flow/sw.js').catch(() => {});
     }
@@ -61,19 +60,6 @@ export default function MoneyTrackerApp() {
       root.classList.toggle('dark', prefersDark);
     }
   }, [settings.theme]);
-
-  if (!ready) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg">
-            <Wallet className="w-6 h-6" />
-          </div>
-          <p className="text-sm font-medium text-slate-500">Loading Money Tracker...</p>
-        </div>
-      </div>
-    );
-  }
 
   if (settings.pinHash && !unlocked) {
     return (

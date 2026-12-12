@@ -2,18 +2,28 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   Calendar as CalendarIcon,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   Image as ImageIcon,
+  Mic,
+  MicOff,
   Search,
+  Sparkles,
   X,
-  ArrowLeftRight,
 } from 'lucide-react';
-import { db, formatCompactNumber, formatMoney } from '@/lib/db';
+import {
+  computeAccountBalances,
+  db,
+  formatCompactNumber,
+  formatMoney,
+} from '@/lib/db';
 import { DynamicIcon } from '@/lib/icons';
+import { answerVoiceQuestion } from '@/lib/smart-suggest';
 import type { Account, Budget, Category, Transaction } from '@/lib/types';
 
 interface Props {
@@ -31,6 +41,8 @@ const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
+
+const YEARS = [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030];
 
 function formatDayHeading(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -51,11 +63,18 @@ export function RecordsView({
 }: Props) {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth()); // 0-11
+  const [month, setMonth] = useState(now.getMonth());
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(now.getFullYear());
+
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  // AI Voice Q&A state
+  const [askingVoice, setAskingVoice] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState('');
 
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
 
@@ -66,6 +85,11 @@ export function RecordsView({
   const accMap = useMemo(
     () => new Map(accounts.map((a) => [a.id, a])),
     [accounts]
+  );
+
+  const accountBalances = useMemo(
+    () => computeAccountBalances(accounts, transactions),
+    [accounts, transactions]
   );
 
   const overallBudget = useMemo(
@@ -127,9 +151,8 @@ export function RecordsView({
     return Array.from(groups.entries());
   }, [displayedTransactions]);
 
-  // Calendar grid data for current selected month
   const calendarDays = useMemo(() => {
-    const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
+    const firstDay = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const dailyMap = new Map<string, { exp: number; inc: number }>();
     for (const tx of monthTransactions) {
@@ -171,26 +194,86 @@ export function RecordsView({
     }
   };
 
+  const handleVoiceAsk = () => {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        start: () => void;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        start: () => void;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setAiAnswer('Voice Q&A Chrome/Android browser mein support hota hai.');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    setAskingVoice(true);
+    setAiAnswer('Sun raha hoon... poochein e.g. "Chaye par kitna kharcha hua?"');
+
+    rec.onresult = (e) => {
+      const transcript = e.results[0]?.[0]?.transcript || '';
+      const reply = answerVoiceQuestion(
+        transcript,
+        transactions,
+        categories,
+        budgets,
+        currency
+      );
+      setAiAnswer(`"${transcript}" → ${reply}`);
+      setAskingVoice(false);
+    };
+    rec.onerror = () => {
+      setAiAnswer('Awaaz samajh nahi aayi, dobara try karein.');
+      setAskingVoice(false);
+    };
+    rec.onend = () => setAskingVoice(false);
+    rec.start();
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {/* Header Controls */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 rounded-2xl p-1">
+        <div className="flex items-center gap-0.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-1 shadow-2xs">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
-            className="p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
             aria-label="Previous month"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="px-2.5 text-sm font-semibold text-slate-900 dark:text-white min-w-[92px] text-center">
-            {MONTH_NAMES[month]} {year}
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setPickerYear(year);
+              setPickerOpen(true);
+            }}
+            className="px-2.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1"
+          >
+            <span>
+              {MONTH_NAMES[month]} {year}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          </button>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
-            className="p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
             aria-label="Next month"
           >
             <ChevronRight className="w-4 h-4" />
@@ -200,8 +283,21 @@ export function RecordsView({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={handleVoiceAsk}
+            className={`px-2.5 py-2 rounded-2xl inline-flex items-center gap-1 text-xs font-semibold transition ${
+              askingVoice
+                ? 'bg-rose-500 text-white animate-pulse'
+                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+            }`}
+            title="Ask AI about your spending"
+          >
+            {askingVoice ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            <span className="hidden sm:inline">Ask AI</span>
+          </button>
+          <button
+            type="button"
             onClick={toggleHideBalances}
-            className="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
+            className="p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300"
             title={hideBalances ? 'Show balances' : 'Hide balances'}
           >
             {hideBalances ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -209,10 +305,10 @@ export function RecordsView({
           <button
             type="button"
             onClick={() => setCalendarOpen((v) => !v)}
-            className={`p-2.5 rounded-2xl transition ${
+            className={`p-2 rounded-2xl border transition ${
               calendarOpen
-                ? 'bg-emerald-500 text-white'
-                : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                ? 'bg-emerald-500 border-emerald-500 text-white'
+                : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300'
             }`}
             title="Calendar view"
           >
@@ -224,10 +320,10 @@ export function RecordsView({
               setSearchOpen((v) => !v);
               setSearchQuery('');
             }}
-            className={`p-2.5 rounded-2xl transition ${
+            className={`p-2 rounded-2xl border transition ${
               searchOpen
-                ? 'bg-emerald-500 text-white'
-                : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                ? 'bg-emerald-500 border-emerald-500 text-white'
+                : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300'
             }`}
             title="Search all history"
           >
@@ -235,6 +331,23 @@ export function RecordsView({
           </button>
         </div>
       </div>
+
+      {/* AI Voice Answer Card */}
+      {aiAnswer && (
+        <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl px-4 py-3 flex items-start gap-2.5">
+          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+          <p className="text-xs font-medium text-emerald-950 dark:text-emerald-100 flex-1 leading-relaxed">
+            {aiAnswer}
+          </p>
+          <button
+            type="button"
+            onClick={() => setAiAnswer('')}
+            className="text-emerald-600 dark:text-emerald-400"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Search Bar */}
       {searchOpen && (
@@ -261,7 +374,7 @@ export function RecordsView({
       )}
 
       {/* Monthly Summary Card */}
-      <div className="grid grid-cols-3 gap-2.5 bg-slate-900 dark:bg-slate-900 text-white rounded-3xl p-4 shadow-sm border border-slate-800">
+      <div className="grid grid-cols-3 gap-2.5 bg-slate-900 text-white rounded-3xl p-4 shadow-sm border border-slate-800">
         <div>
           <div className="text-[11px] text-slate-400 font-medium">Expenses</div>
           <div className="text-base sm:text-lg font-bold text-rose-400 mt-0.5 truncate">
@@ -281,6 +394,36 @@ export function RecordsView({
           </div>
         </div>
       </div>
+
+      {/* Live Account Balances Strip */}
+      {accounts.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+          {accounts.map((acc) => {
+            const bal = acc.id != null ? accountBalances.get(acc.id) ?? 0 : 0;
+            return (
+              <div
+                key={acc.id}
+                className="shrink-0 flex items-center gap-2 px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800"
+              >
+                <div
+                  className="w-6 h-6 rounded-lg flex items-center justify-center text-white"
+                  style={{ backgroundColor: acc.color }}
+                >
+                  <DynamicIcon name={acc.icon} className="w-3.5 h-3.5" />
+                </div>
+                <div className="text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">
+                    {acc.name}:{' '}
+                  </span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {formatMoney(bal, currency, hideBalances)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Optional Calendar Grid */}
       {calendarOpen && (
@@ -354,7 +497,7 @@ export function RecordsView({
 
       {/* Daily Transactions List */}
       {groupedByDate.length === 0 ? (
-        <div className="text-center py-14 px-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/70 dark:border-slate-800">
+        <div className="text-center py-12 px-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/70 dark:border-slate-800">
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
             {searchQuery
               ? 'No matching transactions found.'
@@ -392,6 +535,8 @@ export function RecordsView({
                   const cat = tx.categoryId ? catMap.get(tx.categoryId) : undefined;
                   const acc = accMap.get(tx.accountId);
                   const toAcc = tx.toAccountId ? accMap.get(tx.toAccountId) : undefined;
+                  const iconColor =
+                    tx.type === 'transfer' ? '#3b82f6' : cat?.color || '#64748b';
 
                   return (
                     <button
@@ -401,12 +546,10 @@ export function RecordsView({
                       className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
                     >
                       <div
-                        className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shrink-0 mt-0.5"
+                        className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 mt-0.5"
                         style={{
-                          backgroundColor:
-                            tx.type === 'transfer'
-                              ? '#3b82f6'
-                              : cat?.color || '#64748b',
+                          backgroundColor: `${iconColor}18`,
+                          color: iconColor,
                         }}
                       >
                         {tx.type === 'transfer' ? (
@@ -457,6 +600,84 @@ export function RecordsView({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Direct Year + Month Jump Picker Modal */}
+      {pickerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-sm space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Jump to Year & Month
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="p-1 text-slate-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Year Chips */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {YEARS.map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => setPickerYear(y)}
+                  className={`py-2 rounded-xl text-xs font-bold transition ${
+                    pickerYear === y
+                      ? 'bg-slate-900 dark:bg-emerald-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+
+            {/* Month Grid */}
+            <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {MONTH_NAMES.map((mName, idx) => {
+                const isSelected = pickerYear === year && idx === month;
+                return (
+                  <button
+                    key={mName}
+                    type="button"
+                    onClick={() => {
+                      setYear(pickerYear);
+                      setMonth(idx);
+                      setSelectedDay(null);
+                      setPickerOpen(false);
+                    }}
+                    className={`py-2.5 rounded-xl text-xs font-semibold transition ${
+                      isSelected
+                        ? 'bg-emerald-500 text-white shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                    }`}
+                  >
+                    {mName}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const n = new Date();
+                setYear(n.getFullYear());
+                setMonth(n.getMonth());
+                setSelectedDay(null);
+                setPickerOpen(false);
+              }}
+              className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              Jump to Current Month ({MONTH_NAMES[now.getMonth()]} {now.getFullYear()})
+            </button>
+          </div>
         </div>
       )}
     </div>
