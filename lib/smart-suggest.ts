@@ -81,6 +81,7 @@ export function parseSmartVoiceEntry(
   matchedCategoryId?: number;
   newCategoryName?: string;
   matchedAccountId?: number;
+  parsedDate?: string;
   typeHint?: 'expense' | 'income';
 } {
   let working = transcript.trim();
@@ -89,6 +90,54 @@ export function parseSmartVoiceEntry(
   let typeHint: 'expense' | 'income' | undefined;
   if (/\b(income|salary|mila|mile|aaye|kamaya|received|bonus)\b/i.test(working)) {
     typeHint = 'income';
+  }
+
+  // 0. Extract Date if spoken ("aaj", "kal", "yesterday", "10 december", "5 dec", "5 tarikh")
+  let parsedDate: string | undefined;
+  const now = new Date();
+  if (/\b(yesterday|kal)\b/i.test(working)) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 1);
+    parsedDate = d.toISOString().slice(0, 10);
+    working = working.replace(/\b(yesterday|kal|ki\s+date|date)\b/gi, ' ');
+  } else if (/\b(parson)\b/i.test(working)) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 2);
+    parsedDate = d.toISOString().slice(0, 10);
+    working = working.replace(/\b(parson|ki\s+date|date)\b/gi, ' ');
+  } else if (/\b(today|aaj)\b/i.test(working)) {
+    parsedDate = now.toISOString().slice(0, 10);
+    working = working.replace(/\b(today|aaj|ki\s+date|date)\b/gi, ' ');
+  } else {
+    const monthNames: Record<string, number> = {
+      jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
+      apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6,
+      aug: 7, august: 7, sep: 8, september: 8, oct: 9, october: 9,
+      nov: 10, november: 10, dec: 11, december: 11,
+    };
+    const dmMatch = working.match(
+      /\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i
+    );
+    const mdMatch = working.match(
+      /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})\b/i
+    );
+    const tarikhMatch = working.match(/\b(\d{1,2})\s*(?:tarikh|tareekh)\b/i);
+
+    if (dmMatch) {
+      const day = Math.min(31, Math.max(1, parseInt(dmMatch[1], 10)));
+      const mon = monthNames[dmMatch[2].toLowerCase()];
+      parsedDate = `${now.getFullYear()}-${String(mon + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      working = working.replace(dmMatch[0], ' ');
+    } else if (mdMatch) {
+      const mon = monthNames[mdMatch[1].toLowerCase()];
+      const day = Math.min(31, Math.max(1, parseInt(mdMatch[2], 10)));
+      parsedDate = `${now.getFullYear()}-${String(mon + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      working = working.replace(mdMatch[0], ' ');
+    } else if (tarikhMatch) {
+      const day = Math.min(31, Math.max(1, parseInt(tarikhMatch[1], 10)));
+      parsedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      working = working.replace(tarikhMatch[0], ' ');
+    }
   }
 
   // 1. Extract amount
@@ -162,7 +211,7 @@ export function parseSmartVoiceEntry(
 
   // 4. Strip Roman Urdu & English filler words so only the clean item title remains
   const fillerRegex =
-    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|entry|record|expense|kharcha|ki|ke|ka|ko|se|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupees|rs|pkr|inr|usd|wala|wali|wale|ek|do|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas)\b/gi;
+    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|entry|record|expense|kharcha|date|ki|ke|ka|ko|se|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupees|rs|pkr|inr|usd|paise|paisa|wala|wali|wale|ek|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas)\b/gi;
 
   let cleanTitle = working
     .replace(fillerRegex, ' ')
@@ -181,6 +230,7 @@ export function parseSmartVoiceEntry(
     matchedCategoryId,
     newCategoryName,
     matchedAccountId,
+    parsedDate,
     typeHint,
   };
 }

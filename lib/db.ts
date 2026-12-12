@@ -97,9 +97,11 @@ export async function ensureSeeded(): Promise<void> {
       }
       if (setCount === 0) {
         await db.settings.add({
+          profileName: 'My Wallet',
           currency: 'Rs',
           hideBalances: false,
           theme: 'system',
+          fontSize: 'md',
           pinHash: null,
         });
       }

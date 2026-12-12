@@ -55,6 +55,25 @@ interface SpeechRecognitionLike {
   onend: (() => void) | null;
 }
 
+const PRESET_EXTRA_CATEGORIES: Array<Omit<Category, 'id'>> = [
+  { name: 'Entertainment', type: 'expense', icon: 'Music', color: '#8b5cf6' },
+  { name: 'Repairs & Maint.', type: 'expense', icon: 'Wrench', color: '#f97316' },
+  { name: 'Travel & Trips', type: 'expense', icon: 'Plane', color: '#06b6d4' },
+  { name: 'Clothing', type: 'expense', icon: 'ShoppingBag', color: '#ec4899' },
+  { name: 'Haircut & Salon', type: 'expense', icon: 'Scissors', color: '#f43f5e' },
+  { name: 'Electronics', type: 'expense', icon: 'Laptop', color: '#3b82f6' },
+  { name: 'Office Expense', type: 'expense', icon: 'Briefcase', color: '#64748b' },
+  { name: 'Charity / Zakat', type: 'expense', icon: 'HandCoins', color: '#10b981' },
+  { name: 'Friends & Outing', type: 'expense', icon: 'Users', color: '#f59e0b' },
+  { name: 'Vegetables & Fruit', type: 'expense', icon: 'ShoppingCart', color: '#84cc16' },
+  { name: 'Vehicle / Bike', type: 'expense', icon: 'Car', color: '#6366f1' },
+  { name: 'Internet / WiFi', type: 'expense', icon: 'Smartphone', color: '#0ea5e9' },
+  { name: 'Investments', type: 'income', icon: 'TrendingUp', color: '#10b981' },
+  { name: 'Rental Income', type: 'income', icon: 'Home', color: '#3b82f6' },
+  { name: 'Gift Received', type: 'income', icon: 'Gift', color: '#ec4899' },
+  { name: 'Refund / Cashback', type: 'income', icon: 'Coins', color: '#f59e0b' },
+];
+
 function evaluateExpression(expr: string): number {
   const cleaned = expr.replace(/[^0-9+\-*/.]/g, '');
   if (!cleaned) return 0;
@@ -119,17 +138,18 @@ export function AddTransactionModal({
   const [time, setTime] = useState(nowTime);
   const [receiptImage, setReceiptImage] = useState<string | undefined>(undefined);
   const [showCalc, setShowCalc] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceHint, setVoiceHint] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Quick inline "+ Category" creator
+  // Quick "+ New Category" sheet
   const [quickCatOpen, setQuickCatOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('Tag');
   const [newCatColor, setNewCatColor] = useState(COLOR_PALETTE[0]);
 
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
@@ -147,6 +167,7 @@ export function AddTransactionModal({
       setAmountExpr(String(editingTx.amount));
       setTitle(editingTx.title);
       setDescription(editingTx.description || '');
+      setShowNotes(Boolean(editingTx.description));
       setCategoryId(editingTx.categoryId);
       setAccountId(editingTx.accountId);
       setToAccountId(editingTx.toAccountId ?? accounts[1]?.id ?? accounts[0]?.id ?? 1);
@@ -158,6 +179,7 @@ export function AddTransactionModal({
       setAmountExpr('');
       setTitle('');
       setDescription('');
+      setShowNotes(false);
       const firstExpense = categories.find((c) => c.type === 'expense');
       setCategoryId(firstExpense?.id);
       setAccountId(accounts[0]?.id ?? 1);
@@ -167,14 +189,21 @@ export function AddTransactionModal({
       setReceiptImage(undefined);
     }
     setVoiceHint('');
-    // Auto-focus Title input on open
-    setTimeout(() => titleInputRef.current?.focus(), 60);
+    setTimeout(() => amountInputRef.current?.focus(), 60);
   }, [open, editingTx, defaultDate, categories, accounts]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
     [categories, type]
   );
+
+  const availablePresets = useMemo(() => {
+    const targetType = type === 'income' ? 'income' : 'expense';
+    const existingNames = new Set(categories.map((c) => c.name.toLowerCase()));
+    return PRESET_EXTRA_CATEGORIES.filter(
+      (p) => p.type === targetType && !existingNames.has(p.name.toLowerCase())
+    );
+  }, [categories, type]);
 
   useEffect(() => {
     if (type !== 'transfer' && !editingTx) {
@@ -185,14 +214,25 @@ export function AddTransactionModal({
     }
   }, [type, filteredCategories, categoryId, editingTx]);
 
+  // Only show suggestions matching current tab (Expense or Income), NEVER on Transfer
   const suggestions = useMemo(
-    () => getTitleSuggestions(title, transactions, type, 7),
+    () =>
+      type === 'transfer'
+        ? []
+        : getTitleSuggestions(title, transactions, type, 7),
     [title, transactions, type]
   );
 
   const computedAmount = useMemo(() => evaluateExpression(amountExpr), [amountExpr]);
 
   if (!open) return null;
+
+  const descriptionPlaceholder =
+    type === 'expense'
+      ? 'Description (e.g. Lunch at café, Chaye, Uber...)'
+      : type === 'income'
+      ? 'Description (e.g. Salary, Freelance, Client...)'
+      : 'Note (e.g. ATM Withdrawal, Bank Transfer...)';
 
   const applySuggestion = (s: TitleSuggestion) => {
     setTitle(s.title);
@@ -251,7 +291,7 @@ export function AddTransactionModal({
     rec.maxAlternatives = 1;
     recognitionRef.current = rec;
     setListening(true);
-    setVoiceHint('Bolien: e.g. "Chaye add kar do Office Expense ki category mein 250"');
+    setVoiceHint('Bolien: e.g. "Chaye 250 kal Office Expense ki category mein"');
 
     rec.onresult = async (event) => {
       const transcript = event.results[0]?.[0]?.transcript || '';
@@ -261,12 +301,13 @@ export function AddTransactionModal({
       if (parsed.title) setTitle(parsed.title);
       if (parsed.amount) setAmountExpr(String(parsed.amount));
       if (parsed.matchedAccountId) setAccountId(parsed.matchedAccountId);
+      if (parsed.parsedDate) setDate(parsed.parsedDate);
 
       let catInfo = '';
       if (parsed.matchedCategoryId) {
         setCategoryId(parsed.matchedCategoryId);
         const cname = categories.find((c) => c.id === parsed.matchedCategoryId)?.name;
-        if (cname) catInfo = ` · Category: ${cname}`;
+        if (cname) catInfo = ` · ${cname}`;
       } else if (parsed.newCategoryName) {
         const targetType = parsed.typeHint || (type === 'income' ? 'income' : 'expense');
         const newId = await db.categories.add({
@@ -276,10 +317,13 @@ export function AddTransactionModal({
           color: COLOR_PALETTE[categories.length % COLOR_PALETTE.length],
         });
         setCategoryId(newId);
-        catInfo = ` · New Category "${parsed.newCategoryName}" created!`;
+        catInfo = ` · New "${parsed.newCategoryName}" created`;
       }
 
-      setVoiceHint(`"${parsed.title}"${catInfo}`);
+      const dateInfo = parsed.parsedDate ? ` · ${parsed.parsedDate}` : '';
+      setVoiceHint(
+        `${parsed.title}${parsed.amount ? ` · ${currency} ${parsed.amount}` : ''}${catInfo}${dateInfo}`
+      );
       setListening(false);
     };
     rec.onerror = () => {
@@ -299,6 +343,12 @@ export function AddTransactionModal({
     } catch {
       setVoiceHint('Image attach nahi ho saki.');
     }
+  };
+
+  const handleAddPresetCategory = async (preset: Omit<Category, 'id'>) => {
+    const id = await db.categories.add(preset);
+    setCategoryId(id);
+    setQuickCatOpen(false);
   };
 
   const handleQuickCreateCategory = async () => {
@@ -407,71 +457,12 @@ export function AddTransactionModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          {/* Title (Auto-focused) + Voice Button */}
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <input
-                ref={titleInputRef}
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Title (e.g. Chaye, Biryani, Petrol...)"
-                className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-950"
-              />
-              <button
-                type="button"
-                onClick={handleVoiceToggle}
-                className={`px-3.5 rounded-2xl flex items-center gap-1.5 text-xs font-semibold transition shrink-0 ${
-                  listening
-                    ? 'bg-rose-500 text-white animate-pulse'
-                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
-                }`}
-                title="Bol kar entry karein"
-              >
-                {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                <span>Speak</span>
-              </button>
-            </div>
-
-            {voiceHint && (
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 px-1 font-medium">
-                {voiceHint}
-              </p>
-            )}
-
-            {/* Smart Autocomplete Chips */}
-            {suggestions.length > 0 && type !== 'transfer' && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                {suggestions.map((s) => (
-                  <button
-                    key={s.title}
-                    type="button"
-                    onClick={() => applySuggestion(s)}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-medium text-slate-700 dark:text-slate-200 transition"
-                  >
-                    <span>{s.title}</span>
-                    <span className="text-[10px] text-slate-400">×{s.count}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Unlimited Description right under Title */}
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Description / Notes (optional, koi character limit nahi)..."
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-950 resize-none"
-            />
-          </div>
-
-          {/* Clean Amount Input + Optional Calculator Toggle */}
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5">
+          {/* 1. Amount FIRST at the top */}
           <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-900 rounded-2xl px-4 py-2.5 border border-slate-200/80 dark:border-slate-800">
             <span className="text-sm font-bold text-slate-400">{currency}</span>
             <input
+              ref={amountInputRef}
               type="text"
               inputMode="decimal"
               value={amountExpr}
@@ -498,7 +489,76 @@ export function AddTransactionModal({
             </button>
           </div>
 
-          {/* Clear Account Pills (Cash vs Bank with live balance) */}
+          {/* 2. Description BELOW Amount + Speak button */}
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={descriptionPlaceholder}
+                className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-950"
+              />
+              <button
+                type="button"
+                onClick={handleVoiceToggle}
+                className={`px-3.5 rounded-2xl flex items-center gap-1.5 text-xs font-semibold transition shrink-0 ${
+                  listening
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                }`}
+                title="Bol kar entry karein"
+              >
+                {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                <span>Speak</span>
+              </button>
+            </div>
+
+            {voiceHint && (
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 px-1 font-medium">
+                {voiceHint}
+              </p>
+            )}
+
+            {/* Smart Autocomplete Chips (strictly per Expense or Income) */}
+            {suggestions.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                {suggestions.map((s) => (
+                  <button
+                    key={s.title}
+                    type="button"
+                    onClick={() => applySuggestion(s)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-medium text-slate-700 dark:text-slate-200 transition"
+                  >
+                    <span>{s.title}</span>
+                    <span className="text-[10px] text-slate-400">×{s.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Expandable Extra Notes (keeps UI uncluttered) */}
+            {showNotes ? (
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Extra details / notes (optional, no character limit)..."
+                className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowNotes(true)}
+                className="text-[11px] font-medium text-slate-400 hover:text-emerald-600 px-1"
+              >
+                + Add detailed notes
+              </button>
+            )}
+          </div>
+
+          {/* 3. Account Selector Pills / Transfer */}
           {type === 'transfer' ? (
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-slate-50 dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div>
@@ -508,7 +568,7 @@ export function AddTransactionModal({
                 <select
                   value={accountId}
                   onChange={(e) => setAccountId(Number(e.target.value))}
-                  className="w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-sm font-medium"
+                  className="w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-medium"
                 >
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -525,7 +585,7 @@ export function AddTransactionModal({
                 <select
                   value={toAccountId}
                   onChange={(e) => setToAccountId(Number(e.target.value))}
-                  className="w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-sm font-medium"
+                  className="w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-medium"
                 >
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -536,8 +596,7 @@ export function AddTransactionModal({
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              {/* Account Selector Pills */}
+            <div className="space-y-3.5">
               <div>
                 <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
                   Pay From / Account
@@ -577,7 +636,7 @@ export function AddTransactionModal({
                 </div>
               </div>
 
-              {/* Category Grid with + Add Category tile */}
+              {/* 4. Category Grid */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
@@ -592,59 +651,94 @@ export function AddTransactionModal({
                   </button>
                 </div>
 
+                {/* Preset + Custom Category Creator (with 4-4-4 Icon Grid) */}
                 {quickCatOpen && (
-                  <div className="mb-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-                    <input
-                      type="text"
-                      value={newCatName}
-                      onChange={(e) => setNewCatName(e.target.value)}
-                      placeholder="New category name..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-medium"
-                    />
-                    <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                      {COLOR_PALETTE.slice(0, 8).map((c) => (
+                  <div className="mb-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                    {availablePresets.length > 0 && (
+                      <div>
+                        <p className="text-[11px] font-semibold text-slate-500 mb-2">
+                          Quick Add Ready-Made Categories (1-tap)
+                        </p>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {availablePresets.slice(0, 8).map((p) => (
+                            <button
+                              key={p.name}
+                              type="button"
+                              onClick={() => handleAddPresetCategory(p)}
+                              className="flex flex-col items-center p-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-500 transition"
+                            >
+                              <div
+                                className="w-7 h-7 rounded-xl flex items-center justify-center mb-1"
+                                style={{ backgroundColor: `${p.color}20`, color: p.color }}
+                              >
+                                <DynamicIcon name={p.icon} className="w-3.5 h-3.5" />
+                              </div>
+                              <span className="text-[10px] font-medium text-center leading-tight line-clamp-2">
+                                {p.name}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        Or Create Custom Category
+                      </p>
+                      <input
+                        type="text"
+                        value={newCatName}
+                        onChange={(e) => setNewCatName(e.target.value)}
+                        placeholder="Category name..."
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-medium"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {COLOR_PALETTE.slice(0, 8).map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setNewCatColor(c)}
+                            className={`w-6 h-6 rounded-full ${
+                              newCatColor === c ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''
+                            }`}
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
+                      </div>
+                      {/* 4-column Icon Grid (4-4-4) */}
+                      <div className="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto p-0.5">
+                        {CATEGORY_ICON_NAMES.map((ic) => (
+                          <button
+                            key={ic}
+                            type="button"
+                            onClick={() => setNewCatIcon(ic)}
+                            className={`p-2.5 rounded-xl border flex items-center justify-center ${
+                              newCatIcon === ic
+                                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600'
+                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950'
+                            }`}
+                          >
+                            <DynamicIcon name={ic} className="w-4 h-4" />
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
                         <button
-                          key={c}
                           type="button"
-                          onClick={() => setNewCatColor(c)}
-                          className={`w-6 h-6 rounded-full shrink-0 ${
-                            newCatColor === c ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''
-                          }`}
-                          style={{ backgroundColor: c }}
-                        />
-                      ))}
-                    </div>
-                    <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                      {CATEGORY_ICON_NAMES.slice(0, 12).map((ic) => (
-                        <button
-                          key={ic}
-                          type="button"
-                          onClick={() => setNewCatIcon(ic)}
-                          className={`p-2 rounded-xl border shrink-0 ${
-                            newCatIcon === ic
-                              ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
-                              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950'
-                          }`}
+                          onClick={() => setQuickCatOpen(false)}
+                          className="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold"
                         >
-                          <DynamicIcon name={ic} className="w-3.5 h-3.5" />
+                          Cancel
                         </button>
-                      ))}
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setQuickCatOpen(false)}
-                        className="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleQuickCreateCategory}
-                        className="flex-1 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
-                      >
-                        Create & Select
-                      </button>
+                        <button
+                          type="button"
+                          onClick={handleQuickCreateCategory}
+                          className="flex-1 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
+                        >
+                          Create & Select
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -694,7 +788,7 @@ export function AddTransactionModal({
             </div>
           )}
 
-          {/* Date, Time & Receipt Photo */}
+          {/* 5. Date, Time & Receipt Photo */}
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="date"

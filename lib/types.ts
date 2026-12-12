@@ -65,9 +65,11 @@ export interface RecurringRule {
 
 export interface AppSettings {
   id?: number;
+  profileName?: string;
   currency: string;
   hideBalances: boolean;
   theme: 'system' | 'light' | 'dark';
+  fontSize?: 'sm' | 'md' | 'lg';
   pinHash: string | null;
 }
 

@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { db } from './db';
+import { computeAccountBalances, db } from './db';
 import type { Account, Category, Transaction, TransactionType } from './types';
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -22,34 +22,118 @@ export async function exportToExcel(currency = 'Rs') {
 
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
+  const liveBalances = computeAccountBalances(accounts, transactions);
+
+  // 1. Monthly Summary Sheet
+  const monthlyMap = new Map<string, { income: number; expense: number; count: number }>();
+  // 2. Category Monthly Summary Sheet
+  const catMonthlyMap = new Map<
+    string,
+    { month: string; category: string; type: string; total: number; count: number }
+  >();
+
+  for (const tx of transactions) {
+    const month = tx.date.slice(0, 7);
+    const mEntry = monthlyMap.get(month) || { income: 0, expense: 0, count: 0 };
+    mEntry.count += 1;
+    if (tx.type === 'income') mEntry.income += tx.amount;
+    if (tx.type === 'expense') mEntry.expense += tx.amount;
+    monthlyMap.set(month, mEntry);
+
+    if (tx.type !== 'transfer') {
+      const catName = tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Other';
+      const key = `${month}::${tx.type}::${catName}`;
+      const cEntry = catMonthlyMap.get(key) || {
+        month,
+        category: catName,
+        type: tx.type.toUpperCase(),
+        total: 0,
+        count: 0,
+      };
+      cEntry.total += tx.amount;
+      cEntry.count += 1;
+      catMonthlyMap.set(key, cEntry);
+    }
+  }
+
+  const monthlyRows = Array.from(monthlyMap.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([month, stats]) => ({
+      Month: month,
+      [`Total Income (${currency})`]: stats.income,
+      [`Total Expense (${currency})`]: stats.expense,
+      [`Net Balance (${currency})`]: stats.income - stats.expense,
+      'Total Entries': stats.count,
+    }));
+
+  const catMonthlyRows = Array.from(catMonthlyMap.values())
+    .sort((a, b) =>
+      b.month !== a.month ? b.month.localeCompare(a.month) : b.total - a.total
+    )
+    .map((r) => ({
+      Month: r.month,
+      Type: r.type,
+      Category: r.category,
+      [`Total (${currency})`]: r.total,
+      Entries: r.count,
+    }));
 
   const txRows = transactions.map((tx) => ({
     Date: tx.date,
     Time: tx.time || '12:00',
     Type: tx.type.toUpperCase(),
-    Title: tx.title,
-    Description: tx.description || '',
+    Description: tx.title,
+    Notes: tx.description || '',
     Category: tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer',
     Account: accMap.get(tx.accountId) || 'Cash',
     'To Account': tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
     [`Amount (${currency})`]: tx.amount,
   }));
 
-  const wb = XLSX.utils.book_new();
-  const wsTx = XLSX.utils.json_to_sheet(txRows);
-  XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
-
   const accRows = accounts.map((a) => ({
-    Name: a.name,
-    Type: a.type,
-    'Opening Balance': a.openingBalance,
+    Account: a.name,
+    Type: a.type.toUpperCase(),
+    [`Opening Balance (${currency})`]: a.openingBalance,
+    [`Current Balance (${currency})`]: a.id != null ? liveBalances.get(a.id) ?? 0 : 0,
     'Include In Net Worth': a.includeInNetWorth ? 'Yes' : 'No',
   }));
+
+  const wb = XLSX.utils.book_new();
+
+  const wsMonthly = XLSX.utils.json_to_sheet(
+    monthlyRows.length ? monthlyRows : [{ Info: 'No transactions yet' }]
+  );
+  wsMonthly['!cols'] = [{ wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 14 }];
+  XLSX.utils.book_append_sheet(wb, wsMonthly, 'Monthly Summary');
+
+  const wsCat = XLSX.utils.json_to_sheet(
+    catMonthlyRows.length ? catMonthlyRows : [{ Info: 'No category data yet' }]
+  );
+  wsCat['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 18 }, { wch: 10 }];
+  XLSX.utils.book_append_sheet(wb, wsCat, 'Category Summary');
+
+  const wsTx = XLSX.utils.json_to_sheet(
+    txRows.length ? txRows : [{ Info: 'No transactions yet' }]
+  );
+  wsTx['!cols'] = [
+    { wch: 12 },
+    { wch: 8 },
+    { wch: 10 },
+    { wch: 28 },
+    { wch: 26 },
+    { wch: 20 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 16 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
+
   const wsAcc = XLSX.utils.json_to_sheet(accRows);
+  wsAcc['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 22 }, { wch: 22 }, { wch: 20 }];
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
 
   const today = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `money-tracker-export-${today}.xlsx`);
+  XLSX.writeFile(wb, `hisabflow-report-${today}.xlsx`);
 }
 
 export async function exportToCSV() {
@@ -66,8 +150,8 @@ export async function exportToCSV() {
     Date: tx.date,
     Time: tx.time || '12:00',
     Type: tx.type,
-    Title: tx.title,
-    Description: tx.description || '',
+    Description: tx.title,
+    Notes: tx.description || '',
     Category: tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer',
     Account: accMap.get(tx.accountId) || 'Cash',
     ToAccount: tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
@@ -78,7 +162,7 @@ export async function exportToCSV() {
   const csv = XLSX.utils.sheet_to_csv(ws);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const today = new Date().toISOString().slice(0, 10);
-  downloadBlob(blob, `money-tracker-google-sheets-${today}.csv`);
+  downloadBlob(blob, `hisabflow-google-sheets-${today}.csv`);
 }
 
 function normalizeDate(raw: unknown): string {
@@ -113,7 +197,9 @@ function pickField(row: Record<string, unknown>, candidates: string[]): unknown 
 export async function importFromSpreadsheet(file: File): Promise<{ imported: number }> {
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array' });
-  const sheetName = wb.SheetNames[0];
+  const sheetName = wb.SheetNames.includes('Transactions')
+    ? 'Transactions'
+    : wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName]);
 
   if (!rows.length) return { imported: 0 };
@@ -157,11 +243,11 @@ export async function importFromSpreadsheet(file: File): Promise<{ imported: num
     else if (rawType.includes('transfer')) type = 'transfer';
 
     const title = String(
-      pickField(row, ['title', 'note', 'memo', 'item', 'name', 'remark']) ||
+      pickField(row, ['description', 'title', 'note', 'memo', 'item', 'name', 'remark']) ||
         'Imported entry'
     ).trim();
     const description = String(
-      pickField(row, ['description', 'details', 'comment']) || ''
+      pickField(row, ['notes', 'details', 'comment']) || ''
     ).trim();
     const date = normalizeDate(pickField(row, ['date', 'day', 'time']));
     const time = String(pickField(row, ['time']) || '12:00').slice(0, 5);
@@ -241,7 +327,7 @@ export async function exportFullJsonBackup() {
     type: 'application/json',
   });
   const today = new Date().toISOString().slice(0, 10);
-  downloadBlob(blob, `money-tracker-backup-${today}.json`);
+  downloadBlob(blob, `hisabflow-backup-${today}.json`);
 }
 
 export async function restoreFullJsonBackup(file: File): Promise<{ imported: number }> {

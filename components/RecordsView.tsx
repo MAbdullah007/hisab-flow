@@ -28,6 +28,7 @@ import type { Account, Budget, Category, Transaction } from '@/lib/types';
 
 interface Props {
   transactions: Transaction[];
+  isLoading?: boolean;
   categories: Category[];
   accounts: Account[];
   budgets: Budget[];
@@ -53,6 +54,7 @@ function formatDayHeading(dateStr: string): string {
 
 export function RecordsView({
   transactions,
+  isLoading = false,
   categories,
   accounts,
   budgets,
@@ -496,7 +498,16 @@ export function RecordsView({
       )}
 
       {/* Daily Transactions List */}
-      {groupedByDate.length === 0 ? (
+      {isLoading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-20 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 animate-pulse"
+            />
+          ))}
+        </div>
+      ) : groupedByDate.length === 0 ? (
         <div className="text-center py-12 px-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/70 dark:border-slate-800">
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
             {searchQuery

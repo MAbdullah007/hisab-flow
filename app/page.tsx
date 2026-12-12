@@ -35,7 +35,9 @@ export default function MoneyTrackerApp() {
     }
   }, []);
 
-  const transactions = useLiveQuery(() => db.transactions.toArray(), []) ?? [];
+  const transactionsRaw = useLiveQuery(() => db.transactions.toArray(), []);
+  const transactions = transactionsRaw ?? [];
+  const isHydrating = transactionsRaw === undefined;
   const categories = useLiveQuery(() => db.categories.toArray(), []) ?? [];
   const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? [];
   const budgets = useLiveQuery(() => db.budgets.toArray(), []) ?? [];
@@ -59,7 +61,10 @@ export default function MoneyTrackerApp() {
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       root.classList.toggle('dark', prefersDark);
     }
-  }, [settings.theme]);
+    const fontScale =
+      settings.fontSize === 'sm' ? '14px' : settings.fontSize === 'lg' ? '18px' : '16px';
+    root.style.fontSize = fontScale;
+  }, [settings.theme, settings.fontSize]);
 
   if (settings.pinHash && !unlocked) {
     return (
@@ -134,6 +139,7 @@ export default function MoneyTrackerApp() {
         {activeTab === 'records' && (
           <RecordsView
             transactions={transactions}
+            isLoading={isHydrating}
             categories={categories}
             accounts={accounts}
             budgets={budgets}

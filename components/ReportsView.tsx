@@ -744,17 +744,17 @@ export function ReportsView({
               ))}
             </div>
             <input
-              type="text"
-              value={debtPerson}
-              onChange={(e) => setDebtPerson(e.target.value)}
-              placeholder="Person Name"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-            />
-            <input
               type="number"
               value={debtAmount}
               onChange={(e) => setDebtAmount(e.target.value)}
               placeholder="Amount"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm"
+            />
+            <input
+              type="text"
+              value={debtPerson}
+              onChange={(e) => setDebtPerson(e.target.value)}
+              placeholder="Person Name"
               className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm"
             />
             <input
