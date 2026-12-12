@@ -92,7 +92,7 @@ export default function MoneyTrackerApp() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-24 md:pb-10">
       {/* Top App Bar */}
-      <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800/80">
+      <header className="sticky top-0 z-30 bg-white dark:bg-slate-950 border-b border-slate-200/70 dark:border-slate-800/80">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-xs">
@@ -170,7 +170,7 @@ export default function MoneyTrackerApp() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-2 pb-safe">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-950 border-t border-slate-200/80 dark:border-slate-800 px-2 pb-safe">
         <div className="max-w-md mx-auto h-16 grid grid-cols-5 items-center">
           {navItems.slice(0, 2).map((item) => (
             <button
@@ -218,16 +218,18 @@ export default function MoneyTrackerApp() {
       </nav>
 
       {/* Add / Edit Transaction Modal */}
-      <AddTransactionModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        categories={categories}
-        accounts={accounts}
-        transactions={transactions}
-        currency={settings.currency}
-        editingTx={editingTx}
-        defaultDate={defaultDate}
-      />
+      {addModalOpen && (
+        <AddTransactionModal
+          open={addModalOpen}
+          onClose={() => setAddModalOpen(false)}
+          categories={categories}
+          accounts={accounts}
+          transactions={transactions}
+          currency={settings.currency}
+          editingTx={editingTx}
+          defaultDate={defaultDate}
+        />
+      )}
     </div>
   );
 }
