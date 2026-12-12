@@ -3,9 +3,13 @@
 import React from 'react';
 import {
   BookOpen,
+  Calendar,
+  Camera,
   FileSpreadsheet,
   Mic,
+  Plus,
   Smartphone,
+  Sparkles,
   Users,
   Wallet,
   X,
@@ -27,7 +31,7 @@ export function GuideModal({
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-emerald-500" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              HisabFlow — Setup & User Guide
+              HisabFlow — Quick Setup &amp; User Guide
             </h2>
           </div>
           <button
@@ -40,73 +44,112 @@ export function GuideModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs leading-relaxed">
-          {/* Step 1: Mobile Install */}
-          <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-2">
+          {/* 1. Install on Phone */}
+          <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Smartphone className="w-4 h-4 text-emerald-500" />
-              <span>1. Mobile par App ki Tarah Install Karein</span>
+              <span>1. Install Like a Native Mobile App</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300">
-              • <strong>Android (Chrome):</strong> Upar <code>⋮</code> (3 dots) dabayein → <strong>&ldquo;Install app&rdquo;</strong> ya <strong>&ldquo;Add to Home screen&rdquo;</strong> par click karein.
+              • <strong>Android (Chrome):</strong> Tap the <code>⋮</code> menu at top-right → tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
             </p>
             <p className="text-slate-600 dark:text-slate-300">
-              • <strong>iPhone (Safari):</strong> Neeche <strong>Share</strong> icon dabayein → <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
+              • <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> button at the bottom → tap <strong>Add to Home Screen</strong>.
             </p>
           </div>
 
-          {/* Step 2: Voice Commands */}
+          {/* 2. Fast Entry + Visual Mockup */}
+          <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <Plus className="w-4 h-4 text-emerald-500" />
+              <span>2. Adding Expenses, Income &amp; Transfers</span>
+            </div>
+            <div className="bg-white dark:bg-slate-950 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  Rs 250
+                </span>
+                <span className="text-slate-400">← Type amount first</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-600 inline-flex items-center gap-1">
+                  <Mic className="w-3 h-3" /> Speak
+                </span>
+                <span className="text-slate-400">← Or dictate with voice</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 inline-flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-emerald-500" /> 12 December 2026
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 inline-flex items-center gap-1">
+                  <Camera className="w-3 h-3 text-emerald-500" /> Receipt
+                </span>
+              </div>
+            </div>
+            <p className="text-slate-600 dark:text-slate-300">
+              Tap <strong>+ New Category</strong> inside the grid to pick from ready-made categories or create your own custom icon and color.
+            </p>
+          </div>
+
+          {/* 3. Smart Voice Commands */}
           <div className="bg-emerald-50/70 dark:bg-emerald-950/30 rounded-2xl p-4 border border-emerald-200/80 dark:border-emerald-800/60 space-y-2">
             <div className="flex items-center gap-2 text-sm font-bold text-emerald-950 dark:text-emerald-100">
               <Mic className="w-4 h-4 text-emerald-600" />
-              <span>2. Smart Voice Commands (Home &amp; Add Screen)</span>
+              <span>3. Voice Commands (Single, Multi-Item &amp; AI Q&amp;A)</span>
             </div>
             <p className="text-emerald-900 dark:text-emerald-200">
-              Home screen par <strong>Mic</strong> button daba kar aap seedha bol sakte hain:
+              Tap the <strong>Mic</strong> button on the Home screen and speak naturally in English or Roman Urdu:
             </p>
             <ul className="space-y-1.5 text-emerald-900 dark:text-emerald-200 list-disc pl-4">
               <li>
-                <strong>Add Expense:</strong> &ldquo;Add 500 rupees on food&rdquo; ya &ldquo;Chaye add karo 250 Office Expense ki category mein kal ki date par&rdquo; (missing category khud ban jayegi!)
+                <strong>Single Entry:</strong> &ldquo;Add 500 rupees on food&rdquo; or &ldquo;Tea 250 yesterday in Office Expense category&rdquo; (auto-creates missing categories!)
               </li>
               <li>
-                <strong>Add Income / Transfer:</strong> &ldquo;Salary 50000 income add karo&rdquo; ya &ldquo;Cash se Bank Account mein 5000 transfer karo&rdquo;
+                <strong>Multi-Item Entry:</strong> &ldquo;Tea 250, chips 100, and biryani 450 in food&rdquo; → adds all 3 items at once!
               </li>
               <li>
-                <strong>Ask AI (Hisaab Poochein):</strong> &ldquo;Is saal chaye par kitna kharcha hua?&rdquo; ya &ldquo;Is mahine total kharcha?&rdquo;
+                <strong>Ask Questions:</strong> &ldquo;How much did I spend on tea this year?&rdquo; or &ldquo;Is mahine total kharcha?&rdquo;
               </li>
               <li>
-                <strong>Delete / Move:</strong> &ldquo;Delete chaye&rdquo; ya &ldquo;Move chaye to Food category&rdquo;
+                <strong>Delete / Move:</strong> &ldquo;Delete tea&rdquo; or &ldquo;Move tea to Food category&rdquo;
               </li>
             </ul>
           </div>
 
-          {/* Step 3: Accounts & Udhaar */}
+          {/* 4. AI Insights & Accounts */}
           <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <Wallet className="w-4 h-4 text-blue-500" />
-              <span>3. Cash vs Bank Account &amp; Udhaar Logic</span>
+              <Sparkles className="w-4 h-4 text-amber-500" />
+              <span>4. AI Insights, Accounts &amp; Udhaar</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300">
-              • Home screen par <strong>Cash</strong> ya <strong>Bank Account</strong> par tap karke aap uska <strong>Opening Balance</strong> set kar sakte hain (agar Opening Balance 0 ho aur kharcha add karein to balance negative dikhta hai).
+              • <strong>AI Insights:</strong> Expand the <em>AI Insights</em> card on Home to see spending spikes vs. last month, month-end forecast, and your safe daily spend limit.
+            </p>
+            <p className="text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+              <span>
+                <strong>Accounts:</strong> Tap <strong>Cash</strong> or <strong>Bank Account</strong> on Home to update its Opening Balance or filter your transactions.
+              </span>
             </p>
             <p className="text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
               <Users className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
               <span>
-                <strong>Udhaar (Reports → Udhaar):</strong> Udhaar ko aapke monthly Expense/Income mein mix nahi kiya jata taa ke asli kharcha aur kamai accurate rahe.
+                <strong>Udhaar (Lent/Borrowed):</strong> Tracked separately under <em>Reports → Udhaar</em> so loans never distort your real monthly expenses.
               </span>
             </p>
           </div>
 
-          {/* Step 4: Excel & Privacy */}
+          {/* 5. Excel & Privacy */}
           <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
-              <span>4. 4-Sheet Excel Report &amp; 100% Privacy</span>
+              <span>5. 4-Sheet Excel Export, Import &amp; Privacy</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300">
-              • <strong>Settings → Excel Report (.xlsx)</strong> mein aapko 4 clean sheets milti hain: <em>Monthly Summary</em>, <em>Category Summary</em>, <em>Transactions</em>, aur <em>Accounts</em>.
+              • Go to <strong>Settings → Excel Report (.xlsx)</strong> to download a 4-sheet workbook (<em>Monthly Summary, Category Summary, Transactions, Accounts</em>) with built-in Excel filter dropdowns.
             </p>
             <p className="text-slate-600 dark:text-slate-300">
-              • Aapka data sirf aapke phone mein save hota hai—kisi server ya doosre dost ke saath kabhi mix nahi hota!
+              • <strong>100% Private:</strong> All data stays locally on your own device—zero servers, zero ads, and safe to share with friends.
             </p>
           </div>
         </div>

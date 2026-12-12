@@ -104,12 +104,14 @@ export async function exportToExcel(currency = 'Rs') {
     monthlyRows.length ? monthlyRows : [{ Info: 'No transactions yet' }]
   );
   wsMonthly['!cols'] = [{ wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 14 }];
+  if (wsMonthly['!ref']) wsMonthly['!autofilter'] = { ref: wsMonthly['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsMonthly, 'Monthly Summary');
 
   const wsCat = XLSX.utils.json_to_sheet(
     catMonthlyRows.length ? catMonthlyRows : [{ Info: 'No category data yet' }]
   );
   wsCat['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 18 }, { wch: 10 }];
+  if (wsCat['!ref']) wsCat['!autofilter'] = { ref: wsCat['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsCat, 'Category Summary');
 
   const wsTx = XLSX.utils.json_to_sheet(
@@ -126,10 +128,12 @@ export async function exportToExcel(currency = 'Rs') {
     { wch: 16 },
     { wch: 16 },
   ];
+  if (wsTx['!ref']) wsTx['!autofilter'] = { ref: wsTx['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
 
   const wsAcc = XLSX.utils.json_to_sheet(accRows);
   wsAcc['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 22 }, { wch: 22 }, { wch: 20 }];
+  if (wsAcc['!ref']) wsAcc['!autofilter'] = { ref: wsAcc['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
 
   const today = new Date().toISOString().slice(0, 10);
@@ -176,6 +180,10 @@ function normalizeDate(raw: unknown): string {
   }
   const str = String(raw || '').trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
   const d = new Date(str);
   if (!Number.isNaN(d.getTime())) {
     return d.toISOString().slice(0, 10);

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Eye,
   EyeOff,
   Image as ImageIcon,
@@ -23,7 +24,7 @@ import {
   formatMoney,
 } from '@/lib/db';
 import { DynamicIcon } from '@/lib/icons';
-import { executeHomeVoiceCommand } from '@/lib/smart-suggest';
+import { computeAIInsights, executeHomeVoiceCommand } from '@/lib/smart-suggest';
 import type { Account, Budget, Category, DebtRecord, Transaction } from '@/lib/types';
 
 interface Props {
@@ -85,6 +86,7 @@ export function RecordsView({
   const [askingVoice, setAskingVoice] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const [aiAnswer, setAiAnswer] = useState('');
+  const [insightsOpen, setInsightsOpen] = useState(false);
 
   useEffect(() => {
     if (!askingVoice) {
@@ -114,6 +116,11 @@ export function RecordsView({
   const overallBudget = useMemo(
     () => budgets.find((b) => b.categoryId === null)?.amount ?? 0,
     [budgets]
+  );
+
+  const aiInsights = useMemo(
+    () => computeAIInsights(transactions, categories, budgets, currency),
+    [transactions, categories, budgets, currency]
   );
 
   const udhaarSummary = useMemo(() => {
@@ -514,6 +521,49 @@ export function RecordsView({
             >
               Clear Filter ×
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Collapsible AI Insights Accordion (Zero Clutter) */}
+      {aiInsights.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setInsightsOpen((v) => !v)}
+            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              AI Insights ({aiInsights.length})
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-normal">
+              {insightsOpen ? 'Hide' : 'View'}
+              {insightsOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </button>
+          {insightsOpen && (
+            <div className="px-3.5 pb-3 space-y-2 border-t border-slate-100 dark:border-slate-800 pt-2.5">
+              {aiInsights.map((ins) => (
+                <div
+                  key={ins.id}
+                  className={`rounded-xl px-3 py-2 text-xs ${
+                    ins.kind === 'spike'
+                      ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200'
+                      : ins.kind === 'budget'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  <div className="font-semibold">{ins.title}</div>
+                  <div className="text-[11px] opacity-80 mt-0.5">{ins.detail}</div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

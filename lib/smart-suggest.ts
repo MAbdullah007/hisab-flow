@@ -312,62 +312,194 @@ export async function executeHomeVoiceCommand(
     }
   }
 
-  // 3. Add Expense / Income / Transfer command (if action verb OR amount is spoken, and not a question)
+  // 3. Multi-item OR Single-item Add Expense / Income / Transfer command
   const isQuestion = /\b(kitna|kitne|kitni|batao|bata|how\s+much|what|total)\b/i.test(lower);
   const hasAddVerb = /\b(add|daal|daalo|likh|likho|laga|lagao|lagalo|kardo|kar\s+do|bhej|transfer)\b/i.test(lower);
-  const parsed = parseSmartVoiceEntry(q, categories, accounts);
 
-  if (!isQuestion && (hasAddVerb || parsed.amount != null)) {
-    if (!parsed.amount || parsed.amount <= 0) {
+  // Split by comma, "phir", "uske baad", "then", or "aur"/"and" if multiple segments contain numbers
+  const rawSegments = q
+    .split(/,|\b(?:phir|uske\s+baad|then|aur|and)\b/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const segmentsWithAmounts = rawSegments.filter((s) => /\d+/.test(s));
+  const useMulti = !isQuestion && segmentsWithAmounts.length >= 2;
+
+  if (!isQuestion && (useMulti || hasAddVerb || /\d+/.test(q))) {
+    const chunks = useMulti ? segmentsWithAmounts : [q];
+    const addedSummaries: string[] = [];
+    const liveCategories = [...categories];
+
+    for (const chunk of chunks) {
+      const parsed = parseSmartVoiceEntry(chunk, liveCategories, accounts);
+      if (!parsed.amount || parsed.amount <= 0) continue;
+
+      const txType: TransactionType = parsed.typeHint || 'expense';
+      let catId = parsed.matchedCategoryId;
+      let catName = liveCategories.find((c) => c.id === catId)?.name || '';
+
+      if (txType !== 'transfer') {
+        if (!catId && parsed.newCategoryName) {
+          const newCat = {
+            name: parsed.newCategoryName,
+            type: txType,
+            icon: 'Tag',
+            color: COLOR_PALETTE[liveCategories.length % COLOR_PALETTE.length],
+          };
+          catId = await db.categories.add(newCat);
+          liveCategories.push({ ...newCat, id: catId });
+          catName = parsed.newCategoryName;
+        } else if (!catId) {
+          const fallbackCat = liveCategories.find((c) => c.type === txType);
+          catId = fallbackCat?.id;
+          catName = fallbackCat?.name || 'Other';
+        }
+      }
+
+      const accId = parsed.matchedAccountId ?? accounts[0]?.id ?? 1;
+      const toAccId =
+        txType === 'transfer'
+          ? parsed.toAccountId ?? accounts[1]?.id ?? accounts[0]?.id ?? 1
+          : undefined;
+      const txDate = parsed.parsedDate || new Date().toISOString().slice(0, 10);
+
+      await db.transactions.add({
+        type: txType,
+        amount: parsed.amount,
+        title: parsed.title || catName || 'Voice Entry',
+        description: '',
+        categoryId: txType === 'transfer' ? undefined : catId,
+        accountId: accId,
+        toAccountId: toAccId,
+        date: txDate,
+        time: new Date().toTimeString().slice(0, 5),
+        createdAt: Date.now(),
+      });
+
+      addedSummaries.push(
+        `${parsed.title} (${currency} ${parsed.amount.toLocaleString()}${catName ? ` · ${catName}` : ''})`
+      );
+    }
+
+    if (addedSummaries.length === 0) {
       return `Amount samajh nahi aaya. Bolien e.g. "Chaye add karo 250 rupay".`;
     }
-    const txType: TransactionType = parsed.typeHint || 'expense';
-    let catId = parsed.matchedCategoryId;
-    let catName = categories.find((c) => c.id === catId)?.name || '';
-
-    if (txType !== 'transfer') {
-      if (!catId && parsed.newCategoryName) {
-        catId = await db.categories.add({
-          name: parsed.newCategoryName,
-          type: txType,
-          icon: 'Tag',
-          color: COLOR_PALETTE[categories.length % COLOR_PALETTE.length],
-        });
-        catName = parsed.newCategoryName;
-      } else if (!catId) {
-        const fallbackCat = categories.find((c) => c.type === txType);
-        catId = fallbackCat?.id;
-        catName = fallbackCat?.name || 'Other';
-      }
+    if (addedSummaries.length === 1) {
+      return `Added: ${addedSummaries[0]}`;
     }
-
-    const accId = parsed.matchedAccountId ?? accounts[0]?.id ?? 1;
-    const toAccId =
-      txType === 'transfer'
-        ? parsed.toAccountId ?? accounts[1]?.id ?? accounts[0]?.id ?? 1
-        : undefined;
-    const txDate = parsed.parsedDate || new Date().toISOString().slice(0, 10);
-
-    await db.transactions.add({
-      type: txType,
-      amount: parsed.amount,
-      title: parsed.title || catName || 'Voice Entry',
-      description: '',
-      categoryId: txType === 'transfer' ? undefined : catId,
-      accountId: accId,
-      toAccountId: toAccId,
-      date: txDate,
-      time: new Date().toTimeString().slice(0, 5),
-      createdAt: Date.now(),
-    });
-
-    return `Added ${txType}: "${parsed.title}" · ${currency} ${parsed.amount.toLocaleString()}${
-      catName ? ` · ${catName}` : ''
-    } · ${formatReadableDate(txDate)}`;
+    return `Added ${addedSummaries.length} entries: ${addedSummaries.join(', ')}`;
   }
 
   // 4. Otherwise answer as an AI spending/budget question
   return answerVoiceQuestion(q, transactions, categories, budgets, currency);
+}
+
+export interface AIInsight {
+  id: string;
+  kind: 'spike' | 'forecast' | 'budget';
+  title: string;
+  detail: string;
+}
+
+/**
+ * Generates 100% free, offline AI spending insights from local IndexedDB data.
+ */
+export function computeAIInsights(
+  transactions: Transaction[],
+  categories: Category[],
+  budgets: Budget[],
+  currency = 'Rs'
+): AIInsight[] {
+  const insights: AIInsight[] = [];
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const dayOfMonth = Math.max(1, now.getDate());
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const remainingDays = Math.max(1, daysInMonth - dayOfMonth + 1);
+
+  const thisMonth = `${y}-${String(m + 1).padStart(2, '0')}`;
+  const prevDt = new Date(y, m - 1, 1);
+  const lastMonth = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}`;
+
+  const thisExp = transactions.filter(
+    (t) => t.type === 'expense' && t.date.startsWith(thisMonth)
+  );
+  const lastExp = transactions.filter(
+    (t) => t.type === 'expense' && t.date.startsWith(lastMonth)
+  );
+
+  const totalThisMonth = thisExp.reduce((s, t) => s + t.amount, 0);
+
+  // 1. Spending Spike Alert (highest % increase vs last month)
+  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const thisByCat = new Map<number, number>();
+  const lastByCat = new Map<number, number>();
+  for (const t of thisExp) {
+    if (t.categoryId != null) {
+      thisByCat.set(t.categoryId, (thisByCat.get(t.categoryId) ?? 0) + t.amount);
+    }
+  }
+  for (const t of lastExp) {
+    if (t.categoryId != null) {
+      lastByCat.set(t.categoryId, (lastByCat.get(t.categoryId) ?? 0) + t.amount);
+    }
+  }
+
+  let topSpike: { name: string; pct: number; cur: number; prev: number } | null = null;
+  for (const [catId, cur] of thisByCat.entries()) {
+    const prev = lastByCat.get(catId) ?? 0;
+    if (prev > 0 && cur > prev) {
+      const pct = Math.round(((cur - prev) / prev) * 100);
+      if (pct >= 15 && (!topSpike || pct > topSpike.pct)) {
+        topSpike = { name: catMap.get(catId) || 'Category', pct, cur, prev };
+      }
+    }
+  }
+  if (topSpike) {
+    insights.push({
+      id: 'spike',
+      kind: 'spike',
+      title: `Spending Spike: ${topSpike.name} (+${topSpike.pct}%)`,
+      detail: `${currency} ${topSpike.cur.toLocaleString()} spent this month vs ${currency} ${topSpike.prev.toLocaleString()} last month.`,
+    });
+  }
+
+  // 2. Month-End Forecast
+  if (totalThisMonth > 0) {
+    const dailyAvg = totalThisMonth / dayOfMonth;
+    const projected = Math.round(dailyAvg * daysInMonth);
+    insights.push({
+      id: 'forecast',
+      kind: 'forecast',
+      title: `Month-End Forecast: ~${currency} ${projected.toLocaleString()}`,
+      detail: `Based on your current pace of ${currency} ${Math.round(dailyAvg).toLocaleString()}/day.`,
+    });
+  }
+
+  // 3. Daily Safe Spend
+  const overallBudget = budgets.find((b) => b.categoryId === null)?.amount ?? 0;
+  if (overallBudget > 0) {
+    const remaining = overallBudget - totalThisMonth;
+    if (remaining > 0) {
+      const safeDaily = Math.floor(remaining / remainingDays);
+      insights.push({
+        id: 'budget',
+        kind: 'budget',
+        title: `Safe Daily Spend: ${currency} ${safeDaily.toLocaleString()}/day`,
+        detail: `${currency} ${remaining.toLocaleString()} left across ${remainingDays} remaining days.`,
+      });
+    } else {
+      insights.push({
+        id: 'budget',
+        kind: 'spike',
+        title: `Monthly Budget Exceeded by ${currency} ${Math.abs(remaining).toLocaleString()}`,
+        detail: `Your ${currency} ${overallBudget.toLocaleString()} monthly limit has been crossed.`,
+      });
+    }
+  }
+
+  return insights;
 }
 
 export function answerVoiceQuestion(
