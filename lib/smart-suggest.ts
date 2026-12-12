@@ -214,19 +214,22 @@ export function parseSmartVoiceEntry(
     const lowerWork = working.toLowerCase();
     for (const cat of categories) {
       const catWords = cat.name.toLowerCase().split(/\s+|&|\//).filter((w) => w.length >= 3);
-      if (
-        lowerWork.includes(cat.name.toLowerCase()) ||
-        catWords.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(lowerWork))
-      ) {
+      if (lowerWork.includes(cat.name.toLowerCase())) {
         matchedCategoryId = cat.id;
         working = working.replace(new RegExp(cat.name, 'gi'), ' ');
+        break;
+      }
+      const matchedWord = catWords.find((w) => new RegExp(`\\b${w}\\b`, 'i').test(lowerWork));
+      if (matchedWord) {
+        matchedCategoryId = cat.id;
+        working = working.replace(new RegExp(`\\b${matchedWord}\\b`, 'gi'), ' ');
         break;
       }
     }
   }
 
   const fillerRegex =
-    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|move|shift|delete|remove|hata|hatao|entry|record|expense|income|transfer|kharcha|date|ki|ke|ka|ko|se|to|from|on|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupees|rs|pkr|inr|usd|paise|paisa|wala|wali|wale|ek|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas)\b/gi;
+    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|move|shift|delete|remove|hata|hatao|rakh|rakho|rakhdo|bana|banao|banado|de|dena|le|lena|entry|record|expense|income|transfer|kharcha|date|tareek|tareekh|tarikh|keemat|qeemat|qimat|kimat|rakam|raqam|amount|price|uski|uska|uske|usky|iski|iska|iske|mere|meri|mera|apne|apni|apna|ki|ke|ka|ko|se|ne|na|ya|or|and|for|with|to|from|on|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupaye|rupiya|rupee|rupees|rs|pkr|inr|usd|paise|paisa|wala|wali|wale|ek|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas|toh|hi|hun|hoon|chahiye)\b/gi;
 
   let cleanTitle = working
     .replace(fillerRegex, ' ')
