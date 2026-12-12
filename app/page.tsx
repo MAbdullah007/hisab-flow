@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BarChart3,
+  HelpCircle,
   ListOrdered,
   PieChart,
   Plus,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AddTransactionModal } from '@/components/AddTransactionModal';
 import { ChartsView } from '@/components/ChartsView';
+import { GuideModal } from '@/components/GuideModal';
 import { PinLockScreen } from '@/components/PinLockScreen';
 import { RecordsView } from '@/components/RecordsView';
 import { ReportsView } from '@/components/ReportsView';
@@ -24,6 +26,7 @@ type Tab = 'records' | 'charts' | 'reports' | 'settings';
 export default function MoneyTrackerApp() {
   const [activeTab, setActiveTab] = useState<Tab>('records');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [defaultDate, setDefaultDate] = useState<string | undefined>(undefined);
   const [unlocked, setUnlocked] = useState(false);
@@ -102,9 +105,11 @@ export default function MoneyTrackerApp() {
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-xs">
               <Wallet className="w-4 h-4" />
-            </div>
+              <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </div>
             <span className="font-bold text-base tracking-tight">HisabFlow</span>
-          </div>
+            <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </div>
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-1">
@@ -124,14 +129,25 @@ export default function MoneyTrackerApp() {
             ))}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => openAddModal()}
-            className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-xs transition"
-          >
-            <Plus className="w-4 h-4" /> Add Entry
-          </button>
-        </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900"
+              title="Setup & User Guide"
+            >
+              <HelpCircle className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => openAddModal()}
+              className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" /> Add Entry
+            </button>
+          </div>
+          <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </div>
       </header>
 
       {/* Main Content */}
@@ -143,6 +159,7 @@ export default function MoneyTrackerApp() {
             categories={categories}
             accounts={accounts}
             budgets={budgets}
+            debts={debts}
             currency={settings.currency}
             hideBalances={settings.hideBalances}
             onEditTx={openEditModal}
@@ -203,7 +220,8 @@ export default function MoneyTrackerApp() {
             >
               <Plus className="w-6 h-6" />
             </button>
-          </div>
+            <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </div>
 
           {navItems.slice(2).map((item) => (
             <button
@@ -220,7 +238,8 @@ export default function MoneyTrackerApp() {
               <span>{item.label}</span>
             </button>
           ))}
-        </div>
+          <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </div>
       </nav>
 
       {/* Add / Edit Transaction Modal */}
@@ -236,6 +255,7 @@ export default function MoneyTrackerApp() {
           defaultDate={defaultDate}
         />
       )}
+      <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }

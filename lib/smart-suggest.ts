@@ -1,3 +1,5 @@
+import { COLOR_PALETTE } from './icons';
+import { db } from './db';
 import type {
   Account,
   Budget,
@@ -7,9 +9,18 @@ import type {
   TransactionType,
 } from './types';
 
-/**
- * Builds ranked smart autocomplete suggestions from past transactions.
- */
+export function formatReadableDate(dateStr: string): string {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3) return dateStr;
+  const [y, m, d] = parts;
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 export function getTitleSuggestions(
   query: string,
   transactions: Transaction[],
@@ -66,11 +77,6 @@ export function getTitleSuggestions(
   return filtered.slice(0, limit).map(({ lastCreatedAt: _unused, ...rest }) => rest);
 }
 
-/**
- * Smart Roman Urdu + English voice entry parser.
- * Example: "yaar chaye add kar do office expense ki category ke andar 250 rupay laga lo"
- * -> { amount: 250, title: "Chaye", categoryName: "Office Expense" }
- */
 export function parseSmartVoiceEntry(
   transcript: string,
   categories: Category[],
@@ -81,18 +87,21 @@ export function parseSmartVoiceEntry(
   matchedCategoryId?: number;
   newCategoryName?: string;
   matchedAccountId?: number;
+  toAccountId?: number;
   parsedDate?: string;
-  typeHint?: 'expense' | 'income';
+  typeHint?: TransactionType;
 } {
   let working = transcript.trim();
   if (!working) return { title: '' };
 
-  let typeHint: 'expense' | 'income' | undefined;
-  if (/\b(income|salary|mila|mile|aaye|kamaya|received|bonus)\b/i.test(working)) {
+  let typeHint: TransactionType | undefined;
+  if (/\b(transfer|bhej|bhejo|shift)\b/i.test(working)) {
+    typeHint = 'transfer';
+  } else if (/\b(income|salary|mila|mile|aaye|kamaya|received|bonus)\b/i.test(working)) {
     typeHint = 'income';
   }
 
-  // 0. Extract Date if spoken ("aaj", "kal", "yesterday", "10 december", "5 dec", "5 tarikh")
+  // Extract Date ("aaj", "kal", "yesterday", "12 december", "5 tarikh")
   let parsedDate: string | undefined;
   const now = new Date();
   if (/\b(yesterday|kal)\b/i.test(working)) {
@@ -140,7 +149,7 @@ export function parseSmartVoiceEntry(
     }
   }
 
-  // 1. Extract amount
+  // Extract amount
   let amount: number | undefined;
   const numMatch = working.match(/(\d[\d,]*(\.\d+)?)/);
   if (numMatch) {
@@ -149,8 +158,10 @@ export function parseSmartVoiceEntry(
     working = working.replace(numMatch[0], ' ');
   }
 
-  // 2. Match Account if spoken
+  // Match Accounts
   let matchedAccountId: number | undefined;
+  let toAccountId: number | undefined;
+  const foundAccounts: number[] = [];
   for (const acc of accounts) {
     const accLower = acc.name.toLowerCase();
     const accWords = accLower.split(/\s+/);
@@ -158,23 +169,24 @@ export function parseSmartVoiceEntry(
       working.toLowerCase().includes(accLower) ||
       accWords.some((w) => w.length > 2 && working.toLowerCase().includes(w))
     ) {
-      matchedAccountId = acc.id;
+      if (acc.id != null) foundAccounts.push(acc.id);
       working = working.replace(new RegExp(acc.name, 'gi'), ' ');
-      break;
     }
   }
+  if (foundAccounts.length >= 1) matchedAccountId = foundAccounts[0];
+  if (foundAccounts.length >= 2) toAccountId = foundAccounts[1];
 
-  // 3. Extract explicit "... ki/ke/ka category" phrase if spoken
+  // Extract explicit "... category" phrase
   let matchedCategoryId: number | undefined;
   let newCategoryName: string | undefined;
 
   const catPhraseMatch = working.match(
-    /(?:in|into|under|ki|ke|ka)?\s*([a-zA-Z0-9\s&/-]{2,30}?)\s+(?:ki|ke|ka)?\s*category(?:\s+(?:ke\s+andar|mein|me|main))?/i
+    /(?:in|into|under|to|ki|ke|ka)?\s*([a-zA-Z0-9\s&/-]{2,30}?)\s+(?:ki|ke|ka)?\s*category(?:\s+(?:ke\s+andar|mein|me|main))?/i
   );
 
   if (catPhraseMatch) {
     const rawCat = catPhraseMatch[1]
-      .replace(/\b(add|kar|do|karo|daal|likh|yaar|bhai|please|in|into|under|ki|ke|ka|mein|me)\b/gi, ' ')
+      .replace(/\b(add|kar|do|karo|daal|likh|move|yaar|bhai|please|in|into|under|to|ki|ke|ka|mein|me)\b/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -197,11 +209,15 @@ export function parseSmartVoiceEntry(
     }
   }
 
-  // Fallback: check if any existing category name appears directly in the sentence
+  // Fallback: match existing category name (full or first word like "food" -> "Food & Dining")
   if (!matchedCategoryId && !newCategoryName) {
     const lowerWork = working.toLowerCase();
     for (const cat of categories) {
-      if (lowerWork.includes(cat.name.toLowerCase())) {
+      const catWords = cat.name.toLowerCase().split(/\s+|&|\//).filter((w) => w.length >= 3);
+      if (
+        lowerWork.includes(cat.name.toLowerCase()) ||
+        catWords.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(lowerWork))
+      ) {
         matchedCategoryId = cat.id;
         working = working.replace(new RegExp(cat.name, 'gi'), ' ');
         break;
@@ -209,13 +225,12 @@ export function parseSmartVoiceEntry(
     }
   }
 
-  // 4. Strip Roman Urdu & English filler words so only the clean item title remains
   const fillerRegex =
-    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|entry|record|expense|kharcha|date|ki|ke|ka|ko|se|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupees|rs|pkr|inr|usd|paise|paisa|wala|wali|wale|ek|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas)\b/gi;
+    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|move|shift|delete|remove|hata|hatao|entry|record|expense|income|transfer|kharcha|date|ki|ke|ka|ko|se|to|from|on|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupees|rs|pkr|inr|usd|paise|paisa|wala|wali|wale|ek|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas)\b/gi;
 
   let cleanTitle = working
     .replace(fillerRegex, ' ')
-    .replace(/\b(ki|ke|ka|mein|me|par|pe|add|do|kar)\b/gi, ' ')
+    .replace(/\b(ki|ke|ka|mein|me|par|pe|add|do|kar|to)\b/gi, ' ')
     .replace(/[^\w\s&/-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -230,14 +245,128 @@ export function parseSmartVoiceEntry(
     matchedCategoryId,
     newCategoryName,
     matchedAccountId,
+    toAccountId,
     parsedDate,
     typeHint,
   };
 }
 
 /**
- * Answers Roman Urdu / English voice questions about spending, categories, and budgets.
+ * Executes a full Roman Urdu/English voice command from the Home screen:
+ * - Add expense / income / transfer (auto-creating missing categories!)
+ * - Delete / remove matching recent entry
+ * - Move matching entry to another category
+ * - Or answer spending/budget questions
  */
+export async function executeHomeVoiceCommand(
+  transcript: string,
+  transactions: Transaction[],
+  categories: Category[],
+  accounts: Account[],
+  budgets: Budget[],
+  currency = 'Rs'
+): Promise<string> {
+  const q = transcript.trim();
+  const lower = q.toLowerCase();
+
+  // 1. Delete / Remove command
+  if (/\b(delete|remove|hata|hatao|mita)\b/i.test(lower)) {
+    const parsed = parseSmartVoiceEntry(q, categories, accounts);
+    const targetTitle = parsed.title.toLowerCase();
+    const match = transactions
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .find((t) => targetTitle && t.title.toLowerCase().includes(targetTitle));
+    if (match?.id != null) {
+      await db.transactions.delete(match.id);
+      return `Deleted: "${match.title}" (${currency} ${match.amount.toLocaleString()}) hata diya gaya hai.`;
+    }
+    return `Mujhe "${parsed.title}" naam ki koi recent entry nahi mili delete karne ke liye.`;
+  }
+
+  // 2. Move category command
+  if (/\b(move|shift|badal|change)\b/i.test(lower)) {
+    const parsed = parseSmartVoiceEntry(q, categories, accounts);
+    let targetCatId = parsed.matchedCategoryId;
+    let targetCatName = categories.find((c) => c.id === targetCatId)?.name || '';
+    if (!targetCatId && parsed.newCategoryName) {
+      targetCatId = await db.categories.add({
+        name: parsed.newCategoryName,
+        type: 'expense',
+        icon: 'Tag',
+        color: COLOR_PALETTE[categories.length % COLOR_PALETTE.length],
+      });
+      targetCatName = parsed.newCategoryName;
+    }
+    const targetTitle = parsed.title.toLowerCase();
+    const match = transactions
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .find((t) => targetTitle && t.title.toLowerCase().includes(targetTitle));
+    if (match?.id != null && targetCatId != null) {
+      await db.transactions.update(match.id, { categoryId: targetCatId });
+      return `Moved: "${match.title}" ko "${targetCatName}" category mein shift kar diya hai.`;
+    }
+  }
+
+  // 3. Add Expense / Income / Transfer command (if action verb OR amount is spoken, and not a question)
+  const isQuestion = /\b(kitna|kitne|kitni|batao|bata|how\s+much|what|total)\b/i.test(lower);
+  const hasAddVerb = /\b(add|daal|daalo|likh|likho|laga|lagao|lagalo|kardo|kar\s+do|bhej|transfer)\b/i.test(lower);
+  const parsed = parseSmartVoiceEntry(q, categories, accounts);
+
+  if (!isQuestion && (hasAddVerb || parsed.amount != null)) {
+    if (!parsed.amount || parsed.amount <= 0) {
+      return `Amount samajh nahi aaya. Bolien e.g. "Chaye add karo 250 rupay".`;
+    }
+    const txType: TransactionType = parsed.typeHint || 'expense';
+    let catId = parsed.matchedCategoryId;
+    let catName = categories.find((c) => c.id === catId)?.name || '';
+
+    if (txType !== 'transfer') {
+      if (!catId && parsed.newCategoryName) {
+        catId = await db.categories.add({
+          name: parsed.newCategoryName,
+          type: txType,
+          icon: 'Tag',
+          color: COLOR_PALETTE[categories.length % COLOR_PALETTE.length],
+        });
+        catName = parsed.newCategoryName;
+      } else if (!catId) {
+        const fallbackCat = categories.find((c) => c.type === txType);
+        catId = fallbackCat?.id;
+        catName = fallbackCat?.name || 'Other';
+      }
+    }
+
+    const accId = parsed.matchedAccountId ?? accounts[0]?.id ?? 1;
+    const toAccId =
+      txType === 'transfer'
+        ? parsed.toAccountId ?? accounts[1]?.id ?? accounts[0]?.id ?? 1
+        : undefined;
+    const txDate = parsed.parsedDate || new Date().toISOString().slice(0, 10);
+
+    await db.transactions.add({
+      type: txType,
+      amount: parsed.amount,
+      title: parsed.title || catName || 'Voice Entry',
+      description: '',
+      categoryId: txType === 'transfer' ? undefined : catId,
+      accountId: accId,
+      toAccountId: toAccId,
+      date: txDate,
+      time: new Date().toTimeString().slice(0, 5),
+      createdAt: Date.now(),
+    });
+
+    return `Added ${txType}: "${parsed.title}" · ${currency} ${parsed.amount.toLocaleString()}${
+      catName ? ` · ${catName}` : ''
+    } · ${formatReadableDate(txDate)}`;
+  }
+
+  // 4. Otherwise answer as an AI spending/budget question
+  return answerVoiceQuestion(q, transactions, categories, budgets, currency);
+}
+
 export function answerVoiceQuestion(
   question: string,
   transactions: Transaction[],
@@ -254,24 +383,34 @@ export function answerVoiceQuestion(
   const monthTx = transactions.filter((t) => t.date.startsWith(thisMonth));
   const lastMonthTx = transactions.filter((t) => t.date.startsWith(lastMonth));
 
-  // Check if user is asking about total monthly expense / income / balance
+  const isThisYear = /\b(is\s+saal|this\s+year|saal|year)\b/i.test(q);
+  const isLastYear = /\b(pichle\s+saal|last\s+year)\b/i.test(q);
+  const targetYear = isLastYear ? String(now.getFullYear() - 1) : String(now.getFullYear());
+  const yearTx = transactions.filter((t) => t.date.startsWith(targetYear));
+
   if (
     /\b(total|poora|kul|balance|income|kamai)\b/i.test(q) &&
     !categories.some((c) => q.includes(c.name.toLowerCase()))
   ) {
-    const exp = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const inc = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const scopeTx = isThisYear || isLastYear ? yearTx : monthTx;
+    const scopeLabel = isLastYear
+      ? `Pichle saal (${targetYear})`
+      : isThisYear
+      ? `Is saal (${targetYear})`
+      : 'Is mahine';
+    const exp = scopeTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const inc = scopeTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const bal = inc - exp;
-    return `Is mahine aapka total kharcha ${currency} ${exp.toLocaleString()} hai aur income ${currency} ${inc.toLocaleString()} hai. Net balance ${currency} ${bal.toLocaleString()} bacha hai.`;
+    return `${scopeLabel} aapka total kharcha ${currency} ${exp.toLocaleString()} hai aur income ${currency} ${inc.toLocaleString()} hai. Net balance ${currency} ${bal.toLocaleString()} hai.`;
   }
 
-  // Check if user is asking about a specific category
-  const matchedCat = categories.find((c) =>
-    q.includes(c.name.toLowerCase()) ||
-    c.name
-      .toLowerCase()
-      .split(/\s+|&|\//)
-      .some((w) => w.length > 2 && q.includes(w))
+  const matchedCat = categories.find(
+    (c) =>
+      q.includes(c.name.toLowerCase()) ||
+      c.name
+        .toLowerCase()
+        .split(/\s+|&|\//)
+        .some((w) => w.length > 2 && q.includes(w))
   );
 
   if (matchedCat && /\b(budget|limit|category)\b/i.test(q)) {
@@ -285,15 +424,28 @@ export function answerVoiceQuestion(
         ? `${matchedCat.name} par is mahine ${currency} ${spent.toLocaleString()} kharch hue hain. ${currency} ${b.toLocaleString()} ke budget mein se ${currency} ${rem.toLocaleString()} bache hain.`
         : `${matchedCat.name} par ${currency} ${spent.toLocaleString()} kharch ho chuke hain — budget ${currency} ${Math.abs(rem).toLocaleString()} exceed ho gaya hai.`;
     }
-    return `Is mahine ${matchedCat.name} par total ${currency} ${spent.toLocaleString()} kharcha hua hai (koi budget limit set nahi hai).`;
+    return `Is mahine ${matchedCat.name} par total ${currency} ${spent.toLocaleString()} kharcha hua hai.`;
   }
 
-  // Otherwise extract keyword (e.g. "chaye", "biryani", "petrol")
   const stopWords =
-    /\b(yaar|bhai|batao|bata|kitna|kitne|kitni|kharcha|bill|hua|hai|hain|par|pe|mein|me|is|mahine|month|aaj|total|how|much|spent|on|the|ka|ki|ke|aaya|aya|gaya)\b/gi;
+    /\b(yaar|bhai|batao|bata|kitna|kitne|kitni|kharcha|bill|hua|hai|hain|par|pe|mein|me|is|saal|year|pichle|last|this|mahine|month|aaj|total|how|much|spent|on|the|ka|ki|ke|aaya|aya|gaya|mera|meri)\b/gi;
   const keyword = q.replace(stopWords, ' ').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
   if (keyword.length >= 2) {
+    if (isThisYear || isLastYear) {
+      const yrMatches = yearTx.filter(
+        (t) =>
+          t.title.toLowerCase().includes(keyword) ||
+          t.description.toLowerCase().includes(keyword)
+      );
+      const yrSum = yrMatches.reduce((s, t) => s + t.amount, 0);
+      const label = isLastYear ? `Pichle saal (${targetYear})` : `Is saal (${targetYear})`;
+      if (yrMatches.length > 0) {
+        return `${label} "${keyword}" par total ${currency} ${yrSum.toLocaleString()} kharcha hua hai (${yrMatches.length} baar).`;
+      }
+      return `${label} "${keyword}" par koi kharcha record nahi mila.`;
+    }
+
     const thisMatches = monthTx.filter(
       (t) =>
         t.title.toLowerCase().includes(keyword) ||
@@ -319,7 +471,6 @@ export function answerVoiceQuestion(
       return msg;
     }
 
-    // Check all-time if none this month
     const allMatches = transactions.filter((t) =>
       t.title.toLowerCase().includes(keyword)
     );
@@ -330,12 +481,9 @@ export function answerVoiceQuestion(
   }
 
   const exp = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  return `Is mahine ab tak total ${currency} ${exp.toLocaleString()} kharcha hua hai. Aap kisi cheez ka naam bol kar bhi pooch sakte hain, jaise "chaye par kitna kharcha hua?".`;
+  return `Is mahine ab tak total ${currency} ${exp.toLocaleString()} kharcha hua hai. Aap bol kar entry add, delete, ya move bhi kar sakte hain!`;
 }
 
-/**
- * Simple SHA-256 hash for local 4-digit PIN lock.
- */
 export async function hashPin(pin: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(`mt-pin:${pin}`);
@@ -344,9 +492,6 @@ export async function hashPin(pin: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Compresses an image client-side so receipts stay lightweight in IndexedDB.
- */
 export function compressReceiptImage(file: File, maxWidth = 900): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
