@@ -24,6 +24,7 @@ import type { Transaction } from '@/lib/types';
 type Tab = 'records' | 'charts' | 'reports' | 'settings';
 
 export default function MoneyTrackerApp() {
+  const [dbReady, setDbReady] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('records');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -32,21 +33,50 @@ export default function MoneyTrackerApp() {
   const [unlocked, setUnlocked] = useState(false);
 
   useEffect(() => {
-    ensureSeeded();
+    let mounted = true;
+    db.open()
+      .then(() => ensureSeeded())
+      .finally(() => {
+        if (mounted) setDbReady(true);
+      });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/hisab-flow/sw.js').catch(() => {});
     }
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  const transactionsRaw = useLiveQuery(() => db.transactions.toArray(), []);
+  const transactionsRaw = useLiveQuery(
+    () => (dbReady ? db.transactions.toArray() : Promise.resolve([] as Transaction[])),
+    [dbReady]
+  );
   const transactions = transactionsRaw ?? [];
-  const isHydrating = transactionsRaw === undefined;
-  const categories = useLiveQuery(() => db.categories.toArray(), []) ?? [];
-  const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? [];
-  const budgets = useLiveQuery(() => db.budgets.toArray(), []) ?? [];
-  const debts = useLiveQuery(() => db.debts.toArray(), []) ?? [];
-  const recurring = useLiveQuery(() => db.recurring.toArray(), []) ?? [];
-  const settingsList = useLiveQuery(() => db.settings.toArray(), []);
+  const isHydrating = !dbReady || transactionsRaw === undefined;
+  const categories = useLiveQuery(
+    () => (dbReady ? db.categories.toArray() : []),
+    [dbReady]
+  ) ?? [];
+  const accounts = useLiveQuery(
+    () => (dbReady ? db.accounts.toArray() : []),
+    [dbReady]
+  ) ?? [];
+  const budgets = useLiveQuery(
+    () => (dbReady ? db.budgets.toArray() : []),
+    [dbReady]
+  ) ?? [];
+  const debts = useLiveQuery(
+    () => (dbReady ? db.debts.toArray() : []),
+    [dbReady]
+  ) ?? [];
+  const recurring = useLiveQuery(
+    () => (dbReady ? db.recurring.toArray() : []),
+    [dbReady]
+  ) ?? [];
+  const settingsList = useLiveQuery(
+    () => (dbReady ? db.settings.toArray() : []),
+    [dbReady]
+  );
   const settings = settingsList?.[0] ?? {
     currency: 'Rs',
     hideBalances: false,

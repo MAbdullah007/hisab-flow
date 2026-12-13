@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { computeAccountBalances, db, formatCompactNumber } from '@/lib/db';
-import { CATEGORY_ICON_NAMES, COLOR_PALETTE, DynamicIcon } from '@/lib/icons';
+import { COLOR_PALETTE, DynamicIcon, ICON_GROUPS } from '@/lib/icons';
 import {
   compressReceiptImage,
   formatReadableDate,
@@ -299,15 +299,26 @@ export function AddTransactionModal({
     }
 
     const rec = new SpeechRec();
-    rec.lang = 'en-IN';
-    rec.interimResults = false;
+    rec.lang = 'en-US';
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
     recognitionRef.current = rec;
     setListening(true);
-    setVoiceHint('');
+    setVoiceHint('Listening...');
+    let handledFinal = false;
 
     rec.onresult = async (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || '';
+      const res = event.results[event.results.length - 1];
+      const transcript = res?.[0]?.transcript || '';
+      if (!transcript) return;
+      // Show live interim text as user speaks
+      setVoiceHint(`"${transcript}"`);
+      if (!(res as unknown as { isFinal?: boolean }).isFinal && event.results.length > 0) {
+        // Wait for final result if browser supports isFinal
+        const isFinalFlag = (res as unknown as { isFinal?: boolean }).isFinal;
+        if (isFinalFlag === false) return;
+      }
+      handledFinal = true;
       const parsed = parseSmartVoiceEntry(transcript, categories, accounts);
 
       if (parsed.typeHint) setType(parsed.typeHint);
@@ -342,12 +353,28 @@ export function AddTransactionModal({
       );
       setListening(false);
     };
-    rec.onerror = () => {
-      setVoiceHint('Awaaz clear nahi aayi, dobara try karein.');
+    (rec as unknown as { onerror: (e?: { error?: string }) => void }).onerror = (err) => {
+      const code = err?.error || '';
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        setVoiceHint('Mic permission denied. Browser settings mein Microphone Allow karein.');
+      } else if (code === 'no-speech') {
+        setVoiceHint('Koi awaaz nahi sunai di — mic ke qareeb bol kar dobara try karein.');
+      } else if (code === 'network') {
+        setVoiceHint('Voice recognition ke liye internet connection zaroori hai.');
+      } else {
+        setVoiceHint('Voice error — Chrome browser use karein ya neeche type karein.');
+      }
       setListening(false);
     };
-    rec.onend = () => setListening(false);
-    rec.start();
+    rec.onend = () => {
+      if (!handledFinal) setListening(false);
+    };
+    try {
+      rec.start();
+    } catch {
+      setVoiceHint('Mic start nahi ho saka. Page refresh karke try karein.');
+      setListening(false);
+    }
   };
 
   const handleReceiptChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -933,24 +960,33 @@ export function AddTransactionModal({
                   ))}
                 </div>
 
-                {/* 5-column clean circular icon grid */}
-                <div className="grid grid-cols-5 gap-2.5 pt-1">
-                  {CATEGORY_ICON_NAMES.map((ic) => (
-                    <button
-                      key={ic}
-                      type="button"
-                      onClick={() => setNewCatIcon(ic)}
-                      className={`w-12 h-12 mx-auto rounded-full flex items-center justify-center transition ${
-                        newCatIcon === ic
-                          ? 'text-white shadow-sm'
-                          : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300'
-                      }`}
-                      style={
-                        newCatIcon === ic ? { backgroundColor: newCatColor } : undefined
-                      }
-                    >
-                      <DynamicIcon name={ic} className="w-5 h-5" />
-                    </button>
+                {/* Classified 5-column circular icon groups (Food, Transport, Home, Health, Money) */}
+                <div className="space-y-4 pt-1">
+                  {ICON_GROUPS.map((group) => (
+                    <div key={group.label} className="space-y-2">
+                      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {group.label}
+                      </p>
+                      <div className="grid grid-cols-5 gap-2.5">
+                        {group.icons.map((ic) => (
+                          <button
+                            key={ic}
+                            type="button"
+                            onClick={() => setNewCatIcon(ic)}
+                            className={`w-11 h-11 mx-auto rounded-full flex items-center justify-center transition ${
+                              newCatIcon === ic
+                                ? 'text-white shadow-sm'
+                                : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                            }`}
+                            style={
+                              newCatIcon === ic ? { backgroundColor: newCatColor } : undefined
+                            }
+                          >
+                            <DynamicIcon name={ic} className="w-5 h-5" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>

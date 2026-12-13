@@ -26,7 +26,7 @@ export function GuideModal({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-slate-950 md:items-center md:justify-center md:bg-black/60 md:p-4">
-      <div className="flex flex-col w-full h-full md:h-auto md:max-h-[90vh] md:max-w-lg md:rounded-3xl bg-white dark:bg-slate-950 shadow-2xl overflow-hidden">
+      <div className="flex flex-col w-full h-full md:h-auto md:max-h-[90vh] md:max-w-lg md:rounded-3xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-emerald-500" />

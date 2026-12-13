@@ -228,15 +228,38 @@ export function parseSmartVoiceEntry(
     }
   }
 
-  const fillerRegex =
-    /\b(yaar|bhai|boss|please|plz|kindly|add|kar|karo|kardo|kar\s+do|daal|daalo|daaldo|likh|likho|likhdo|laga|lagao|lagalo|laga\s+lo|move|shift|delete|remove|hata|hatao|rakh|rakho|rakhdo|bana|banao|banado|de|dena|le|lena|entry|record|expense|income|transfer|kharcha|date|tareek|tareekh|tarikh|keemat|qeemat|qimat|kimat|rakam|raqam|amount|price|uski|uska|uske|usky|iski|iska|iske|mere|meri|mera|apne|apni|apna|ki|ke|ka|ko|se|ne|na|ya|or|and|for|with|to|from|on|par|pe|mein|me|main|andar|ke\s+andar|category|rupay|rupaye|rupiya|rupee|rupees|rs|pkr|inr|usd|paise|paisa|wala|wali|wale|ek|ye|yeh|wo|woh|hai|hain|tha|thi|the|hua|hui|hue|aur|bhi|sirf|bas|toh|hi|hun|hoon|chahiye)\b/gi;
+// Comprehensive Pakistani Roman Urdu & English stopwords (covering informal spelling variations)
+const ROMAN_URDU_STOPWORDS = new Set([
+  'aaj', 'ab', 'abhi', 'acha', 'achha', 'add', 'agar', 'aik', 'ak', 'alag', 'andar', 'and',
+  'ap', 'aap', 'apna', 'apne', 'apni', 'apny', 'aur', 'aya', 'aaya', 'aaye', 'aye',
+  'baad', 'bad', 'bana', 'banado', 'banao', 'bas', 'bata', 'batao', 'be', 'bhej', 'bhejo',
+  'bhi', 'bhai', 'boss', 'category', 'chahiye', 'chahta', 'daal', 'daaldo', 'daalo', 'dal',
+  'dalo', 'date', 'de', 'dena', 'do', 'din', 'ek', 'entry', 'expense', 'for', 'from',
+  'gaya', 'gayi', 'gyi', 'hai', 'hain', 'han', 'hata', 'hatao', 'hi', 'ho', 'hoga', 'hogi',
+  'hoon', 'hun', 'hua', 'hue', 'hui', 'hum', 'in', 'income', 'inr', 'into', 'is', 'iska',
+  'iske', 'iski', 'isky', 'itna', 'itne', 'itni', 'jab', 'jana', 'jaye', 'jo', 'ka', 'kab',
+  'kahan', 'kal', 'kar', 'kardo', 'karna', 'karo', 'ke', 'keemat', 'kharcha', 'ki', 'kimat',
+  'kindly', 'kis', 'kisi', 'kitna', 'kitne', 'kitni', 'ko', 'koi', 'kr', 'krdo', 'kro',
+  'kuch', 'kya', 'kyun', 'laga', 'lagalo', 'lagao', 'le', 'lekin', 'lena', 'likh', 'likhdo',
+  'likho', 'liye', 'lye', 'main', 'maine', 'me', 'mein', 'mera', 'mere', 'meri', 'mila',
+  'mile', 'mjhe', 'mjhy', 'move', 'mujhe', 'na', 'nahi', 'nai', 'ne', 'on', 'or', 'paise',
+  'paisa', 'par', 'parson', 'pe', 'pehle', 'phir', 'pkr', 'please', 'plz', 'price', 'qimat',
+  'qeemat', 'rakam', 'rakh', 'rakhdo', 'rakho', 'raqam', 'record', 'remove', 'rs', 'rupay',
+  'rupaye', 'rupee', 'rupees', 'rupiya', 'saal', 'sab', 'se', 'shift', 'sirf', 'sy', 'tak',
+  'tareek', 'tareekh', 'tarikh', 'tha', 'the', 'thi', 'thy', 'to', 'toh', 'transfer', 'tum',
+  'under', 'usd', 'uska', 'uske', 'uski', 'usky', 'wala', 'wale', 'wali', 'waly', 'with',
+  'wo', 'woh', 'ya', 'yaar', 'ye', 'yeh', 'yesterday', 'today', 'tomorrow',
+]);
 
-  let cleanTitle = working
-    .replace(fillerRegex, ' ')
-    .replace(/\b(ki|ke|ka|mein|me|par|pe|add|do|kar|to)\b/gi, ' ')
+function stripRomanUrduFillers(text: string): string {
+  const words = text
     .replace(/[^\w\s&/-]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && !ROMAN_URDU_STOPWORDS.has(w.toLowerCase()));
+  return words.join(' ').trim();
+}
+
+  let cleanTitle = stripRomanUrduFillers(working);
 
   if (cleanTitle) {
     cleanTitle = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);

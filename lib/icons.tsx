@@ -70,35 +70,30 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   ShieldCheck,
 };
 
-export const CATEGORY_ICON_NAMES = [
-  'Utensils',
-  'Coffee',
-  'ShoppingCart',
-  'ShoppingBag',
-  'Car',
-  'Fuel',
-  'Home',
-  'Zap',
-  'HeartPulse',
-  'Dumbbell',
-  'Smartphone',
-  'Laptop',
-  'BookOpen',
-  'Briefcase',
-  'Users',
-  'Baby',
-  'Scissors',
-  'Gift',
-  'Plane',
-  'Wrench',
-  'Music',
-  'HandCoins',
-  'TrendingUp',
-  'Award',
-  'Coins',
-  'Receipt',
-  'Tag',
+export const ICON_GROUPS: Array<{ label: string; icons: string[] }> = [
+  {
+    label: 'Food & Shopping',
+    icons: ['Utensils', 'Coffee', 'ShoppingCart', 'ShoppingBag', 'Gift'],
+  },
+  {
+    label: 'Transport & Travel',
+    icons: ['Car', 'Fuel', 'Plane', 'Wrench'],
+  },
+  {
+    label: 'Home, Bills & Tech',
+    icons: ['Home', 'Zap', 'Smartphone', 'Laptop', 'Receipt'],
+  },
+  {
+    label: 'Health & Lifestyle',
+    icons: ['HeartPulse', 'Dumbbell', 'Scissors', 'Baby', 'BookOpen', 'Music', 'Users'],
+  },
+  {
+    label: 'Money & Work',
+    icons: ['Briefcase', 'Wallet', 'Landmark', 'CreditCard', 'PiggyBank', 'Coins', 'HandCoins', 'TrendingUp', 'Award', 'ShieldCheck', 'Tag'],
+  },
 ];
+
+export const CATEGORY_ICON_NAMES = ICON_GROUPS.flatMap((g) => g.icons);
 
 export const ACCOUNT_ICON_NAMES = [
   'Wallet',

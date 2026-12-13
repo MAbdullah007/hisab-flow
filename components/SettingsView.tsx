@@ -8,9 +8,12 @@ import {
   Edit2,
   FileSpreadsheet,
   Lock,
+  Monitor,
+  Moon,
   Plus,
   Share2,
   ShieldCheck,
+  Sun,
   Trash2,
   Upload,
   User,
@@ -24,7 +27,7 @@ import {
   importFromSpreadsheet,
   restoreFullJsonBackup,
 } from '@/lib/excel';
-import { CATEGORY_ICON_NAMES, COLOR_PALETTE, DynamicIcon } from '@/lib/icons';
+import { COLOR_PALETTE, DynamicIcon, ICON_GROUPS } from '@/lib/icons';
 import { hashPin } from '@/lib/smart-suggest';
 import type { AppSettings, Category } from '@/lib/types';
 
@@ -342,21 +345,35 @@ export function SettingsView({ categories, settings }: Props) {
           </select>
         </div>
 
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-slate-600 dark:text-slate-300">Theme</span>
-          <select
-            value={settings.theme}
-            onChange={(e) =>
-              updateSettings({
-                theme: e.target.value as AppSettings['theme'],
-              })
-            }
-            className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold"
-          >
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
+        <div className="space-y-2">
+          <span className="text-xs font-semibold text-slate-500">Theme</span>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'light', label: 'Light', icon: Sun },
+                { id: 'dark', label: 'Dark', icon: Moon },
+                { id: 'system', label: 'System', icon: Monitor },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = settings.theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => updateSettings({ theme: t.id })}
+                  className={`flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl border text-xs font-semibold transition ${
+                    active
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex items-center justify-between text-sm">
@@ -463,20 +480,32 @@ export function SettingsView({ categories, settings }: Props) {
                 />
               ))}
             </div>
-            <div className="grid grid-cols-4 gap-2 max-h-44 overflow-y-auto p-1">
-              {CATEGORY_ICON_NAMES.map((ic) => (
-                <button
-                  key={ic}
-                  type="button"
-                  onClick={() => setCatIcon(ic)}
-                  className={`p-2.5 rounded-xl flex items-center justify-center border ${
-                    catIcon === ic
-                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600'
-                      : 'border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  <DynamicIcon name={ic} className="w-4 h-4" />
-                </button>
+            <div className="space-y-3 max-h-56 overflow-y-auto p-1">
+              {ICON_GROUPS.map((group) => (
+                <div key={group.label} className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    {group.label}
+                  </p>
+                  <div className="grid grid-cols-5 gap-2">
+                    {group.icons.map((ic) => (
+                      <button
+                        key={ic}
+                        type="button"
+                        onClick={() => setCatIcon(ic)}
+                        className={`w-10 h-10 mx-auto rounded-full flex items-center justify-center transition ${
+                          catIcon === ic
+                            ? 'text-white shadow-sm'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                        style={
+                          catIcon === ic ? { backgroundColor: catColor } : undefined
+                        }
+                      >
+                        <DynamicIcon name={ic} className="w-4 h-4" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
             <button

@@ -45,7 +45,7 @@ const MONTH_NAMES = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-const YEARS = [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030];
+const ALL_YEARS = Array.from({ length: 36 }, (_, i) => 2000 + i);
 
 function formatDayHeading(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -71,6 +71,7 @@ export function RecordsView({
   const [month, setMonth] = useState(now.getMonth());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(now.getFullYear());
+  const [yearOffset, setYearOffset] = useState(19); // starts around 2019-2030
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -263,13 +264,22 @@ export function RecordsView({
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = 'en-IN';
-    rec.interimResults = false;
+    rec.lang = 'en-US';
+    rec.interimResults = true;
     setAskingVoice(true);
     setAiAnswer('');
+    let handledFinal = false;
 
     rec.onresult = async (e) => {
-      const transcript = e.results[0]?.[0]?.transcript || '';
+      const res = e.results[e.results.length - 1];
+      const transcript = res?.[0]?.transcript || '';
+      if (!transcript) return;
+      const isFinalFlag = (res as unknown as { isFinal?: boolean }).isFinal;
+      if (isFinalFlag === false) {
+        setAiAnswer(`Listening: "${transcript}"...`);
+        return;
+      }
+      handledFinal = true;
       const reply = await executeHomeVoiceCommand(
         transcript,
         transactions,
@@ -281,12 +291,28 @@ export function RecordsView({
       setAiAnswer(`"${transcript}" → ${reply}`);
       setAskingVoice(false);
     };
-    rec.onerror = () => {
-      setAiAnswer('Awaaz samajh nahi aayi, dobara try karein.');
+    (rec as unknown as { onerror: (err?: { error?: string }) => void }).onerror = (err) => {
+      const code = err?.error || '';
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        setAiAnswer('Mic permission denied. Browser settings mein Microphone Allow karein.');
+      } else if (code === 'no-speech') {
+        setAiAnswer('Koi awaaz nahi sunai di — mic ke qareeb bol kar dobara try karein.');
+      } else if (code === 'network') {
+        setAiAnswer('Voice command ke liye internet connection zaroori hai.');
+      } else {
+        setAiAnswer('Voice error — Chrome browser use karein.');
+      }
       setAskingVoice(false);
     };
-    rec.onend = () => setAskingVoice(false);
-    rec.start();
+    rec.onend = () => {
+      if (!handledFinal) setAskingVoice(false);
+    };
+    try {
+      rec.start();
+    } catch {
+      setAiAnswer('Mic start nahi ho saka. Page refresh karke try karein.');
+      setAskingVoice(false);
+    }
   };
 
   const saveOpeningBalance = async () => {
@@ -871,8 +897,32 @@ export function RecordsView({
               </button>
             </div>
 
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <button
+                type="button"
+                onClick={() => setYearOffset((o) => Math.max(0, o - 12))}
+                disabled={yearOffset === 0}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40"
+              >
+                ← Earlier
+              </button>
+              <span>
+                {ALL_YEARS[yearOffset]} – {ALL_YEARS[Math.min(ALL_YEARS.length - 1, yearOffset + 11)]}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setYearOffset((o) => Math.min(ALL_YEARS.length - 12, o + 12))
+                }
+                disabled={yearOffset >= ALL_YEARS.length - 12}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40"
+              >
+                Later →
+              </button>
+            </div>
+
             <div className="grid grid-cols-4 gap-1.5">
-              {YEARS.map((y) => (
+              {ALL_YEARS.slice(yearOffset, yearOffset + 12).map((y) => (
                 <button
                   key={y}
                   type="button"
