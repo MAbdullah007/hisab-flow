@@ -360,7 +360,7 @@ export function AddTransactionModal({
       } else if (code === 'no-speech') {
         setVoiceHint('Koi awaaz nahi sunai di — mic ke qareeb bol kar dobara try karein.');
       } else if (code === 'network') {
-        setVoiceHint('Voice recognition ke liye internet connection zaroori hai.');
+        setVoiceHint('Brave browser built-in Mic ko block karta hai — Chrome use karein ya phone keyboard ke mic se type karein.');
       } else {
         setVoiceHint('Voice error — Chrome browser use karein ya neeche type karein.');
       }

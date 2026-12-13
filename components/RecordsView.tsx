@@ -87,6 +87,8 @@ export function RecordsView({
   const [askingVoice, setAskingVoice] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const [aiAnswer, setAiAnswer] = useState('');
+  const [cmdInputOpen, setCmdInputOpen] = useState(false);
+  const [cmdText, setCmdText] = useState('');
   const [insightsOpen, setInsightsOpen] = useState(false);
 
   useEffect(() => {
@@ -298,7 +300,10 @@ export function RecordsView({
       } else if (code === 'no-speech') {
         setAiAnswer('Koi awaaz nahi sunai di — mic ke qareeb bol kar dobara try karein.');
       } else if (code === 'network') {
-        setAiAnswer('Voice command ke liye internet connection zaroori hai.');
+        setAiAnswer(
+          'Brave browser built-in Mic speech ko block karta hai. Chrome use karein, ya neeche apni command type / Gboard mic se dictate karein!'
+        );
+        setCmdInputOpen(true);
       } else {
         setAiAnswer('Voice error — Chrome browser use karein.');
       }
@@ -435,20 +440,61 @@ export function RecordsView({
         </div>
       )}
 
-      {/* AI Voice Answer Card */}
-      {aiAnswer && (
-        <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl px-4 py-3 flex items-start gap-2.5">
-          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-          <p className="text-xs font-medium text-emerald-950 dark:text-emerald-100 flex-1 leading-relaxed">
-            {aiAnswer}
-          </p>
-          <button
-            type="button"
-            onClick={() => setAiAnswer('')}
-            className="text-emerald-600 dark:text-emerald-400"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {/* AI Voice Answer Card + Smart Command Input Fallback (Works in Brave too!) */}
+      {(aiAnswer || cmdInputOpen) && (
+        <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl px-4 py-3 space-y-2.5">
+          {aiAnswer && (
+            <div className="flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <p className="text-xs font-medium text-emerald-950 dark:text-emerald-100 flex-1 leading-relaxed">
+                {aiAnswer}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setAiAnswer('');
+                  setCmdInputOpen(false);
+                }}
+                className="text-emerald-600 dark:text-emerald-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          {cmdInputOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!cmdText.trim()) return;
+                const reply = await executeHomeVoiceCommand(
+                  cmdText.trim(),
+                  transactions,
+                  categories,
+                  accounts,
+                  budgets,
+                  currency
+                );
+                setAiAnswer(`"${cmdText.trim()}" → ${reply}`);
+                setCmdText('');
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={cmdText}
+                onChange={(e) => setCmdText(e.target.value)}
+                placeholder='Type or use keyboard mic: "Chai 250 food kal"...'
+                className="flex-1 min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="submit"
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold shrink-0"
+              >
+                Run
+              </button>
+            </form>
+          )}
         </div>
       )}
 
