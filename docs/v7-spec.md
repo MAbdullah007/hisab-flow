@@ -143,6 +143,9 @@ petrol log, family split, Urdu-script UI, financial-year reports beyond the Stat
   Write the way people in Karachi/Lahore actually talk (casual "likh do / daal do"), never formal
   ("Hisaab mein likhein", "Mehfooz karein"). After save, toast "Likh diya ✓" with "Wapas" (undo).
   Bulk: "Sab likh do (5)". Never "Save Entry", "Submit", "Record", "Transaction".
+- TONE: casual, friendly, the way people in Karachi/Lahore talk to a friend. Use "-o" verb forms
+  (likh do, hatao, badlo, dekho, dhoondo, rehne do), not formal "-ein/-iye" (likhein, hatayein, kijiye).
+  Short: 1-3 words on buttons. Mix English where people naturally do ("Add", "Backup", "PIN", "Budget").
 - Use people words: Kharcha/Aamdani/Udhaar (not Expense/Income/Debt) in roman+ur; in en use Spent/Earned/Udhaar.
 - Empty states invite action ("Pehla kharcha likhein — bas bolein 'chai 50'"); errors tell what to do
   ("Mic ki ijazat dein: browser settings → Microphone"); never blame the user; no jargon (JSON, IndexedDB, PWA)
