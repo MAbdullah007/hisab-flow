@@ -1,18 +1,35 @@
-const CACHE_NAME = 'hisabflow-pwa-v8';
+/* HisabFlow service worker.
+ * The build step (scripts/postbuild-sw.mjs) replaces BUILD_ID and PRECACHE in out/sw.js
+ * with the current build's id and file list, so every deploy gets a fresh cache.
+ * Strategy:
+ *  - install: precache the app shell + every /_next/static file of this build
+ *  - navigations: app shell from cache first (instant + offline), network fallback
+ *  - /_next/static: cache-first (immutable, hashed names)
+ *  - other same-origin GETs: stale-while-revalidate
+ *  - only res.ok responses are ever cached
+ *  - a new build waits until the page says SKIP_WAITING (page shows "Naya version tayyar hai")
+ */
+const BUILD_ID = /*__BUILD_ID__*/ 'dev';
+const PRECACHE = /*__PRECACHE__*/ ['/hisab-flow/', '/hisab-flow/manifest.json', '/hisab-flow/icon.svg'];
+
+const SCOPE = '/hisab-flow/';
+const SHELL_URL = '/hisab-flow/';
+const CACHE_PREFIX = 'hisabflow-';
+const PRECACHE_NAME = `${CACHE_PREFIX}precache-${BUILD_ID}`;
+const RUNTIME_NAME = `${CACHE_PREFIX}runtime-${BUILD_ID}`;
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        cache.addAll([
-          '/hisab-flow/',
-          '/hisab-flow/manifest.json',
-          '/hisab-flow/icon.svg',
-        ])
-      )
+    caches.open(PRECACHE_NAME).then((cache) =>
+      cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))
+    )
   );
+  // First install (no older version controlling pages): activate right away.
+  if (!self.registration.active) self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -20,43 +37,67 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith(CACHE_PREFIX) || k.startsWith('hisabflow-pwa-'))
+            .filter((k) => k !== PRECACHE_NAME && k !== RUNTIME_NAME)
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
+function putIfOk(cacheName, request, response) {
+  if (response && response.ok && response.type === 'basic') {
+    const copy = response.clone();
+    caches.open(cacheName).then((c) => c.put(request, copy)).catch(() => {});
+  }
+  return response;
+}
 
-  // Cache-first for immutable Next.js static bundles (instant repeat load)
-  if (url.pathname.includes('/_next/static/')) {
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE)) return;
+  if (url.pathname.endsWith('/sw.js')) return;
+
+  // App shell for page loads (ignores ?action=... etc.)
+  if (req.mode === 'navigate') {
     event.respondWith(
-      caches.match(event.request).then(
+      caches.match(SHELL_URL, { cacheName: PRECACHE_NAME }).then(
         (cached) =>
           cached ||
-          fetch(event.request).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-            return res;
-          })
+          fetch(req)
+            .then((res) => (url.pathname === SHELL_URL ? putIfOk(PRECACHE_NAME, SHELL_URL, res) : res))
+            .catch(() => caches.match(SHELL_URL))
       )
     );
     return;
   }
 
-  // Stale-while-revalidate for pages & manifest
+  // Immutable hashed build assets
+  if (url.pathname.startsWith(`${SCOPE}_next/static/`)) {
+    event.respondWith(
+      caches.match(req).then(
+        (cached) => cached || fetch(req).then((res) => putIfOk(RUNTIME_NAME, req, res))
+      )
+    );
+    return;
+  }
+
+  // Everything else: stale-while-revalidate
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
+    caches.match(req, { ignoreSearch: false }).then((cached) => {
+      const network = fetch(req)
+        .then((res) => putIfOk(RUNTIME_NAME, req, res))
+        .catch(() => cached || Response.error());
+      if (cached) {
+        event.waitUntil(network.catch(() => {}));
+        return cached;
+      }
+      return network;
     })
   );
 });

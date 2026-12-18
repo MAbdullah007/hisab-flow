@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatCompactNumber, formatMoney } from '@/lib/db';
+import { localDate } from '@/lib/date';
 import { DynamicIcon } from '@/lib/icons';
 import type { Category, Transaction } from '@/lib/types';
 
@@ -68,7 +69,7 @@ export function ChartsView({
     startDt.setDate(cursorDate.getDate() - cursorDate.getDay());
     const endDt = new Date(startDt);
     endDt.setDate(startDt.getDate() + 6);
-    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const fmt = (d: Date) => localDate(d);
     return {
       label: `${startDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
       start: fmt(startDt),

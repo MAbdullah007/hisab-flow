@@ -25,11 +25,15 @@ import {
   exportToCSV,
   exportToExcel,
   importFromSpreadsheet,
+  readBackupFile,
   restoreFullJsonBackup,
 } from '@/lib/excel';
 import { COLOR_PALETTE, DynamicIcon, ICON_GROUPS } from '@/lib/icons';
-import { hashPin } from '@/lib/smart-suggest';
+import { createPinHash, isValidPin, lockoutMsFor, verifyPin } from '@/lib/pin';
 import type { AppSettings, Category } from '@/lib/types';
+import { confirmSheet } from '@/lib/ui/confirm';
+import { deleteCategorySafely } from '@/lib/ui/delete-actions';
+import { toast, toastError, tryWrite } from '@/lib/ui/toast';
 
 interface Props {
   categories: Category[];
@@ -52,19 +56,35 @@ export function SettingsView({ categories, settings }: Props) {
   const [catColor, setCatColor] = useState(COLOR_PALETTE[0]);
 
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinMode, setPinMode] = useState<'set' | 'change' | 'remove'>('set');
   const [pinInput, setPinInput] = useState('');
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const importSheetRef = useRef<HTMLInputElement>(null);
   const restoreJsonRef = useRef<HTMLInputElement>(null);
 
-  const updateSettings = async (patch: Partial<AppSettings>) => {
-    if (settings.id != null) {
-      await db.settings.update(settings.id, patch);
+  const updateSettings = async (patch: Partial<AppSettings>): Promise<boolean> => {
+    const id = settings.id;
+    if (id == null) return false;
+    return tryWrite(() => db.settings.update(id, patch));
+  };
+
+  const runExport = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      console.warn('[HisabFlow] export failed', err);
+      toastError('Export nahi hua. Internet ke baghair pehli dafa export ke liye app ek dafa online kholein.');
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleSaveProfile = async () => {
-    await updateSettings({ profileName: nameInput.trim() || 'My Wallet' });
+    if (!(await updateSettings({ profileName: nameInput.trim() || 'My Wallet' }))) return;
     setEditingProfile(false);
     setStatusMsg('Profile updated!');
   };
@@ -72,49 +92,125 @@ export function SettingsView({ categories, settings }: Props) {
   const handleImportSheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
+    setBusy(true);
     try {
       const res = await importFromSpreadsheet(file);
-      setStatusMsg(`Imported ${res.imported} transactions successfully!`);
+      setStatusMsg(
+        `${res.imported} imported, ${res.skipped} skipped as duplicates`
+      );
     } catch {
       setStatusMsg('Could not import file. Make sure it is a valid .xlsx or .csv.');
+    } finally {
+      setBusy(false);
     }
-    e.target.value = '';
   };
 
   const handleRestoreJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const res = await restoreFullJsonBackup(file);
-      setStatusMsg(`Restored ${res.imported} transactions from backup!`);
-    } catch {
-      setStatusMsg('Invalid backup JSON file.');
-    }
     e.target.value = '';
+    let backup;
+    try {
+      backup = await readBackupFile(file);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Invalid backup JSON file.');
+      return;
+    }
+    const d = backup.data;
+    const when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString() : 'unknown date';
+    const ok = await confirmSheet({
+      title: 'Backup restore karein?',
+      message:
+        `Is file mein ${d.transactions.length} entries, ${d.accounts.length} accounts aur ${d.categories.length} categories hain (backup: ${when}).\n\n` +
+        'Is phone ka MAUJOODA sara data is backup se replace ho jayega. Hifazat ke liye pehle aapke current data ka ek safety backup download hoga.',
+      confirmLabel: 'Restore',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await exportFullJsonBackup('hisabflow-safety-before-restore');
+    } catch {
+      setBusy(false);
+      setStatusMsg('Safety backup nahi ban saka, isliye restore roka gaya. Dobara try karein.');
+      return;
+    }
+    try {
+      const res = await restoreFullJsonBackup(backup);
+      setStatusMsg(`Restored ${res.imported} transactions from backup! (Safety backup Downloads mein save hai)`);
+    } catch (err) {
+      console.warn('[HisabFlow] restore failed', err);
+      setStatusMsg('Restore nahi hua, aapka purana data mehfooz hai. Dobara try karein.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSaveCategory = async () => {
     if (!catName.trim()) return;
-    await db.categories.add({
-      name: catName.trim(),
-      type: catType,
-      icon: catIcon,
-      color: catColor,
-    });
+    const ok = await tryWrite(() =>
+      db.categories.add({
+        name: catName.trim(),
+        type: catType,
+        icon: catIcon,
+        color: catColor,
+      })
+    );
+    if (!ok) return;
     setCatName('');
     setCatModalOpen(false);
   };
 
+  const openPinModal = (mode: 'set' | 'change' | 'remove') => {
+    setPinMode(mode);
+    setPinInput('');
+    setCurrentPinInput('');
+    setPinModalOpen(true);
+  };
+
+  /** Checks the current PIN (with the same lockout as the lock screen). */
+  const checkCurrentPin = async (): Promise<boolean> => {
+    if (!settings.pinHash) return true;
+    if ((settings.pinLockUntil ?? 0) > Date.now()) {
+      toastError('Bohat ghalat koshishein. Thori der baad try karein.');
+      return false;
+    }
+    const res = await verifyPin(currentPinInput, settings);
+    if (res.ok) return true;
+    const fails = (settings.pinFails ?? 0) + 1;
+    const wait = lockoutMsFor(fails);
+    await updateSettings({ pinFails: fails, pinLockUntil: wait ? Date.now() + wait : 0 });
+    toastError('Current PIN ghalat hai');
+    return false;
+  };
+
   const handleSavePin = async () => {
-    if (!/^\d{4}$/.test(pinInput)) {
-      setStatusMsg('PIN must be exactly 4 digits.');
+    if (busy) return;
+    if (pinMode !== 'remove' && !isValidPin(pinInput)) {
+      toastError('PIN 4 ya 6 digits ka hona chahiye.');
       return;
     }
-    const h = await hashPin(pinInput);
-    await updateSettings({ pinHash: h });
-    setPinInput('');
-    setPinModalOpen(false);
-    setStatusMsg('4-digit PIN lock enabled!');
+    setBusy(true);
+    try {
+      if (pinMode !== 'set' && !(await checkCurrentPin())) return;
+      if (pinMode === 'remove') {
+        if (!(await updateSettings({ pinHash: null, pinSalt: undefined, pinFails: 0, pinLockUntil: 0 })))
+          return;
+        toast('PIN lock hata diya gaya', { kind: 'success' });
+      } else {
+        const rec = await createPinHash(pinInput);
+        if (!(await updateSettings({ ...rec, pinFails: 0, pinLockUntil: 0 }))) return;
+        toast(`${rec.pinLength}-digit PIN lock ${pinMode === 'change' ? 'badal diya' : 'on'}!`, {
+          kind: 'success',
+        });
+      }
+      setPinInput('');
+      setCurrentPinInput('');
+      setPinModalOpen(false);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleShare = async () => {
@@ -209,14 +305,16 @@ export function SettingsView({ categories, settings }: Props) {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => exportToExcel(settings.currency)}
+            disabled={busy}
+            onClick={() => runExport(() => exportToExcel(settings.currency))}
             className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-emerald-500 text-white text-xs font-semibold"
           >
             <Download className="w-4 h-4" /> Excel Report (.xlsx)
           </button>
           <button
             type="button"
-            onClick={exportToCSV}
+            disabled={busy}
+            onClick={() => runExport(exportToCSV)}
             className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold"
           >
             <Download className="w-4 h-4" /> Google Sheets CSV
@@ -230,7 +328,8 @@ export function SettingsView({ categories, settings }: Props) {
           </button>
           <button
             type="button"
-            onClick={exportFullJsonBackup}
+            disabled={busy}
+            onClick={() => runExport(() => exportFullJsonBackup())}
             className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold"
           >
             <Download className="w-4 h-4" /> Full Backup (.json)
@@ -310,7 +409,8 @@ export function SettingsView({ categories, settings }: Props) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => c.id != null && db.categories.delete(c.id)}
+                  onClick={() => void deleteCategorySafely(c, categories)}
+                  aria-label={`Delete ${c.name}`}
                   className="p-1.5 text-slate-400 hover:text-rose-500"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -404,20 +504,29 @@ export function SettingsView({ categories, settings }: Props) {
 
         <div className="flex items-center justify-between text-sm">
           <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-            <Lock className="w-4 h-4 text-slate-400" /> 4-Digit App PIN
+            <Lock className="w-4 h-4 text-slate-400" /> App PIN
           </span>
           {settings.pinHash ? (
-            <button
-              type="button"
-              onClick={() => updateSettings({ pinHash: null })}
-              className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-semibold"
-            >
-              Remove PIN
-            </button>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => openPinModal('change')}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                onClick={() => openPinModal('remove')}
+                className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-semibold"
+              >
+                Remove PIN
+              </button>
+            </div>
           ) : (
             <button
               type="button"
-              onClick={() => setPinModalOpen(true)}
+              onClick={() => openPinModal('set')}
               className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
             >
               Set PIN
@@ -524,26 +633,54 @@ export function SettingsView({ categories, settings }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-xs space-y-3.5 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold">Set 4-Digit PIN</h3>
-              <button type="button" onClick={() => setPinModalOpen(false)}>
+              <h3 className="text-base font-bold">
+                {pinMode === 'set' ? 'Set PIN' : pinMode === 'change' ? 'Change PIN' : 'Remove PIN'}
+              </h3>
+              <button type="button" onClick={() => setPinModalOpen(false)} aria-label="Close">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-              placeholder="••••"
-              className="w-full text-center tracking-[0.5em] text-xl font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5"
-            />
+            {pinMode !== 'set' && (
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-500">Current PIN</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  autoFocus
+                  value={currentPinInput}
+                  onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••"
+                  className="w-full text-center tracking-[0.5em] text-xl font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5"
+                />
+              </label>
+            )}
+            {pinMode !== 'remove' && (
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-500">New PIN (4 ya 6 digits)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  autoFocus={pinMode === 'set'}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••"
+                  className="w-full text-center tracking-[0.5em] text-xl font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5"
+                />
+              </label>
+            )}
             <button
               type="button"
+              disabled={busy}
               onClick={handleSavePin}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 text-white font-semibold text-sm"
+              className={`w-full py-2.5 rounded-xl text-white font-semibold text-sm disabled:opacity-50 ${
+                pinMode === 'remove' ? 'bg-rose-600' : 'bg-emerald-500'
+              }`}
             >
-              Enable PIN Lock
+              {pinMode === 'set' ? 'Enable PIN Lock' : pinMode === 'change' ? 'Save new PIN' : 'Remove PIN'}
             </button>
           </div>
         </div>

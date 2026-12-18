@@ -1,19 +1,38 @@
 {
+  "id": "/hisab-flow/",
   "name": "HisabFlow — Smart Money Tracker",
   "short_name": "HisabFlow",
-  "description": "Fast, private, ad-free personal expense & income tracker.",
+  "description": "Fast, private, ad-free personal expense & income tracker. Data stays on your phone.",
+  "lang": "en-PK",
+  "dir": "ltr",
   "start_url": "/hisab-flow/",
   "scope": "/hisab-flow/",
   "display": "standalone",
-  "background_color": "#020617",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#f8fafc",
   "theme_color": "#10b981",
   "orientation": "portrait",
+  "categories": ["finance", "productivity", "utilities"],
   "icons": [
+    { "src": "/hisab-flow/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/hisab-flow/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/hisab-flow/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/hisab-flow/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
     {
-      "src": "/hisab-flow/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "name": "Add expense",
+      "short_name": "Add",
+      "description": "Nayi entry add karein",
+      "url": "/hisab-flow/?action=add",
+      "icons": [{ "src": "/hisab-flow/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Voice entry",
+      "short_name": "Voice",
+      "description": "Bol kar entry add karein",
+      "url": "/hisab-flow/?action=voice",
+      "icons": [{ "src": "/hisab-flow/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

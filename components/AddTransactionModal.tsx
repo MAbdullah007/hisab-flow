@@ -15,7 +15,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { computeAccountBalances, db, formatCompactNumber } from '@/lib/db';
+import {
+  computeAccountBalances,
+  db,
+  deleteReceipt,
+  formatCompactNumber,
+  getReceipt,
+  setReceipt,
+} from '@/lib/db';
+import { localDate, localTime } from '@/lib/date';
+import { deleteTransactionWithUndo } from '@/lib/ui/delete-actions';
+import { safeWrite, toastError } from '@/lib/ui/toast';
 import { COLOR_PALETTE, DynamicIcon, ICON_GROUPS } from '@/lib/icons';
 import {
   compressReceiptImage,
@@ -40,6 +50,8 @@ interface Props {
   currency: string;
   editingTx?: Transaction | null;
   defaultDate?: string;
+  /** Start voice input right after opening (home-screen "Voice entry" shortcut). */
+  autoStartVoice?: boolean;
 }
 
 interface SpeechRecognitionEventLike {
@@ -123,9 +135,10 @@ export function AddTransactionModal({
   currency,
   editingTx,
   defaultDate,
+  autoStartVoice = false,
 }: Props) {
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const nowTime = new Date().toTimeString().slice(0, 5);
+  const todayStr = localDate();
+  const nowTime = localTime();
 
   const [type, setType] = useState<TransactionType>('expense');
   const [amountExpr, setAmountExpr] = useState('');
@@ -157,6 +170,7 @@ export function AddTransactionModal({
   const amountInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const autoVoiceDone = useRef(false);
 
   const accountBalances = useMemo(
     () => computeAccountBalances(accounts, transactions),
@@ -188,6 +202,14 @@ export function AddTransactionModal({
       setDate(editingTx.date);
       setTime(editingTx.time || '12:00');
       setReceiptImage(editingTx.receiptImage);
+      if (editingTx.hasReceipt && editingTx.id != null) {
+        const txId = editingTx.id;
+        getReceipt(txId)
+          .then((data) => {
+            if (data) setReceiptImage(data);
+          })
+          .catch(() => {});
+      }
     } else {
       setType('expense');
       setAmountExpr('');
@@ -198,8 +220,8 @@ export function AddTransactionModal({
       setCategoryId(firstExpense?.id);
       setAccountId(accounts[0]?.id ?? 1);
       setToAccountId(accounts[1]?.id ?? accounts[0]?.id ?? 1);
-      setDate(defaultDate || new Date().toISOString().slice(0, 10));
-      setTime(new Date().toTimeString().slice(0, 5));
+      setDate(defaultDate || localDate());
+      setTime(localTime());
       setReceiptImage(undefined);
     }
     setVoiceHint('');
@@ -237,6 +259,17 @@ export function AddTransactionModal({
   );
 
   const computedAmount = useMemo(() => evaluateExpression(amountExpr), [amountExpr]);
+
+  // Home-screen "Voice entry" shortcut: start listening once after opening.
+  useEffect(() => {
+    if (!open || !autoStartVoice || autoVoiceDone.current) return;
+    const t = setTimeout(() => {
+      autoVoiceDone.current = true;
+      // Same path as tapping "Speak" (button carries data-voice-start).
+      document.querySelector<HTMLButtonElement>('[data-voice-start]')?.click();
+    }, 350);
+    return () => clearTimeout(t);
+  }, [open, autoStartVoice]);
 
   if (!open) return null;
 
@@ -335,13 +368,15 @@ export function AddTransactionModal({
       } else if (parsed.newCategoryName) {
         const targetType =
           parsed.typeHint === 'income' ? 'income' : 'expense';
-        const newId = await db.categories.add({
-          name: parsed.newCategoryName,
-          type: targetType,
-          icon: 'Tag',
-          color: COLOR_PALETTE[categories.length % COLOR_PALETTE.length],
-        });
-        setCategoryId(newId);
+        const newId = await safeWrite(() =>
+          db.categories.add({
+            name: parsed.newCategoryName as string,
+            type: targetType,
+            icon: 'Tag',
+            color: COLOR_PALETTE[categories.length % COLOR_PALETTE.length],
+          })
+        );
+        if (newId != null) setCategoryId(newId);
         catInfo = ` · New "${parsed.newCategoryName}" created`;
       }
 
@@ -389,19 +424,23 @@ export function AddTransactionModal({
   };
 
   const handleAddPresetCategory = async (preset: Omit<Category, 'id'>) => {
-    const id = await db.categories.add(preset);
+    const id = await safeWrite(() => db.categories.add(preset));
+    if (id == null) return;
     setCategoryId(id);
     setQuickCatOpen(false);
   };
 
   const handleQuickCreateCategory = async () => {
     if (!newCatName.trim()) return;
-    const id = await db.categories.add({
-      name: newCatName.trim(),
-      type: type === 'income' ? 'income' : 'expense',
-      icon: newCatIcon,
-      color: newCatColor,
-    });
+    const id = await safeWrite(() =>
+      db.categories.add({
+        name: newCatName.trim(),
+        type: type === 'income' ? 'income' : 'expense',
+        icon: newCatIcon,
+        color: newCatColor,
+      })
+    );
+    if (id == null) return;
     setCategoryId(id);
     setNewCatName('');
     setQuickCatOpen(false);
@@ -429,16 +468,24 @@ export function AddTransactionModal({
         toAccountId: type === 'transfer' ? toAccountId : undefined,
         date,
         time,
-        receiptImage,
+        hasReceipt: !!receiptImage,
         createdAt: editingTx?.createdAt ?? Date.now(),
       };
 
+      let txId: number;
       if (editingTx?.id != null) {
-        await db.transactions.update(editingTx.id, payload);
+        txId = editingTx.id;
+        // drop any legacy inline image; receipts live in db.receipts now
+        await db.transactions.update(txId, { ...payload, receiptImage: undefined });
       } else {
-        await db.transactions.add(payload);
+        txId = await db.transactions.add(payload);
       }
+      if (receiptImage) await setReceipt(txId, receiptImage);
+      else if (editingTx?.hasReceipt || editingTx?.receiptImage) await deleteReceipt(txId);
       onClose();
+    } catch (err) {
+      console.warn('[HisabFlow] save tx failed', err);
+      toastError();
     } finally {
       setSaving(false);
     }
@@ -446,8 +493,7 @@ export function AddTransactionModal({
 
   const handleDelete = async () => {
     if (editingTx?.id != null) {
-      await db.transactions.delete(editingTx.id);
-      onClose();
+      if (await deleteTransactionWithUndo(editingTx)) onClose();
     }
   };
 
@@ -567,6 +613,7 @@ export function AddTransactionModal({
                 />
                 <button
                   type="button"
+                  data-voice-start
                   onClick={handleVoiceToggle}
                   className="px-3.5 rounded-2xl flex items-center gap-1.5 text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0"
                   title="Bol kar entry karein"

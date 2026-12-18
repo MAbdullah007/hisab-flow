@@ -11,6 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { computeAccountBalances, db, formatMoney } from '@/lib/db';
+import { localDate, localMonth, localTime } from '@/lib/date';
+import {
+  deleteAccountSafely,
+  deleteDebtWithUndo,
+  deleteRecurringWithUndo,
+} from '@/lib/ui/delete-actions';
+import { tryWrite } from '@/lib/ui/toast';
 import { ACCOUNT_ICON_NAMES, COLOR_PALETTE, DynamicIcon } from '@/lib/icons';
 import type {
   Account,
@@ -76,7 +83,7 @@ export function ReportsView({
   const [recCatId, setRecCatId] = useState<number>(categories[0]?.id ?? 1);
   const [recAccId, setRecAccId] = useState<number>(accounts[0]?.id ?? 1);
 
-  const monthPrefix = new Date().toISOString().slice(0, 7);
+  const monthPrefix = localMonth();
 
   const monthSpentByCat = useMemo(() => {
     const map = new Map<number, number>();
@@ -119,26 +126,33 @@ export function ReportsView({
     if (editingBudgetCat === undefined) return;
     const val = parseFloat(budgetAmountInput) || 0;
     const existing = budgets.find((b) => b.categoryId === editingBudgetCat);
-    if (val <= 0) {
-      if (existing?.id != null) await db.budgets.delete(existing.id);
-    } else if (existing?.id != null) {
-      await db.budgets.update(existing.id, { amount: val });
-    } else {
-      await db.budgets.add({ categoryId: editingBudgetCat, amount: val });
-    }
+    const catId = editingBudgetCat;
+    const ok = await tryWrite(async () => {
+      if (val <= 0) {
+        if (existing?.id != null) await db.budgets.delete(existing.id);
+      } else if (existing?.id != null) {
+        await db.budgets.update(existing.id, { amount: val });
+      } else {
+        await db.budgets.add({ categoryId: catId, amount: val });
+      }
+    });
+    if (!ok) return;
     setEditingBudgetCat(undefined);
   };
 
   const saveAccount = async () => {
     if (!accName.trim()) return;
-    await db.accounts.add({
-      name: accName.trim(),
-      type: accType,
-      openingBalance: parseFloat(accOpening) || 0,
-      includeInNetWorth: true,
-      icon: accIcon,
-      color: accColor,
-    });
+    const ok = await tryWrite(() =>
+      db.accounts.add({
+        name: accName.trim(),
+        type: accType,
+        openingBalance: parseFloat(accOpening) || 0,
+        includeInNetWorth: true,
+        icon: accIcon,
+        color: accColor,
+      })
+    );
+    if (!ok) return;
     setAccName('');
     setAccOpening('0');
     setAccModalOpen(false);
@@ -147,15 +161,18 @@ export function ReportsView({
   const saveDebt = async () => {
     const amt = parseFloat(debtAmount);
     if (!debtPerson.trim() || !amt || amt <= 0) return;
-    await db.debts.add({
-      personName: debtPerson.trim(),
-      type: debtType,
-      amount: amt,
-      paidAmount: 0,
-      note: debtNote.trim(),
-      date: new Date().toISOString().slice(0, 10),
-      settled: false,
-    });
+    const ok = await tryWrite(() =>
+      db.debts.add({
+        personName: debtPerson.trim(),
+        type: debtType,
+        amount: amt,
+        paidAmount: 0,
+        note: debtNote.trim(),
+        date: localDate(),
+        settled: false,
+      })
+    );
+    if (!ok) return;
     setDebtPerson('');
     setDebtAmount('');
     setDebtNote('');
@@ -165,35 +182,42 @@ export function ReportsView({
   const saveRecurring = async () => {
     const amt = parseFloat(recAmount);
     if (!recTitle.trim() || !amt || amt <= 0) return;
-    await db.recurring.add({
-      title: recTitle.trim(),
-      amount: amt,
-      type: recType,
-      categoryId: recCatId,
-      accountId: recAccId,
-      dayOfMonth: new Date().getDate(),
-    });
+    const ok = await tryWrite(() =>
+      db.recurring.add({
+        title: recTitle.trim(),
+        amount: amt,
+        type: recType,
+        categoryId: recCatId,
+        accountId: recAccId,
+        dayOfMonth: new Date().getDate(),
+      })
+    );
+    if (!ok) return;
     setRecTitle('');
     setRecAmount('');
     setRecModalOpen(false);
   };
 
   const logRecurringNow = async (rule: RecurringRule) => {
-    const today = new Date().toISOString().slice(0, 10);
-    await db.transactions.add({
-      type: rule.type,
-      amount: rule.amount,
-      title: rule.title,
-      description: 'Logged from Regular Payments',
-      categoryId: rule.categoryId,
-      accountId: rule.accountId,
-      date: today,
-      time: new Date().toTimeString().slice(0, 5),
-      createdAt: Date.now(),
-    });
-    if (rule.id != null) {
-      await db.recurring.update(rule.id, { lastAppliedMonth: monthPrefix });
-    }
+    const now = new Date();
+    await tryWrite(() =>
+      db.transaction('rw', db.transactions, db.recurring, async () => {
+        await db.transactions.add({
+          type: rule.type,
+          amount: rule.amount,
+          title: rule.title,
+          description: 'Logged from Regular Payments',
+          categoryId: rule.categoryId,
+          accountId: rule.accountId,
+          date: localDate(now),
+          time: localTime(now),
+          createdAt: now.getTime(),
+        });
+        if (rule.id != null) {
+          await db.recurring.update(rule.id, { lastAppliedMonth: localMonth(now) });
+        }
+      })
+    );
   };
 
   return (
@@ -422,7 +446,7 @@ export function ReportsView({
                     {accounts.length > 1 && acc.id != null && (
                       <button
                         type="button"
-                        onClick={() => db.accounts.delete(acc.id!)}
+                        onClick={() => void deleteAccountSafely(acc, accounts)}
                         className="p-1.5 text-slate-400 hover:text-rose-500"
                         aria-label="Delete account"
                       >
@@ -506,7 +530,7 @@ export function ReportsView({
                       type="button"
                       onClick={() =>
                         d.id != null &&
-                        db.debts.update(d.id, { settled: !d.settled })
+                        void tryWrite(() => db.debts.update(d.id!, { settled: !d.settled }))
                       }
                       className={`p-1.5 rounded-lg ${
                         d.settled ? 'text-emerald-500' : 'text-slate-400 hover:text-emerald-500'
@@ -517,7 +541,8 @@ export function ReportsView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => d.id != null && db.debts.delete(d.id)}
+                      onClick={() => void deleteDebtWithUndo(d)}
+                      aria-label="Delete"
                       className="p-1.5 text-slate-400 hover:text-rose-500"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -589,7 +614,8 @@ export function ReportsView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => r.id != null && db.recurring.delete(r.id)}
+                        onClick={() => void deleteRecurringWithUndo(r)}
+                        aria-label="Delete"
                         className="p-1.5 text-slate-400 hover:text-rose-500"
                       >
                         <Trash2 className="w-4 h-4" />

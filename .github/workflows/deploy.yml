@@ -27,8 +27,15 @@ jobs:
           cache: "npm"
       - name: Install dependencies
         run: npm ci
-      - name: Build static export
+      - name: Build static export (+ postbuild service worker precache)
         run: npm run build
+      - name: Verify PWA output
+        run: |
+          test -f out/precache-manifest.json
+          test -f out/icons/icon-192.png
+          test -f out/icons/icon-512-maskable.png
+          if grep -q "__PRECACHE__" out/sw.js; then echo "sw.js precache list was not generated"; exit 1; fi
+          node scripts/first-load-bytes.mjs | tail -1
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

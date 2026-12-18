@@ -24,12 +24,18 @@ import {
   formatMoney,
 } from '@/lib/db';
 import { DynamicIcon } from '@/lib/icons';
+import { tryWrite } from '@/lib/ui/toast';
 import { computeAIInsights, executeHomeVoiceCommand } from '@/lib/smart-suggest';
 import type { Account, Budget, Category, DebtRecord, Transaction } from '@/lib/types';
 
 interface Props {
   transactions: Transaction[];
   isLoading?: boolean;
+  /** Instant-open snapshot values, used until live data is loaded (see lib/ui/snapshot.ts). */
+  preview?: {
+    summary: { expenses: number; income: number; balance: number };
+    balances: Record<number, number>;
+  } | null;
   categories: Category[];
   accounts: Account[];
   budgets: Budget[];
@@ -57,6 +63,7 @@ function formatDayHeading(dateStr: string): string {
 export function RecordsView({
   transactions,
   isLoading = false,
+  preview = null,
   categories,
   accounts,
   budgets,
@@ -112,8 +119,11 @@ export function RecordsView({
   );
 
   const accountBalances = useMemo(
-    () => computeAccountBalances(accounts, transactions),
-    [accounts, transactions]
+    () =>
+      preview
+        ? new Map(Object.entries(preview.balances).map(([k, v]) => [Number(k), v]))
+        : computeAccountBalances(accounts, transactions),
+    [accounts, transactions, preview]
   );
 
   const overallBudget = useMemo(
@@ -150,6 +160,14 @@ export function RecordsView({
   );
 
   const summary = useMemo(() => {
+    const nowMonth = new Date();
+    if (
+      preview &&
+      year === nowMonth.getFullYear() &&
+      month === nowMonth.getMonth()
+    ) {
+      return preview.summary;
+    }
     let expenses = 0;
     let income = 0;
     for (const tx of monthTransactions) {
@@ -157,7 +175,7 @@ export function RecordsView({
       else if (tx.type === 'income') income += tx.amount;
     }
     return { expenses, income, balance: income - expenses };
-  }, [monthTransactions]);
+  }, [monthTransactions, preview, year, month]);
 
   const displayedTransactions = useMemo(() => {
     let list = monthTransactions;
@@ -233,10 +251,12 @@ export function RecordsView({
   };
 
   const toggleHideBalances = async () => {
-    const current = await db.settings.toCollection().first();
-    if (current?.id != null) {
-      await db.settings.update(current.id, { hideBalances: !hideBalances });
-    }
+    await tryWrite(async () => {
+      const current = await db.settings.toCollection().first();
+      if (current?.id != null) {
+        await db.settings.update(current.id, { hideBalances: !hideBalances });
+      }
+    });
   };
 
   const handleVoiceCommand = () => {
@@ -323,7 +343,8 @@ export function RecordsView({
   const saveOpeningBalance = async () => {
     if (!inspectAccount?.id) return;
     const val = parseFloat(openingInput) || 0;
-    await db.accounts.update(inspectAccount.id, { openingBalance: val });
+    const accId = inspectAccount.id;
+    if (!(await tryWrite(() => db.accounts.update(accId, { openingBalance: val })))) return;
     setInspectAccount(null);
   };
 
@@ -809,7 +830,7 @@ export function RecordsView({
                           <span className="text-sm font-semibold text-slate-900 dark:text-white break-words">
                             {tx.title}
                           </span>
-                          {tx.receiptImage && (
+                          {(tx.hasReceipt || tx.receiptImage) && (
                             <ImageIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                           )}
                         </div>

@@ -5,8 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/postbuild-sw.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/run-tests.ts",
+    "icons": "node scripts/generate-icons.mjs",
+    "size": "node scripts/first-load-bytes.mjs",
+    "serve:out": "node scripts/serve-out.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",
@@ -15,9 +20,10 @@
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

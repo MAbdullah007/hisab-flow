@@ -5,6 +5,7 @@ import type {
   Budget,
   Category,
   DebtRecord,
+  ReceiptRecord,
   RecurringRule,
   Transaction,
 } from './types';
@@ -17,6 +18,7 @@ export class MoneyTrackerDB extends Dexie {
   debts!: Table<DebtRecord, number>;
   recurring!: Table<RecurringRule, number>;
   settings!: Table<AppSettings, number>;
+  receipts!: Table<ReceiptRecord, number>;
 
   constructor() {
     super('MoneyTrackerPWADB');
@@ -29,10 +31,59 @@ export class MoneyTrackerDB extends Dexie {
       recurring: '++id, type, dayOfMonth',
       settings: '++id',
     });
+    // v2: receipts moved out of transactions (so loading the list does not pull every image)
+    // + compound indexes for month queries.
+    this.version(2)
+      .stores({
+        transactions:
+          '++id, type, date, categoryId, accountId, toAccountId, title, createdAt, [type+date], [accountId+date]',
+        receipts: 'id',
+      })
+      .upgrade(async (trans) => {
+        const txTable = trans.table<Transaction, number>('transactions');
+        const withImages = await txTable.filter((t) => !!t.receiptImage).toArray();
+        if (withImages.length) {
+          await trans
+            .table<ReceiptRecord, number>('receipts')
+            .bulkPut(
+              withImages
+                .filter((t) => t.id != null)
+                .map((t) => ({ id: t.id as number, data: t.receiptImage as string }))
+            );
+          await txTable
+            .filter((t) => !!t.receiptImage)
+            .modify((t) => {
+              t.hasReceipt = true;
+              delete t.receiptImage;
+            });
+        }
+      });
   }
 }
 
 export const db = new MoneyTrackerDB();
+
+// ---------- Receipts (separate table since DB v2) ----------
+
+export async function getReceipt(txId: number): Promise<string | undefined> {
+  const r = await db.receipts.get(txId);
+  return r?.data;
+}
+
+/** Store (or replace) a receipt and flag the transaction. */
+export async function setReceipt(txId: number, data: string): Promise<void> {
+  await db.transaction('rw', db.receipts, db.transactions, async () => {
+    await db.receipts.put({ id: txId, data });
+    await db.transactions.update(txId, { hasReceipt: true });
+  });
+}
+
+export async function deleteReceipt(txId: number): Promise<void> {
+  await db.transaction('rw', db.receipts, db.transactions, async () => {
+    await db.receipts.delete(txId);
+    await db.transactions.update(txId, { hasReceipt: false });
+  });
+}
 
 const DEFAULT_CATEGORIES: Omit<Category, 'id'>[] = [
   { name: 'Food & Dining', type: 'expense', icon: 'Utensils', color: '#f59e0b' },

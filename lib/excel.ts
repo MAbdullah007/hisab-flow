@@ -1,6 +1,29 @@
-import * as XLSX from 'xlsx';
+// xlsx (~400 KB) is loaded only when the user exports/imports, never on app open.
 import { computeAccountBalances, db } from './db';
-import type { Account, Category, Transaction, TransactionType } from './types';
+import { localDate } from './date';
+import type {
+  Account,
+  AppSettings,
+  Budget,
+  Category,
+  DebtRecord,
+  ReceiptRecord,
+  RecurringRule,
+  Transaction,
+  TransactionType,
+} from './types';
+
+type XLSXModule = typeof import('xlsx');
+let xlsxPromise: Promise<XLSXModule> | null = null;
+function loadXLSX(): Promise<XLSXModule> {
+  if (!xlsxPromise) {
+    xlsxPromise = import('xlsx').catch((err) => {
+      xlsxPromise = null; // allow retry (e.g. offline before first cache)
+      throw err;
+    });
+  }
+  return xlsxPromise;
+}
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -14,6 +37,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export async function exportToExcel(currency = 'Rs') {
+  const XLSX = await loadXLSX();
   const [transactions, categories, accounts] = await Promise.all([
     db.transactions.orderBy('date').reverse().toArray(),
     db.categories.toArray(),
@@ -136,11 +160,12 @@ export async function exportToExcel(currency = 'Rs') {
   if (wsAcc['!ref']) wsAcc['!autofilter'] = { ref: wsAcc['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   XLSX.writeFile(wb, `hisabflow-report-${today}.xlsx`);
 }
 
 export async function exportToCSV() {
+  const XLSX = await loadXLSX();
   const [transactions, categories, accounts] = await Promise.all([
     db.transactions.orderBy('date').reverse().toArray(),
     db.categories.toArray(),
@@ -165,11 +190,11 @@ export async function exportToCSV() {
   const ws = XLSX.utils.json_to_sheet(rows);
   const csv = XLSX.utils.sheet_to_csv(ws);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   downloadBlob(blob, `hisabflow-google-sheets-${today}.csv`);
 }
 
-function normalizeDate(raw: unknown): string {
+function normalizeDate(XLSX: XLSXModule, raw: unknown): string {
   if (typeof raw === 'number') {
     const parsed = XLSX.SSF.parse_date_code(raw);
     if (parsed) {
@@ -186,9 +211,9 @@ function normalizeDate(raw: unknown): string {
   }
   const d = new Date(str);
   if (!Number.isNaN(d.getTime())) {
-    return d.toISOString().slice(0, 10);
+    return localDate(d);
   }
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 function pickField(row: Record<string, unknown>, candidates: string[]): unknown {
@@ -202,7 +227,17 @@ function pickField(row: Record<string, unknown>, candidates: string[]): unknown 
   return undefined;
 }
 
-export async function importFromSpreadsheet(file: File): Promise<{ imported: number }> {
+export interface ImportResult {
+  imported: number;
+  /** rows skipped because an identical entry (date, amount, title, type) already exists */
+  skipped: number;
+}
+
+const dupKey = (t: Pick<Transaction, 'date' | 'amount' | 'title' | 'type'>) =>
+  `${t.date}|${Math.round(t.amount * 100)}|${t.title.trim().toLowerCase()}|${t.type}`;
+
+export async function importFromSpreadsheet(file: File): Promise<ImportResult> {
+  const XLSX = await loadXLSX();
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheetName = wb.SheetNames.includes('Transactions')
@@ -210,10 +245,15 @@ export async function importFromSpreadsheet(file: File): Promise<{ imported: num
     : wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName]);
 
-  if (!rows.length) return { imported: 0 };
+  if (!rows.length) return { imported: 0, skipped: 0 };
 
   const existingCats = await db.categories.toArray();
   const existingAccs = await db.accounts.toArray();
+  const seen = new Set<string>();
+  await db.transactions.each((t) => {
+    seen.add(dupKey(t));
+  });
+  let skipped = 0;
 
   const catByName = new Map<string, Category>(
     existingCats.map((c) => [`${c.type}:${c.name.toLowerCase()}`, c])
@@ -257,8 +297,15 @@ export async function importFromSpreadsheet(file: File): Promise<{ imported: num
     const description = String(
       pickField(row, ['notes', 'details', 'comment']) || ''
     ).trim();
-    const date = normalizeDate(pickField(row, ['date', 'day', 'time']));
+    const date = normalizeDate(XLSX, pickField(row, ['date', 'day', 'time']));
     const time = String(pickField(row, ['time']) || '12:00').slice(0, 5);
+
+    const key = dupKey({ date, amount: amountNum, title, type });
+    if (seen.has(key)) {
+      skipped++;
+      continue;
+    }
+    seen.add(key);
 
     const catName = String(pickField(row, ['category', 'group']) || 'Other').trim();
     let categoryId: number | undefined;
@@ -311,11 +358,29 @@ export async function importFromSpreadsheet(file: File): Promise<{ imported: num
   if (toInsert.length > 0) {
     await db.transactions.bulkAdd(toInsert);
   }
-  return { imported: toInsert.length };
+  return { imported: toInsert.length, skipped };
 }
 
-export async function exportFullJsonBackup() {
-  const [transactions, categories, accounts, budgets, debts, recurring, settings] =
+export interface BackupData {
+  transactions: Transaction[];
+  categories: Category[];
+  accounts: Account[];
+  budgets: Budget[];
+  debts: DebtRecord[];
+  recurring: RecurringRule[];
+  settings?: AppSettings[];
+  receipts?: ReceiptRecord[];
+}
+
+export interface BackupFile {
+  version: number;
+  exportedAt: string;
+  data: BackupData;
+}
+
+/** Download a full JSON backup. `filenamePrefix` lets the restore flow save a safety copy. */
+export async function exportFullJsonBackup(filenamePrefix = 'hisabflow-backup'): Promise<void> {
+  const [transactions, categories, accounts, budgets, debts, recurring, settings, receipts] =
     await Promise.all([
       db.transactions.toArray(),
       db.categories.toArray(),
@@ -324,31 +389,95 @@ export async function exportFullJsonBackup() {
       db.debts.toArray(),
       db.recurring.toArray(),
       db.settings.toArray(),
+      db.receipts.toArray(),
     ]);
 
-  const payload = {
-    version: 1,
+  const payload: BackupFile = {
+    version: 2,
     exportedAt: new Date().toISOString(),
-    data: { transactions, categories, accounts, budgets, debts, recurring, settings },
+    data: { transactions, categories, accounts, budgets, debts, recurring, settings, receipts },
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+  const blob = new Blob([JSON.stringify(payload)], {
     type: 'application/json',
   });
-  const today = new Date().toISOString().slice(0, 10);
-  downloadBlob(blob, `hisabflow-backup-${today}.json`);
+  const stamp = `${localDate()}-${String(Date.now()).slice(-6)}`;
+  downloadBlob(blob, `${typeof filenamePrefix === 'string' ? filenamePrefix : 'hisabflow-backup'}-${stamp}.json`);
 }
 
-export async function restoreFullJsonBackup(file: File): Promise<{ imported: number }> {
-  const text = await file.text();
-  const parsed = JSON.parse(text);
-  const d = parsed?.data;
-  if (!d || !Array.isArray(d.transactions)) {
-    throw new Error('Invalid backup file format');
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+
+/**
+ * Parse + validate a backup file without touching the DB.
+ * Throws an Error with a user-readable message when the file is not a HisabFlow backup.
+ */
+export async function readBackupFile(file: File): Promise<BackupFile> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await file.text());
+  } catch {
+    throw new Error('Ye file JSON nahi hai. HisabFlow ki backup (.json) file chunein.');
   }
+  if (!isObj(parsed) || !isObj(parsed.data) || !Array.isArray(parsed.data.transactions)) {
+    throw new Error('Ye HisabFlow backup file nahi lagti.');
+  }
+  const d = parsed.data;
+  const txs = arr(d.transactions);
+  const badTx = txs.find(
+    (t) =>
+      !isObj(t) ||
+      typeof t.amount !== 'number' ||
+      !Number.isFinite(t.amount) ||
+      typeof t.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(t.date) ||
+      !['expense', 'income', 'transfer'].includes(String(t.type)) ||
+      typeof t.accountId !== 'number'
+  );
+  if (badTx) throw new Error('Backup file kharab hai (kuch entries ghalat hain).');
+  const cats = arr(d.categories);
+  const accs = arr(d.accounts);
+  if (cats.some((c) => !isObj(c) || typeof c.name !== 'string')) {
+    throw new Error('Backup file kharab hai (categories ghalat hain).');
+  }
+  if (accs.some((a) => !isObj(a) || typeof a.name !== 'string')) {
+    throw new Error('Backup file kharab hai (accounts ghalat hain).');
+  }
+  if (txs.length > 0 && accs.length === 0) {
+    throw new Error('Backup file mein accounts nahi hain.');
+  }
+  return {
+    version: typeof parsed.version === 'number' ? parsed.version : 1,
+    exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
+    data: {
+      transactions: txs as Transaction[],
+      categories: cats as Category[],
+      accounts: accs as Account[],
+      budgets: arr(d.budgets) as Budget[],
+      debts: arr(d.debts) as DebtRecord[],
+      recurring: arr(d.recurring) as RecurringRule[],
+      receipts: arr(d.receipts) as ReceiptRecord[],
+    },
+  };
+}
+
+/** Replace all data with a validated backup (one atomic DB transaction). Settings/PIN are kept. */
+export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ imported: number }> {
+  const d = backup.data;
+  // v1 backups kept receipts inline on transactions: move them to the receipts table.
+  const receipts: ReceiptRecord[] = [...(d.receipts ?? [])];
+  const transactions = d.transactions.map((t) => {
+    if (t.receiptImage && t.id != null) {
+      receipts.push({ id: t.id, data: t.receiptImage });
+      const copy: Transaction = { ...t, hasReceipt: true };
+      delete copy.receiptImage;
+      return copy;
+    }
+    return t;
+  });
 
   await db.transaction(
     'rw',
-    [db.transactions, db.categories, db.accounts, db.budgets, db.debts, db.recurring],
+    [db.transactions, db.categories, db.accounts, db.budgets, db.debts, db.recurring, db.receipts],
     async () => {
       await Promise.all([
         db.transactions.clear(),
@@ -357,16 +486,18 @@ export async function restoreFullJsonBackup(file: File): Promise<{ imported: num
         db.budgets.clear(),
         db.debts.clear(),
         db.recurring.clear(),
+        db.receipts.clear(),
       ]);
 
-      if (d.categories?.length) await db.categories.bulkAdd(d.categories);
-      if (d.accounts?.length) await db.accounts.bulkAdd(d.accounts);
-      if (d.budgets?.length) await db.budgets.bulkAdd(d.budgets);
-      if (d.debts?.length) await db.debts.bulkAdd(d.debts);
-      if (d.recurring?.length) await db.recurring.bulkAdd(d.recurring);
-      if (d.transactions?.length) await db.transactions.bulkAdd(d.transactions);
+      if (d.categories.length) await db.categories.bulkAdd(d.categories);
+      if (d.accounts.length) await db.accounts.bulkAdd(d.accounts);
+      if (d.budgets.length) await db.budgets.bulkAdd(d.budgets);
+      if (d.debts.length) await db.debts.bulkAdd(d.debts);
+      if (d.recurring.length) await db.recurring.bulkAdd(d.recurring);
+      if (transactions.length) await db.transactions.bulkAdd(transactions);
+      if (receipts.length) await db.receipts.bulkPut(receipts);
     }
   );
 
-  return { imported: d.transactions.length };
+  return { imported: transactions.length };
 }

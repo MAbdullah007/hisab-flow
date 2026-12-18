@@ -6,22 +6,36 @@ export const metadata: Metadata = {
   description: "Fast, private, ad-free personal expense & income tracker.",
   manifest: "/hisab-flow/manifest.json",
   icons: {
-    icon: "/hisab-flow/icon.svg",
-    apple: "/hisab-flow/icon.svg",
+    icon: [
+      { url: "/hisab-flow/icon.svg", type: "image/svg+xml" },
+      { url: "/hisab-flow/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: { url: "/hisab-flow/icons/apple-touch-icon.png", sizes: "180x180" },
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: "HisabFlow",
   },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#10b981",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // no maximumScale: pinch-zoom must stay available (accessibility)
+  interactiveWidget: "resizes-content",
+  viewportFit: "cover",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#020617" },
+  ],
 };
+
+// Runs before first paint: applies the saved theme + font size (written by lib/ui/snapshot.ts
+// under "hisabflow:prefs") so there is no white/dark flash on open.
+const PREPAINT = `(function(){try{var d=document.documentElement,p=JSON.parse(localStorage.getItem("hisabflow:prefs")||"null")||{},t=p.theme||"system",k=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(k)d.classList.add("dark");d.style.colorScheme=k?"dark":"light";if(p.fontSize==="sm")d.style.fontSize="14px";else if(p.fontSize==="lg")d.style.fontSize="18px";var c=k?"#020617":"#ffffff";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content",c)})}catch(e){}})()`;
 
 export default function RootLayout({
   children,
@@ -29,7 +43,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
+      </head>
       <body className="min-h-full flex flex-col font-sans">{children}</body>
     </html>
   );
