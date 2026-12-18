@@ -64,6 +64,8 @@ export interface RecurringRule {
   accountId: number;
   dayOfMonth: number;
   lastAppliedMonth?: string; // YYYY-MM
+  /** v3: create the entry automatically on/after dayOfMonth (once per month, on app open) */
+  autoAdd?: boolean;
 }
 
 export interface AppSettings {
@@ -82,6 +84,45 @@ export interface AppSettings {
   pinFails?: number;
   /** epoch ms until which PIN entry is blocked */
   pinLockUntil?: number;
+  // ---- v3 (UI redesign) ----
+  numberFormat?: 'pk' | 'intl';
+  haptics?: boolean;
+  lastBackupAt?: number; // epoch ms
+  entriesSinceBackup?: number;
+  backupReminders?: boolean;
+  voiceLang?: 'en-IN' | 'ur-PK';
+  /** smart card id -> YYYY-MM-DD it was dismissed (hidden for that day) */
+  dismissedCards?: Record<string, string>;
+  onboardingDone?: boolean;
+}
+
+/** v3: utility / fixed bill with a monthly due day (LESCO, K-Electric, SNGPL, PTCL, school fee...) */
+export interface Bill {
+  id?: number;
+  name: string;
+  company?: string; // e.g. 'LESCO', 'K-Electric', 'SNGPL', 'PTCL', 'Internet', 'School', 'Custom'
+  amount: number; // usual amount (last paid amount is learned)
+  dueDay: number; // 1..31
+  categoryId?: number;
+  accountId?: number;
+  active: boolean;
+  lastPaidMonth?: string; // YYYY-MM
+  referenceNo?: string; // consumer / reference number
+}
+
+/** v3: committee / BC */
+export interface Committee {
+  id?: number;
+  name: string;
+  monthlyAmount: number;
+  members: number;
+  startMonth: string; // YYYY-MM
+  myPayoutMonth?: string; // YYYY-MM
+  dueDay?: number; // day of month the installment is due
+  paidMonths: string[]; // YYYY-MM months I paid
+  received?: boolean; // got my payout
+  accountId?: number;
+  active: boolean;
 }
 
 export interface ReceiptRecord {

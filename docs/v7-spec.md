@@ -206,3 +206,55 @@ petrol log, family split, Urdu-script UI, financial-year reports beyond the Stat
   daily-budget line; month view = 12 bars for the year. Compare: this month vs last month per category
   (diverging bars). Accessible: each chart has a text summary sentence and a table toggle.
 - Only show a chart when it has >= 3 data points; otherwise show a friendly empty state.
+
+---------------------------------------------------------------------------------------------------
+## WAVE 2 FILE OWNERSHIP + COMPONENT CONTRACTS (lead-defined, binding)
+
+Shared, already built (read, reuse, do not rewrite; small additive fixes OK if you say so in your report):
+- components/ui/Sheet.tsx (bottom sheet), components/ui/ConfirmSheet.tsx, components/ui/Toaster.tsx
+- lib/ui/toast.ts (toast, showUndo, toastError, safeWrite, tryWrite), lib/ui/confirm.ts (confirmSheet, chooseSheet)
+- lib/ui/delete-actions.ts, lib/ui/snapshot.ts, lib/ui/sw-register.ts, lib/pin.ts
+- lib/date.ts, lib/format.ts, lib/i18n (useT, setLang), lib/app-data.ts (AppData), lib/db.ts (v3: bills, committees)
+- lib/voice/** (voice agent: parseVoice(transcript, ctx) -> VoicePlan, applyVoicePlan(plan) -> {summary, undo},
+  speech wrapper in lib/voice/speech.ts; contract in lib/voice/types.ts). If lib/voice is still being finished
+  when you start, code against lib/voice/types.ts and the names above; do NOT edit lib/voice.
+
+UI-A — Add & Voice & Bulk add. Owns: components/add/**, components/voice/**, lib/i18n/strings/add.ts,
+  lib/ui/haptics.ts, lib/smart-suggest.ts (remove dead voice code there, keep getTitleSuggestions,
+  computeAIInsights, compressReceiptImage, formatReadableDate; fix its UTC dates). Deletes
+  components/AddTransactionModal.tsx when its replacement is wired.
+  Exports:
+    components/add/AddSheet.tsx   export function AddSheet(p: { open: boolean; onClose: () => void; data: AppData;
+                                    editingTx?: Transaction | null; defaultDate?: string;
+                                    defaultType?: TransactionType | 'udhaar'; startInBulk?: boolean })
+    components/voice/VoiceSheet.tsx export function VoiceSheet(p: { open: boolean; onClose: () => void; data: AppData;
+                                    autoStart?: boolean; initialText?: string })
+    components/add/quick-repeat.ts export function getQuickRepeats(transactions: Transaction[], type?: TransactionType,
+                                    limit = 6): { title; amount; categoryId?; accountId; type }[]
+                                  export async function saveQuickRepeat(item, today: string): Promise<void> (+undo toast)
+
+UI-B — App shell, Home, History, bulk select, tips, error boundaries. Owns: app/page.tsx, components/home/**,
+  components/history/**, components/shell/**, components/ui/Tip.tsx, components/ui/ErrorBoundary.tsx,
+  lib/use-app-data.ts, lib/i18n/strings/home.ts. Deletes components/RecordsView.tsx when replaced.
+  Builds AppData in lib/use-app-data.ts (useLiveQuery + snapshot for first paint: data.ready=false until live).
+  Renders: <AddSheet/>, <VoiceSheet/> (UI-A), <StatsView/>, <MoreView/>, <Onboarding/> (UI-C) with the props below.
+  Handles ?action=add / ?action=voice, FAB tap/long-press, PIN lock screen gate (keep core agent behaviour),
+  language dir, recurring/bills auto-add on open (call UI-C's runAutoAdd(data) once per open).
+
+UI-C — Stats, More hub (Budgets, Accounts, Udhaar khata, Bills, Committee, Regular payments, Backup/Export),
+  Settings, Help, Onboarding. Owns: components/stats/**, components/more/**, components/settings/**,
+  components/help/**, components/onboarding/**, lib/i18n/strings/more.ts, lib/auto-add.ts.
+  Deletes components/ChartsView.tsx, ReportsView.tsx, SettingsView.tsx, GuideModal.tsx when replaced.
+  Exports:
+    components/stats/StatsView.tsx       export function StatsView(p: { data: AppData; onEditTx: (tx: Transaction) => void })
+    components/more/MoreView.tsx         export function MoreView(p: { data: AppData; initialPage?: MorePage })
+                                         export type MorePage = 'hub'|'budgets'|'accounts'|'udhaar'|'bills'|'committee'
+                                           |'regular'|'backup'|'settings'|'help'
+    components/onboarding/Onboarding.tsx export function Onboarding(p: { open: boolean; onDone: () => void })
+    lib/auto-add.ts                      export async function runAutoAdd(data: AppData): Promise<string[]> (summaries;
+                                           shell shows one undo toast)
+  Home smart cards (UI-B) link into More pages via a callback: page.tsx keeps `morePage` state and switches tab.
+
+Everyone: every string via t(); casual tone (see Copywriting); no alert/confirm/prompt; lucide icons; logical
+CSS for RTL; feature detection; try/catch + toast on every DB write; `npx tsc --noEmit` and
+`npx eslint <your files>` clean; do NOT git commit/checkout/stash/reset (lead commits).

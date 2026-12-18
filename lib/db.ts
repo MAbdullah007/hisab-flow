@@ -5,6 +5,8 @@ import type {
   Budget,
   Category,
   DebtRecord,
+  Bill,
+  Committee,
   ReceiptRecord,
   RecurringRule,
   Transaction,
@@ -19,6 +21,8 @@ export class MoneyTrackerDB extends Dexie {
   recurring!: Table<RecurringRule, number>;
   settings!: Table<AppSettings, number>;
   receipts!: Table<ReceiptRecord, number>;
+  bills!: Table<Bill, number>;
+  committees!: Table<Committee, number>;
 
   constructor() {
     super('MoneyTrackerPWADB');
@@ -58,6 +62,11 @@ export class MoneyTrackerDB extends Dexie {
             });
         }
       });
+    // v3: bills + committees (BC). Settings/recurring get optional fields only (no index change).
+    this.version(3).stores({
+      bills: '++id, dueDay, active',
+      committees: '++id, active',
+    });
   }
 }
 

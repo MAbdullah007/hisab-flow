@@ -35,3 +35,7 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Shared motion for components/ui/Sheet.tsx and toasts */
+@keyframes hf-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hf-sheet-up { from { transform: translateY(24px); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }

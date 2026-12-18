@@ -1,0 +1,180 @@
+'use client';
+
+// Shared bottom sheet used by every screen (Add, Voice, edit, pickers, More pages).
+// - Mobile: slides up from the bottom, drag handle, swipe down to close, stays above the keyboard.
+// - Desktop (md+): centred dialog, same API.
+// - Escape closes, focus moves into the sheet and returns on close, body scroll is locked.
+// - Respects safe-area insets and prefers-reduced-motion. No dependencies.
+
+import React, { useEffect, useId, useRef, useState } from 'react';
+
+export interface SheetProps {
+  open: boolean;
+  onClose: () => void;
+  /** Visible title. Also used as the accessible name. Omit for custom headers (pass ariaLabel). */
+  title?: React.ReactNode;
+  ariaLabel?: string;
+  /** Right side of the header (e.g. an action button). */
+  headerAction?: React.ReactNode;
+  /** Sticky footer (primary action). Kept above the keyboard. */
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+  /** 'auto' = fit content up to 92vh, 'full' = 92vh always. */
+  size?: 'auto' | 'full';
+  /** Disable swipe-to-close (e.g. while dragging a slider inside). */
+  noSwipe?: boolean;
+  className?: string;
+}
+
+let openCount = 0;
+
+export function Sheet({
+  open,
+  onClose,
+  title,
+  ariaLabel,
+  headerAction,
+  footer,
+  children,
+  size = 'auto',
+  noSwipe = false,
+  className = '',
+}: SheetProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const lastFocus = useRef<Element | null>(null);
+  const dragStart = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const [kbInset, setKbInset] = useState(0);
+  const titleId = useId();
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Escape, focus in/out, scroll lock
+  useEffect(() => {
+    if (!open) return;
+    lastFocus.current = document.activeElement;
+    openCount += 1;
+    document.documentElement.style.overflow = 'hidden';
+    const t = window.setTimeout(() => {
+      const el = panelRef.current?.querySelector<HTMLElement>(
+        '[data-autofocus], button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      el?.focus({ preventScroll: true });
+    }, 30);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('keydown', onKey);
+      openCount = Math.max(0, openCount - 1);
+      if (openCount === 0) document.documentElement.style.overflow = '';
+      const prev = lastFocus.current as HTMLElement | null;
+      if (prev && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  // Keep the sheet above the on-screen keyboard (visualViewport is missing on some old browsers)
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const update = () => {
+      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setKbInset(inset > 40 ? inset : 0);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+      setKbInset(0);
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (noSwipe) return;
+    dragStart.current = e.clientY;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (dragStart.current == null) return;
+    setDragY(Math.max(0, e.clientY - dragStart.current));
+  };
+  const onPointerUp = () => {
+    if (dragStart.current == null) return;
+    dragStart.current = null;
+    if (dragY > 90) onClose();
+    setDragY(0);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" role="presentation">
+      <div
+        className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px] motion-safe:animate-[hf-fade_150ms_ease-out]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : ariaLabel}
+        className={`relative w-full md:max-w-lg flex flex-col bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100
+          rounded-t-[28px] md:rounded-[28px] shadow-2xl overscroll-contain
+          motion-safe:animate-[hf-sheet-up_200ms_cubic-bezier(0.2,0.8,0.2,1)] ${className}`}
+        style={{
+          maxHeight: `calc(92dvh - ${kbInset}px)`,
+          height: size === 'full' ? `calc(92dvh - ${kbInset}px)` : undefined,
+          marginBottom: kbInset,
+          transform: dragY ? `translateY(${dragY}px)` : undefined,
+          transition: dragY ? 'none' : 'transform 160ms ease-out',
+          paddingBottom: footer ? undefined : 'env(safe-area-inset-bottom)',
+        }}
+      >
+        {/* Drag handle + header (drag area) */}
+        <div
+          className="shrink-0 pt-2.5 touch-none select-none"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <div className="mx-auto h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700 md:hidden" aria-hidden="true" />
+          {(title || headerAction) && (
+            <div className="flex items-center justify-between gap-3 px-5 pt-3 pb-2">
+              {title ? (
+                <h2 id={titleId} className="text-lg font-semibold tracking-tight">
+                  {title}
+                </h2>
+              ) : (
+                <span />
+              )}
+              {headerAction}
+            </div>
+          )}
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
+
+        {footer && (
+          <div
+            className="shrink-0 border-t border-slate-100 dark:border-slate-800 px-5 pt-3"
+            style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+          >
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
