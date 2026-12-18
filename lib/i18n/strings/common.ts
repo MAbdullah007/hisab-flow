@@ -4,7 +4,7 @@ import type { Strings } from '../index';
 export const common: Strings = {
   en: {
     navHome: 'Home', navHistory: 'History', navStats: 'Stats', navMore: 'More',
-    add: 'Add', save: 'Done', saveEntry: 'Add to Hisab', cancel: 'Cancel', close: 'Close', edit: 'Edit',
+    add: 'Add', save: 'Done', saveEntry: 'Add', cancel: 'Cancel', close: 'Close', edit: 'Edit',
     delete: 'Delete', undo: 'Undo', deleted: 'Deleted', saved: 'Added', retry: 'Try again',
     today: 'Today', yesterday: 'Yesterday', thisMonth: 'This month',
     expense: 'Spent', income: 'Earned', transfer: 'Transfer', udhaar: 'Udhaar',
@@ -14,8 +14,8 @@ export const common: Strings = {
   },
   roman: {
     navHome: 'Home', navHistory: 'Hisaab', navStats: 'Charts', navMore: 'Aur',
-    add: 'Likhein', save: 'Ho gaya', saveEntry: 'Hisaab mein likhein', cancel: 'Rehne dein', close: 'Band karein', edit: 'Badlein',
-    delete: 'Hatayein', undo: 'Wapas', deleted: 'Hata diya', saved: 'Likh liya', retry: 'Dobara koshish',
+    add: 'Likho', save: 'Ho gaya', saveEntry: 'Likh do', cancel: 'Rehne dein', close: 'Band karein', edit: 'Badlein',
+    delete: 'Hatayein', undo: 'Wapas', deleted: 'Hata diya', saved: 'Likh diya', retry: 'Dobara koshish',
     today: 'Aaj', yesterday: 'Kal', thisMonth: 'Is mahine',
     expense: 'Kharcha', income: 'Aamdani', transfer: 'Transfer', udhaar: 'Udhaar',
     cash: 'Cash', bank: 'Bank', search: 'Dhoondein', seeAll: 'Sab dekhein', more: 'Aur', newCategory: 'Nayi category',
@@ -24,8 +24,8 @@ export const common: Strings = {
   },
   ur: {
     navHome: 'ہوم', navHistory: 'حساب', navStats: 'چارٹس', navMore: 'مزید',
-    add: 'لکھیں', save: 'ہو گیا', saveEntry: 'حساب میں لکھیں', cancel: 'رہنے دیں', close: 'بند کریں', edit: 'بدلیں',
-    delete: 'ہٹائیں', undo: 'واپس', deleted: 'ہٹا دیا', saved: 'لکھ لیا', retry: 'دوبارہ کوشش',
+    add: 'لکھیں', save: 'ہو گیا', saveEntry: 'لکھ دو', cancel: 'رہنے دیں', close: 'بند کریں', edit: 'بدلیں',
+    delete: 'ہٹائیں', undo: 'واپس', deleted: 'ہٹا دیا', saved: 'لکھ دیا', retry: 'دوبارہ کوشش',
     today: 'آج', yesterday: 'کل', thisMonth: 'اس مہینے',
     expense: 'خرچہ', income: 'آمدنی', transfer: 'ٹرانسفر', udhaar: 'ادھار',
     cash: 'کیش', bank: 'بینک', search: 'تلاش', seeAll: 'سب دیکھیں', more: 'مزید', newCategory: 'نئی کیٹیگری',

@@ -139,8 +139,10 @@ petrol log, family split, Urdu-script UI, financial-year reports beyond the Stat
 - Language switch: in Settings, AND in first-run onboarding (3 big buttons), AND a quick switch in More.
 
 ### B. Copywriting (write like a friendly Pakistani copywriter, not a developer)
-- Main save button: "Hisaab mein likhein" (roman) / "Add to Hisab" (en) / "حساب میں لکھیں" (ur) — common.saveEntry.
-  After save, toast "Likh liya ✓" with Undo. Never "Save Entry", "Submit", "Record", "Transaction".
+- Main save button: ✓ "Likh do" (roman) / ✓ "Add" (en) / ✓ "لکھ دو" (ur) — common.saveEntry. Always with the ✓ icon.
+  Write the way people in Karachi/Lahore actually talk (casual "likh do / daal do"), never formal
+  ("Hisaab mein likhein", "Mehfooz karein"). After save, toast "Likh diya ✓" with "Wapas" (undo).
+  Bulk: "Sab likh do (5)". Never "Save Entry", "Submit", "Record", "Transaction".
 - Use people words: Kharcha/Aamdani/Udhaar (not Expense/Income/Debt) in roman+ur; in en use Spent/Earned/Udhaar.
 - Empty states invite action ("Pehla kharcha likhein — bas bolein 'chai 50'"); errors tell what to do
   ("Mic ki ijazat dein: browser settings → Microphone"); never blame the user; no jargon (JSON, IndexedDB, PWA)
