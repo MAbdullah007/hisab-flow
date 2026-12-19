@@ -686,7 +686,10 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
                             <Toggle checked={!!e.newCategory} onChange={(on) => toggleNewCat(i, j, e, on)} label={t('add.newCatToggle')} />
                           </div>
                         )}
-                        {e.why && <p className="mt-1.5 text-[12px] text-slate-500 dark:text-slate-400">{e.why}</p>}
+                        {/* reason text is developer-ish; only show it when the engine is unsure, as a hint */}
+                        {e.why && e.confidence < 0.6 && lang === 'roman' && (
+                          <p className="mt-1.5 text-[12px] text-amber-700 dark:text-amber-400">{e.why}</p>
+                        )}
                       </div>
                     );
                   })}

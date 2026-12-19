@@ -25,14 +25,16 @@ export function HeroCard({ data, preview, month }: { data: AppData; preview: Hom
     let todaySpend = 0;
     let expense = 0;
     let income = 0;
+    const spendDays = new Set<string>();
     for (const tx of data.transactions) {
       if (!tx.date.startsWith(month)) continue;
       if (tx.type === 'expense') {
         expense += tx.amount;
+        spendDays.add(tx.date);
         if (tx.date === today) todaySpend += tx.amount;
       } else if (tx.type === 'income') income += tx.amount;
     }
-    return { today: todaySpend, expense, income };
+    return { today: todaySpend, expense, income, spendDays: spendDays.size };
   }, [data.ready, data.transactions, preview, current, month]);
 
   const budget = data.budgets.find((b) => b.categoryId === null)?.amount ?? 0;
@@ -41,7 +43,9 @@ export function HeroCard({ data, preview, month }: { data: AppData; preview: Hom
   const daysLeft = Math.max(1, dim - day + 1);
   const remaining = budget - stats.expense;
   const perDay = Math.floor(remaining / daysLeft);
-  const projected = current && day >= 5 && stats.expense > 0 ? Math.round((stats.expense / day) * dim) : 0;
+  // forecast only once there is enough of a pattern (>= 5 spending days), otherwise it is a wild guess
+  const enoughData = ((stats as { spendDays?: number }).spendDays ?? 0) >= 5;
+  const projected = current && day >= 5 && enoughData && stats.expense > 0 ? Math.round((stats.expense / day) * dim) : 0;
 
   const big = current ? stats.today : stats.expense;
   const bigText = Math.abs(big) >= 1e6 ? m.compact(big) : m.money(big);
