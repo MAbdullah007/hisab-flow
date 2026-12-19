@@ -10,6 +10,7 @@ import { useT } from '@/lib/i18n';
 import type { Transaction } from '@/lib/types';
 import { AccountPickerSheet, CategoryPickerSheet, DatePickerSheet } from './Pickers';
 import { bulkDelete, bulkDuplicate, bulkPatch } from './tx-actions';
+import { useBackHandler } from '@/lib/ui/use-back';
 
 export function useSelection() {
   const [ids, setIds] = useState<Set<number>>(() => new Set());
@@ -73,14 +74,8 @@ export function BulkBar({
     };
   }, []);
 
-  // Back button / Escape leaves selection mode.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !picker) onClear();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClear, picker]);
+  // Back button / Escape leaves selection mode (a picker sheet on top closes first).
+  useBackHandler(true, onClear, { escape: true });
 
   const types = useMemo(() => {
     const s = new Set<'expense' | 'income'>();

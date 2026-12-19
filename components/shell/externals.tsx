@@ -9,7 +9,6 @@ const loadAdd = () => import('@/components/add/AddSheet');
 const loadVoice = () => import('@/components/voice/VoiceSheet');
 const loadStats = () => import('@/components/stats/StatsView');
 const loadMore = () => import('@/components/more/MoreView');
-const loadOnboarding = () => import('@/components/onboarding/Onboarding');
 
 function Skeleton() {
   return (
@@ -29,7 +28,6 @@ export const AddSheet = dynamic(() => loadAdd().then((m) => m.AddSheet));
 export const VoiceSheet = dynamic(() => loadVoice().then((m) => m.VoiceSheet));
 export const StatsView = dynamic(() => loadStats().then((m) => m.StatsView), { loading: Skeleton });
 export const MoreView = dynamic(() => loadMore().then((m) => m.MoreView), { loading: Skeleton });
-export const Onboarding = dynamic(() => loadOnboarding().then((m) => m.Onboarding));
 
 export function preloadExternals(): void {
   void loadAdd().catch(() => {});

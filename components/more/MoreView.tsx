@@ -20,6 +20,7 @@ import {
 import type { AppData } from '@/lib/app-data';
 import { localMonth } from '@/lib/date';
 import { useT } from '@/lib/i18n';
+import { useBackHandler } from '@/lib/ui/use-back';
 import { AccountsPage, netWorth } from './AccountsPage';
 import { BackupPage } from './BackupPage';
 import { BillsPage, billStatus } from './BillsPage';
@@ -62,6 +63,8 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
     setHelpFocus(undefined);
     go('hub');
   };
+  // Phone back button: a sub-page goes back to the hub first (the shell then takes Home).
+  useBackHandler(page !== 'hub', back);
 
   const tiles = useMemo<Tile[]>(() => {
     const s = data.settings;

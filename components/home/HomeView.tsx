@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Search } from 'lucide-react';
 import { BulkBar, useSelection } from '@/components/history/BulkBar';
 import { DayList } from '@/components/history/DayList';
+import { LangSwitch } from '@/components/shell/LangSwitch';
 import { useShell } from '@/components/shell/shell-context';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
@@ -68,6 +69,7 @@ export function HomeView({ data, preview }: { data: AppData; preview: HomePrevie
       <header className="flex items-center justify-between -mx-2 -mt-1">
         <MonthSwitcher value={month} onChange={setMonth} />
         <div className="flex items-center">
+          <LangSwitch className="md:hidden" />
           <button
             type="button"
             onClick={() => shell.openHistory({ focusSearch: true })}

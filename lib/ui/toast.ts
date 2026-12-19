@@ -23,7 +23,10 @@ export interface ToastOptions {
   action?: ToastAction;
 }
 
-export const SAVE_FAILED_MSG = 'Save nahi hua, dobara try karein';
+import { translate } from '@/lib/i18n';
+
+/** "Couldn't save" in the current language (read at call time, so a language switch applies). */
+export const saveFailedMsg = (): string => translate('common.saveFailed');
 
 type Listener = (items: ToastItem[]) => void;
 
@@ -73,12 +76,12 @@ export function toast(message: string, opts: ToastOptions = {}): number {
   return id;
 }
 
-export function toastError(message: string = SAVE_FAILED_MSG): number {
+export function toastError(message: string = saveFailedMsg()): number {
   return toast(message, { kind: 'error', duration: 4000 });
 }
 
 /**
- * Toast with an UNDO button (default 5 s). `undo` runs if the user taps it.
+ * Toast with an Undo button (default 5 s). `undo` runs if the user taps it.
  * DB errors inside undo are caught and shown as an error toast.
  */
 export function showUndo(
@@ -90,11 +93,11 @@ export function showUndo(
     kind: 'info',
     duration: opts.duration ?? 5000,
     action: {
-      label: opts.label ?? 'UNDO',
+      label: opts.label ?? translate('common.undo'),
       onClick: async () => {
         try {
           await undo();
-          toast('Wapas aa gaya', { kind: 'success', duration: 1800 });
+          toast(translate('common.undone'), { kind: 'success', duration: 1800 });
         } catch {
           toastError();
         }
@@ -104,12 +107,12 @@ export function showUndo(
 }
 
 /**
- * Run a DB write; on failure show "Save nahi hua, dobara try karein" and return undefined.
+ * Run a DB write; on failure show "Couldn't save" (translated) and return undefined.
  * Usage: await safeWrite(() => db.accounts.update(id, patch));
  */
 export async function safeWrite<T>(
   fn: () => Promise<T>,
-  errorMessage: string = SAVE_FAILED_MSG
+  errorMessage: string = saveFailedMsg()
 ): Promise<T | undefined> {
   try {
     return await fn();
@@ -123,7 +126,7 @@ export async function safeWrite<T>(
 /** Like safeWrite but resolves to true on success, false on failure (error toast shown). */
 export async function tryWrite(
   fn: () => Promise<unknown>,
-  errorMessage: string = SAVE_FAILED_MSG
+  errorMessage: string = saveFailedMsg()
 ): Promise<boolean> {
   try {
     await fn();

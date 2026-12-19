@@ -33,9 +33,10 @@ export const viewport: Viewport = {
   ],
 };
 
-// Runs before first paint: applies the saved theme + font size (written by lib/ui/snapshot.ts
+// Runs before first paint: sets <html lang/dir> from the saved language ("hf:lang", English when unset),
+// then applies the saved theme + font size (written by lib/ui/snapshot.ts
 // under "hisabflow:prefs") so there is no white/dark flash on open.
-const PREPAINT = `(function(){try{var d=document.documentElement,p=JSON.parse(localStorage.getItem("hisabflow:prefs")||"null")||{},t=p.theme||"system",k=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(k)d.classList.add("dark");d.style.colorScheme=k?"dark":"light";if(p.fontSize==="sm")d.style.fontSize="14px";else if(p.fontSize==="lg")d.style.fontSize="18px";var c=k?"#020617":"#ffffff";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content",c)})}catch(e){}})()`;
+const PREPAINT = `(function(){try{var d=document.documentElement,l=localStorage.getItem("hf:lang");d.lang=l==="ur"?"ur":"en";d.dir=l==="ur"?"rtl":"ltr";}catch(e){}try{var d=document.documentElement,p=JSON.parse(localStorage.getItem("hisabflow:prefs")||"null")||{},t=p.theme||"system",k=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(k)d.classList.add("dark");d.style.colorScheme=k?"dark":"light";if(p.fontSize==="sm")d.style.fontSize="14px";else if(p.fontSize==="lg")d.style.fontSize="18px";var c=k?"#020617":"#ffffff";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content",c)})}catch(e){}})()`;
 
 export default function RootLayout({
   children,
@@ -43,7 +44,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+    <html lang="en" dir="ltr" className="h-full antialiased" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
       </head>

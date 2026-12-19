@@ -1,5 +1,6 @@
-// Registers the service worker and shows "Naya version tayyar hai - Refresh" when an update is waiting.
+// Registers the service worker and shows "New version ready - Refresh" (translated) when an update is waiting.
 
+import { translate } from '@/lib/i18n';
 import { toast } from './toast';
 
 const SW_URL = '/hisab-flow/sw.js';
@@ -10,10 +11,10 @@ let prompted = false;
 function promptUpdate(worker: ServiceWorker) {
   if (prompted) return;
   prompted = true;
-  toast('Naya version tayyar hai', {
+  toast(translate('common.updateReady'), {
     duration: 0,
     action: {
-      label: 'Refresh',
+      label: translate('common.refresh'),
       onClick: () => {
         userAskedRefresh = true;
         worker.postMessage({ type: 'SKIP_WAITING' });

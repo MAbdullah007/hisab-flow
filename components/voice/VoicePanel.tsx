@@ -13,6 +13,7 @@ import { DynamicIcon } from '@/lib/icons';
 import { useLang, useT } from '@/lib/i18n';
 import { configureHaptics, haptic } from '@/lib/ui/haptics';
 import { showUndo, toastError } from '@/lib/ui/toast';
+import { voiceResultText } from './result-text';
 import type { Category, Transaction } from '@/lib/types';
 import type { DraftEntry, ListenHandle, SpeechErrorCode, VoiceContext, VoiceIntent, VoicePlan } from '@/lib/voice';
 import { BulkAdd } from '../add/BulkAdd';
@@ -447,9 +448,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
     try {
       const v = await loadVoice();
       const res = await v.applyVoicePlan({ transcript: plan.transcript, intents: todo });
-      const n = todo.reduce((s, it) => s + (it.kind === 'add' ? it.entries.filter((e) => e.amount != null && e.amount > 0).length : 0), 0);
-      const onlyAdds = todo.every((it) => it.kind === 'add');
-      const msg = onlyAdds ? t('add.voiceSavedN', { n }) : lang === 'roman' ? res.summary : t('add.voiceDone');
+      const msg = voiceResultText(todo, data, lang);
       haptic('save');
       try {
         window.localStorage.setItem(USED_KEY, '1');

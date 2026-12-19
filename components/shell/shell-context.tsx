@@ -39,7 +39,7 @@ export interface ShellApi {
   goTab: (tab: Tab) => void;
   openHistory: (intent?: Omit<HistoryIntent, 'nonce'>) => void;
   historyIntent: HistoryIntent | null;
-  /** false while onboarding / lock screen is up */
+  /** false while the lock screen or a sheet is up */
   tipsEnabled: boolean;
 }
 

@@ -3,10 +3,11 @@
 // Shared bottom sheet used by every screen (Add, Voice, edit, pickers, More pages).
 // - Mobile: slides up from the bottom, drag handle, swipe down to close, stays above the keyboard.
 // - Desktop (md+): centred dialog, same API.
-// - Escape closes, focus moves into the sheet and returns on close, body scroll is locked.
+// - Back button / Escape close it (top sheet first), focus moves into the sheet and returns on close, body scroll is locked.
 // - Respects safe-area insets and prefers-reduced-motion. No dependencies.
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { useBackHandler } from '@/lib/ui/use-back';
 
 export interface SheetProps {
   open: boolean;
@@ -51,7 +52,10 @@ export function Sheet({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Escape, focus in/out, scroll lock
+  // Phone back button / browser back / Escape close the top sheet only (lib/ui/back-stack.ts).
+  useBackHandler(open, () => onCloseRef.current(), { escape: true });
+
+  // Focus in/out, scroll lock
   useEffect(() => {
     if (!open) return;
     lastFocus.current = document.activeElement;
@@ -63,16 +67,8 @@ export function Sheet({
       );
       el?.focus({ preventScroll: true });
     }, 30);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(t);
-      window.removeEventListener('keydown', onKey);
       openCount = Math.max(0, openCount - 1);
       if (openCount === 0) document.documentElement.style.overflow = '';
       const prev = lastFocus.current as HTMLElement | null;

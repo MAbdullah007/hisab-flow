@@ -7,6 +7,8 @@ import {
   type ConfirmOptions,
   type ConfirmResult,
 } from '@/lib/ui/confirm';
+import { useBackHandler } from '@/lib/ui/use-back';
+import { useT } from '@/lib/i18n';
 
 export interface ConfirmSheetProps extends ConfirmOptions {
   open: boolean;
@@ -22,13 +24,14 @@ export function ConfirmSheet({
   onResult,
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   tone = 'default',
   choices,
   typeToConfirm,
   hideConfirm,
 }: ConfirmSheetProps) {
+  const t = useT();
   const titleId = useId();
   const descId = useId();
   const [value, setValue] = useState(choices?.defaultValue ?? choices?.options[0]?.value ?? '');
@@ -39,18 +42,16 @@ export function ConfirmSheet({
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onResult({ ok: false });
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('keydown', onKey);
       prev?.focus?.();
     };
-  }, [open, onResult]);
+  }, [open]);
+  // Back button / Escape = cancel.
+  useBackHandler(open, () => onResult({ ok: false }), { escape: true });
 
   if (!open) return null;
 
+  const [typePre = '', typePost = ''] = t('common.typeToConfirm', { word: '|' }).split('|');
   const canConfirm = !typeToConfirm || typed.trim().toUpperCase() === typeToConfirm.toUpperCase();
   const confirmCls =
     tone === 'danger'
@@ -103,7 +104,9 @@ export function ConfirmSheet({
         {typeToConfirm && (
           <label className="block space-y-1.5">
             <span className="text-xs font-semibold text-slate-500">
-              Confirm karne ke liye <b>{typeToConfirm}</b> likhein
+              {typePre}
+              <b dir="ltr">{typeToConfirm}</b>
+              {typePost}
             </span>
             <input
               type="text"
@@ -123,7 +126,7 @@ export function ConfirmSheet({
             onClick={() => onResult({ ok: false })}
             className="py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold"
           >
-            {cancelLabel}
+            {cancelLabel ?? t('common.cancel')}
           </button>
           {!hideConfirm && (
             <button
@@ -132,7 +135,7 @@ export function ConfirmSheet({
               onClick={() => onResult({ ok: true, value: choices ? value : undefined })}
               className={`py-3 rounded-2xl text-sm font-semibold disabled:opacity-40 ${confirmCls}`}
             >
-              {confirmLabel}
+              {confirmLabel ?? t('common.confirm')}
             </button>
           )}
         </div>

@@ -4,9 +4,10 @@
 import { db } from '@/lib/db';
 import type { Account, Category, DebtRecord, RecurringRule, Transaction } from '@/lib/types';
 import { chooseSheet, confirmSheet } from './confirm';
+import { translate as tr } from '@/lib/i18n';
 import { showUndo, toast, toastError } from './toast';
 
-/** Delete a transaction (and its receipt) with a 5 s UNDO toast. Returns true if deleted. */
+/** Delete a transaction (and its receipt) with a 5 s Undo toast. Returns true if deleted. */
 export async function deleteTransactionWithUndo(tx: Transaction): Promise<boolean> {
   if (tx.id == null) return false;
   const id = tx.id;
@@ -17,7 +18,7 @@ export async function deleteTransactionWithUndo(tx: Transaction): Promise<boolea
       await db.receipts.delete(id);
       await db.transactions.delete(id);
     });
-    showUndo(`"${tx.title}" delete ho gaya`, async () => {
+    showUndo(tr('common.itemDeleted', { name: tx.title }), async () => {
       await db.transaction('rw', db.transactions, db.receipts, async () => {
         await db.transactions.put({ ...tx, id });
         if (receipt) await db.receipts.put({ id, data: receipt });
@@ -26,7 +27,7 @@ export async function deleteTransactionWithUndo(tx: Transaction): Promise<boolea
     return true;
   } catch (err) {
     console.warn('[HisabFlow] delete tx failed', err);
-    toastError('Delete nahi hua, dobara try karein');
+    toastError(tr('common.deleteFailed'));
     return false;
   }
 }
@@ -36,12 +37,12 @@ export async function deleteDebtWithUndo(debt: DebtRecord): Promise<boolean> {
   const id = debt.id;
   try {
     await db.debts.delete(id);
-    showUndo(`${debt.personName} ka udhaar delete ho gaya`, async () => {
+    showUndo(tr('common.debtDeleted', { name: debt.personName }), async () => {
       await db.debts.put({ ...debt, id });
     });
     return true;
   } catch {
-    toastError('Delete nahi hua, dobara try karein');
+    toastError(tr('common.deleteFailed'));
     return false;
   }
 }
@@ -51,19 +52,19 @@ export async function deleteRecurringWithUndo(rule: RecurringRule): Promise<bool
   const id = rule.id;
   try {
     await db.recurring.delete(id);
-    showUndo(`"${rule.title}" delete ho gaya`, async () => {
+    showUndo(tr('common.itemDeleted', { name: rule.title }), async () => {
       await db.recurring.put({ ...rule, id });
     });
     return true;
   } catch {
-    toastError('Delete nahi hua, dobara try karein');
+    toastError(tr('common.deleteFailed'));
     return false;
   }
 }
 
 /**
  * Delete an account safely.
- * - No entries: confirm, delete, offer UNDO.
+ * - No entries: confirm, delete, offer Undo.
  * - Has entries: ask which account to move them to, move entries + regular payments, then delete.
  */
 export async function deleteAccountSafely(acc: Account, accounts: Account[]): Promise<boolean> {
@@ -72,9 +73,9 @@ export async function deleteAccountSafely(acc: Account, accounts: Account[]): Pr
   const others = accounts.filter((a) => a.id != null && a.id !== id);
   if (others.length === 0) {
     await confirmSheet({
-      title: 'Ye aakhri account hai',
-      message: 'Kam az kam ek account hona zaroori hai. Pehle naya account banayein.',
-      cancelLabel: 'OK',
+      title: tr('common.lastAccountTitle'),
+      message: tr('common.lastAccountBody'),
+      cancelLabel: tr('common.ok'),
       hideConfirm: true,
     });
     return false;
@@ -90,30 +91,30 @@ export async function deleteAccountSafely(acc: Account, accounts: Account[]): Pr
 
     if (entryCount === 0 && recCount === 0) {
       const ok = await confirmSheet({
-        title: `"${acc.name}" delete karein?`,
-        message: 'Is account mein koi entry nahi hai.',
-        confirmLabel: 'Delete',
+        title: tr('common.deleteNameQ', { name: acc.name }),
+        message: tr('common.accountEmpty'),
+        confirmLabel: tr('common.delete'),
         tone: 'danger',
       });
       if (!ok) return false;
       await db.accounts.delete(id);
-      showUndo(`"${acc.name}" delete ho gaya`, async () => {
+      showUndo(tr('common.itemDeleted', { name: acc.name }), async () => {
         await db.accounts.put({ ...acc, id });
       });
       return true;
     }
 
     const target = await chooseSheet({
-      title: `"${acc.name}" mein ${entryCount} entries hain`,
+      title: tr('common.hasEntries', { name: acc.name, n: entryCount }),
       message:
-        'Account delete karne se pehle in entries ko kisi aur account mein move karna hoga, warna hisaab ghalat ho jayega.' +
-        (acc.openingBalance ? `\nIs account ka opening balance (${acc.openingBalance}) hat jayega.` : ''),
+        tr('common.accountMoveBody') +
+        (acc.openingBalance ? '\n' + tr('common.openingGone', { amount: acc.openingBalance }) : ''),
       choices: {
-        label: 'Entries yahan move karein',
+        label: tr('common.moveHere'),
         options: others.map((a) => ({ value: String(a.id), label: a.name })),
         defaultValue: String(others[0].id),
       },
-      confirmLabel: 'Move & Delete',
+      confirmLabel: tr('common.moveDelete'),
       tone: 'danger',
     });
     if (target == null) return false;
@@ -126,21 +127,21 @@ export async function deleteAccountSafely(acc: Account, accounts: Account[]): Pr
       await db.recurring.filter((r) => r.accountId === id).modify({ accountId: targetId });
       await db.accounts.delete(id);
     });
-    toast(`${entryCount} entries "${targetName}" mein move ho gayi, "${acc.name}" delete ho gaya`, {
+    toast(tr('common.movedAndDeleted', { n: entryCount, to: targetName, name: acc.name }), {
       kind: 'success',
       duration: 4000,
     });
     return true;
   } catch (err) {
     console.warn('[HisabFlow] delete account failed', err);
-    toastError('Delete nahi hua, dobara try karein');
+    toastError(tr('common.deleteFailed'));
     return false;
   }
 }
 
 /**
  * Delete a category safely.
- * - No entries: confirm, delete (and its budget), offer UNDO.
+ * - No entries: confirm, delete (and its budget), offer Undo.
  * - Has entries: ask where to move them (default "Other Expense"/"Other Income"), then delete.
  */
 export async function deleteCategorySafely(cat: Category, categories: Category[]): Promise<boolean> {
@@ -157,9 +158,9 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
 
     if (txCount === 0 && recCount === 0) {
       const ok = await confirmSheet({
-        title: `"${cat.name}" category delete karein?`,
-        message: 'Is category mein koi entry nahi hai.',
-        confirmLabel: 'Delete',
+        title: tr('common.deleteCategoryQ', { name: cat.name }),
+        message: tr('common.categoryEmpty'),
+        confirmLabel: tr('common.delete'),
         tone: 'danger',
       });
       if (!ok) return false;
@@ -167,7 +168,7 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
         await db.budgets.where('categoryId').equals(id).delete();
         await db.categories.delete(id);
       });
-      showUndo(`"${cat.name}" delete ho gayi`, async () => {
+      showUndo(tr('common.itemDeleted', { name: cat.name }), async () => {
         await db.transaction('rw', db.categories, db.budgets, async () => {
           await db.categories.put({ ...cat, id });
           if (budgets.length) await db.budgets.bulkPut(budgets);
@@ -181,17 +182,17 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
     const fallback = sameType.find((c) => c.name.toLowerCase() === fallbackName.toLowerCase());
     if (!fallback) {
       // offer to create the fallback on the fly
-      options = [{ value: 'new-other', label: `${fallbackName} (naya)` }, ...options];
+      options = [{ value: 'new-other', label: tr('common.newOption', { name: fallbackName }) }, ...options];
     }
     const target = await chooseSheet({
-      title: `"${cat.name}" mein ${txCount} entries hain`,
-      message: 'Category delete karne se pehle entries ko kisi aur category mein move karein.',
+      title: tr('common.hasEntries', { name: cat.name, n: txCount }),
+      message: tr('common.categoryMoveBody'),
       choices: {
-        label: 'Entries yahan move karein',
+        label: tr('common.moveHere'),
         options,
         defaultValue: fallback ? String(fallback.id) : 'new-other',
       },
-      confirmLabel: 'Move & Delete',
+      confirmLabel: tr('common.moveDelete'),
       tone: 'danger',
     });
     if (target == null) return false;
@@ -217,11 +218,11 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
       await db.budgets.where('categoryId').equals(id).delete();
       await db.categories.delete(id);
     });
-    toast(`${txCount} entries "${targetName}" mein move ho gayi`, { kind: 'success', duration: 4000 });
+    toast(tr('common.movedN', { n: txCount, to: targetName }), { kind: 'success', duration: 4000 });
     return true;
   } catch (err) {
     console.warn('[HisabFlow] delete category failed', err);
-    toastError('Delete nahi hua, dobara try karein');
+    toastError(tr('common.deleteFailed'));
     return false;
   }
 }

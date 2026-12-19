@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useBackHandler } from '@/lib/ui/use-back';
 import { BellRing, HandCoins, Plus, Search } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
@@ -85,6 +86,8 @@ export function UdhaarPage({ data, onBack }: { data: AppData; onBack: () => void
   const [showSettled, setShowSettled] = useState(false);
 
   const person = openKey ? people.find((p) => p.key === openKey) : undefined;
+  // Phone back button: person ledger -> Udhaar list.
+  useBackHandler(!!person, () => setOpenKey(null));
   if (openKey && person) {
     return <PersonLedger data={data} person={person} onBack={() => setOpenKey(null)} onAdd={(type) => setAdding({ person: person.name, type })} adding={adding} setAdding={setAdding} />;
   }

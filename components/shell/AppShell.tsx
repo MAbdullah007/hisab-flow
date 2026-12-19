@@ -1,8 +1,10 @@
 'use client';
 
-// App shell: PIN gate, onboarding gate, instant first paint from the snapshot, bottom nav with centre FAB
+// App shell: PIN gate (only if the user set a PIN), no first-run screens: a new user lands on Home
+// with the + ready. Instant first paint from the snapshot, bottom nav with centre FAB
 // (tap = Add, hold = Voice), desktop top bar, lazy tabs with idle preload, ?action=add|voice,
-// auto-add of regular payments/bills once per open, per-tab error boundaries, no-storage banner.
+// auto-add of regular payments/bills once per open, per-tab error boundaries, no-storage banner,
+// phone back button: sheets close first, then More sub-pages, then non-Home tabs go back to Home.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
@@ -14,15 +16,16 @@ import { ConfirmHost } from '@/components/ui/ConfirmSheet';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { Toaster } from '@/components/ui/Toaster';
 import { resetTipScreen } from '@/components/ui/Tip';
-import { db } from '@/lib/db';
 import { applyDocumentLang, useLang, useT } from '@/lib/i18n';
 import { RELOCK_AFTER_MS } from '@/lib/pin';
 import { savePrefs } from '@/lib/ui/snapshot';
 import { registerServiceWorker } from '@/lib/ui/sw-register';
 import { showUndo } from '@/lib/ui/toast';
+import { useBackHandler } from '@/lib/ui/use-back';
 import { useAppData } from '@/lib/use-app-data';
-import { AddSheet, MoreView, Onboarding, StatsView, VoiceSheet, preloadExternals, runAutoAdd, undoLastAutoAdd } from './externals';
+import { AddSheet, MoreView, StatsView, VoiceSheet, preloadExternals, runAutoAdd, undoLastAutoAdd } from './externals';
 import { Fab } from './Fab';
+import { LangSwitch } from './LangSwitch';
 import type { MorePageId } from './more-page';
 import { ShellContext, type AddOpts, type HistoryIntent, type ShellApi, type Tab, type VoiceOpts } from './shell-context';
 
@@ -70,12 +73,20 @@ export function AppShell() {
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['home']));
   const [morePage, setMorePage] = useState<MorePageId>('hub');
   const [moreKey, setMoreKey] = useState(0);
+  // Leaving More resets it to the hub, so its back-button entries never outlive the tab.
+  const [prevTab, setPrevTab] = useState<Tab>('home');
+  if (tab !== prevTab) {
+    setPrevTab(tab);
+    if (prevTab === 'more') {
+      setMorePage('hub');
+      setMoreKey((k) => k + 1);
+    }
+  }
   const [historyIntent, setHistoryIntent] = useState<HistoryIntent | null>(null);
   const [add, setAdd] = useState<AddState>({ open: false, key: 0 });
   const [voice, setVoice] = useState<VoiceState>({ open: false, key: 0 });
   const [pending, setPending] = useState<null | { kind: 'add'; opts: AddOpts } | { kind: 'voice'; opts: VoiceOpts }>(null);
   const [unlocked, setUnlocked] = useState(false);
-  const [onboardingClosed, setOnboardingClosed] = useState(false);
   const hiddenAt = useRef<number | null>(null);
   const autoAddRan = useRef(false);
   const isMd = useSyncExternalStore(subscribeMd, getMd, () => false);
@@ -142,21 +153,20 @@ export function AppShell() {
   }, []);
 
   const locked = pinOn && !unlocked;
-  const needsOnboarding = data.ready && !dbUnavailable && settings.onboardingDone !== true && !onboardingClosed;
 
   // Open a queued sheet only once live data is in (otherwise the form would reset when data arrives).
   useEffect(() => {
-    if (!pending || !data.ready || locked || needsOnboarding) return;
+    if (!pending || !data.ready || locked) return;
     /* eslint-disable react-hooks/set-state-in-effect -- runs once when a queued open meets loaded data */
     if (pending.kind === 'add') setAdd((a) => ({ ...pending.opts, open: true, key: a.key + 1 }));
     else setVoice((v) => ({ ...pending.opts, open: true, key: v.key + 1 }));
     setPending(null);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [pending, data.ready, locked, needsOnboarding]);
+  }, [pending, data.ready, locked]);
 
   // Regular payments / bills auto-add: once per open, one undo toast.
   useEffect(() => {
-    if (autoAddRan.current || !data.ready || dbUnavailable || locked || needsOnboarding) return;
+    if (autoAddRan.current || !data.ready || dbUnavailable || locked) return;
     autoAddRan.current = true;
     void (async () => {
       try {
@@ -168,7 +178,7 @@ export function AppShell() {
         console.warn('[HisabFlow] auto-add failed', err);
       }
     })();
-  }, [data, dbUnavailable, locked, needsOnboarding, t]);
+  }, [data, dbUnavailable, locked, t]);
 
   // Preload the other screens when the browser is idle after first paint.
   useEffect(() => {
@@ -201,6 +211,9 @@ export function AppShell() {
       // ignore
     }
   }, []);
+
+  // Back button on History/Stats/More returns to Home; on Home it leaves the app normally.
+  useBackHandler(tab !== 'home' && !locked, () => goTab('home'), { level: 0 });
 
   // incremented when the FAB is released after a hold -> VoiceSheet stops listening and parses
   const [voiceStop, setVoiceStop] = useState(0);
@@ -246,7 +259,7 @@ export function AppShell() {
     [goTab]
   );
 
-  const tipsBase = data.ready && !locked && !needsOnboarding && !add.open && !voice.open;
+  const tipsBase = data.ready && !locked && !add.open && !voice.open;
   const api = useMemo<ShellApi>(
     () => ({ openAdd, openVoice, openMore, goTab, openHistory, historyIntent, tipsEnabled: tipsBase }),
     [openAdd, openVoice, openMore, goTab, openHistory, historyIntent, tipsBase]
@@ -348,6 +361,7 @@ export function AppShell() {
                 </button>
               ))}
             </nav>
+            <LangSwitch />
             <button
               type="button"
               onClick={() => openVoice({ autoStart: true })}
@@ -451,17 +465,6 @@ export function AppShell() {
               initialText={voice.initialText}
               holdToTalk={!!voice.holdToTalk}
               stopSignal={voiceStop}
-            />
-          </ErrorBoundary>
-        )}
-        {needsOnboarding && (
-          <ErrorBoundary>
-            <Onboarding
-              open
-              onDone={() => {
-                setOnboardingClosed(true);
-                if (settings.id != null) void db.settings.update(settings.id, { onboardingDone: true }).catch(() => {});
-              }}
             />
           </ErrorBoundary>
         )}
