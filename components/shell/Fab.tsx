@@ -35,6 +35,7 @@ export function Fab({
     <div className={`relative ${className}`}>
       <button
         type="button"
+        data-hf-fab=""
         aria-label={t('home.fabLabel')}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;

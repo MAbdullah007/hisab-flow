@@ -2,7 +2,7 @@
 
 // Day-grouped entry list with sticky day headers + day subtotals. Shared by Home and History.
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { useShell } from '@/components/shell/shell-context';
 import { Tip } from '@/components/ui/Tip';
@@ -13,10 +13,28 @@ import { localDate } from '@/lib/date';
 import { useLang, useT } from '@/lib/i18n';
 import type { Account, Category, Transaction } from '@/lib/types';
 import { deleteOne, duplicateToToday } from './tx-actions';
+import { confirmSheet } from '@/lib/ui/confirm';
 import type { useSelection } from './BulkBar';
 import { categoryLabel } from '@/lib/categories';
 
 type Selection = ReturnType<typeof useSelection>;
+
+// One-time swipe nudge on the first row (Home): the row slides a little to show Edit/Delete behind it.
+const NUDGE_KEY = 'hisabflow:swipe-nudge:v1';
+const nudgeSeen = () => {
+  try {
+    return localStorage.getItem(NUDGE_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+const markNudgeSeen = () => {
+  try {
+    localStorage.setItem(NUDGE_KEY, '1');
+  } catch {
+    // ignore
+  }
+};
 
 export function DayList({
   groups,
@@ -25,6 +43,7 @@ export function DayList({
   stickyTop = '0px',
   tipId,
   tipText,
+  nudgeFirst = false,
 }: {
   groups: DayGroup[];
   data: AppData;
@@ -34,6 +53,8 @@ export function DayList({
   /** optional one-time tip shown on the first row */
   tipId?: string;
   tipText?: string;
+  /** play the one-time swipe nudge on the first row */
+  nudgeFirst?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -60,6 +81,22 @@ export function DayList({
   const ready = data.ready;
   const { openAdd } = shell;
 
+  const [nudging, setNudging] = useState(false);
+  const canNudge = nudgeFirst && shell.tipsEnabled && ready && !selecting && groups.length > 0;
+  useEffect(() => {
+    if (!canNudge || nudgeSeen()) return;
+    const id = window.setTimeout(() => {
+      markNudgeSeen();
+      setNudging(true);
+    }, 900);
+    return () => window.clearTimeout(id);
+  }, [canNudge]);
+  useEffect(() => {
+    if (!nudging) return;
+    const id = window.setTimeout(() => setNudging(false), 6000);
+    return () => window.clearTimeout(id);
+  }, [nudging]);
+
   const onTap = useCallback(
     (tx: Transaction) => {
       if (!ready) return;
@@ -80,17 +117,32 @@ export function DayList({
     (tx: Transaction) => {
       if (!ready) return;
       haptic(settings, 10);
-      void deleteOne(tx);
+      // always ask first, so a swipe never deletes by surprise
+      void (async () => {
+        const ok = await confirmSheet({
+          title: t('common.deleteNameQ', { name: tx.title || m.money(tx.amount) }),
+          message: m.money(tx.amount),
+          confirmLabel: t('common.delete'),
+          tone: 'danger',
+        });
+        if (ok) await deleteOne(tx);
+      })();
     },
-    [ready, settings]
+    [ready, settings, t, m]
   );
   const onSwipeDuplicate = useCallback(
     (tx: Transaction) => {
       if (!ready) return;
       haptic(settings, 10);
-      void duplicateToToday(tx);
+      void (async () => {
+        const ok = await confirmSheet({
+          title: t('home.duplicateQ', { title: tx.title || m.money(tx.amount), amount: m.money(tx.amount) }),
+          confirmLabel: t('home.duplicate'),
+        });
+        if (ok) await duplicateToToday(tx);
+      })();
     },
-    [ready, settings]
+    [ready, settings, t, m]
   );
   const labels = useMemo(
     () => ({
@@ -117,7 +169,7 @@ export function DayList({
               className="sticky z-10 flex items-center gap-2 px-4 h-10 rounded-t-[22px] bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800"
               style={{ top: stickyTop }}
             >
-              <h3 className="flex-1 text-[13px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+              <h3 data-hf-day="" className="flex-1 text-[13px] font-semibold text-slate-600 dark:text-slate-300 truncate">
                 {dayTitle(g.date, lang, t, today)}
               </h3>
               {selecting ? (
@@ -148,8 +200,13 @@ export function DayList({
                 />
               )}
             </div>
+            {gi === 0 && nudging && (
+              <p data-hf-transient="" className="px-4 pt-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-400 motion-safe:animate-[hf-fade_200ms_ease-out]">
+                {t('home.swipeHint')}
+              </p>
+            )}
             <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-b-[22px] overflow-hidden">
-              {g.items.map((tx) => {
+              {g.items.map((tx, ti) => {
                 return (
                   <div key={tx.id ?? `${tx.createdAt}-${tx.title}`}>
                     <TxRow
@@ -166,6 +223,7 @@ export function DayList({
                       onSwipeDelete={onSwipeDelete}
                       onSwipeDuplicate={onSwipeDuplicate}
                       labels={labels}
+                      nudge={nudging && gi === 0 && ti === 0}
                     />
                   </div>
                 );

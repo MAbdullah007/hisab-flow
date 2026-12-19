@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  // CSS comes inside the HTML (no extra render-blocking request on a first visit; the service worker
+  // caches the HTML for every later open anyway).
+  experimental: {
+    inlineCss: true,
+  },
   turbopack: {
     rules: {
       "*.css": {

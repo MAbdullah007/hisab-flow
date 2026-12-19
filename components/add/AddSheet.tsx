@@ -141,6 +141,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [person, setPerson] = useState('');
   const [debtDir, setDebtDir] = useState<'lent' | 'borrowed'>('lent');
   const [view, setView] = useState<View>(startInBulk && !isEdit ? 'bulk' : 'main');
+  const [typeMenu, setTypeMenu] = useState(false);
+  const typeBoxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!typeMenu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!typeBoxRef.current?.contains(e.target as Node)) setTypeMenu(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [typeMenu]);
   const [bulkText, setBulkText] = useState('');
   const [pasteText, setPasteText] = useState('');
   const [newCatName, setNewCatName] = useState('');
@@ -595,12 +605,19 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   }
 
   // ---------------------------------------------------------------- main page
-  const modeOptions: { id: AddMode; label: string; tone: 'neutral' | 'green' | 'blue' | 'amber' }[] = [
+  // Expense / Income up front; Transfer and Udhaar sit behind the third "More ▾" segment.
+  const extraModes: { id: AddMode; label: string }[] = [{ id: 'transfer', label: t('common.transfer') }];
+  if (!isEdit) extraModes.push({ id: 'udhaar', label: t('common.udhaar') });
+  const extraOn = mode === 'transfer' || mode === 'udhaar';
+  const modeOptions: { id: AddMode | 'more'; label: string; tone: 'neutral' | 'green' | 'blue' | 'amber' }[] = [
     { id: 'expense', label: t('common.expense'), tone: 'neutral' },
     { id: 'income', label: t('common.income'), tone: 'green' },
-    { id: 'transfer', label: t('common.transfer'), tone: 'blue' },
+    {
+      id: 'more',
+      label: `${extraOn ? extraModes.find((x) => x.id === mode)?.label ?? '' : t('add.moreTypesShort')} ▾`,
+      tone: mode === 'udhaar' ? 'amber' : 'blue',
+    },
   ];
-  if (!isEdit) modeOptions.push({ id: 'udhaar', label: t('common.udhaar'), tone: 'amber' });
 
   const showOp = hasOperator(expr);
   const bigText = expr ? (showOp ? formatExpression(String(amount), fmt) : formatExpression(expr, fmt)) : '0';
@@ -621,31 +638,25 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       ariaLabel={sheetLabel}
       footer={<Keypad onKey={onKey} onSubmit={() => void submit()} submitLabel={isEdit ? t('add.update') : t('common.saveEntry')} busy={busy} />}
     >
-      {/* header: type switch + edit actions + close */}
-      <div className="flex items-center gap-1.5">
-        <div className="min-w-0 flex-1">
-          <Segmented value={mode} options={modeOptions} onChange={changeMode} ariaLabel={t('add.typeLabel')} />
-        </div>
-        {isEdit && (
-          <>
-            <button
-              type="button"
-              onClick={() => void duplicate()}
-              aria-label={t('add.duplicate')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
-            >
-              <Copy className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void remove()}
-              aria-label={t('common.delete')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
-            >
-              <Trash2 className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </button>
-          </>
-        )}
+      {/* edit actions (edit mode only) */}
+      {isEdit && (
+        <div className="-mt-1 flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => void duplicate()}
+            aria-label={t('add.duplicate')}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
+          >
+            <Copy className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            aria-label={t('common.delete')}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
+          >
+            <Trash2 className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
         <button
           type="button"
           onClick={onClose}
@@ -654,10 +665,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         >
           <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
         </button>
-      </div>
+        </div>
+      )}
 
       {/* amount */}
-      <div className="mt-3 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1" aria-live="polite">
           {showOp && (
             <p dir="ltr" className="truncate text-start text-[14px] font-medium tabular-nums text-slate-600 dark:text-slate-400 rtl:text-end">
@@ -680,6 +692,57 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         >
           <Mic className="h-6 w-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
         </button>
+        {!isEdit && (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('common.close')}
+          className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+        >
+          <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </button>
+        )}
+      </div>
+
+      {/* type: Expense | Income | More ▾ (Transfer, Udhaar), right under the amount */}
+      <div ref={typeBoxRef} className="relative mt-2">
+        <Segmented
+          value={extraOn ? 'more' : mode}
+          options={modeOptions}
+          onChange={(v) => {
+            if (v === 'more') setTypeMenu((o) => !o);
+            else {
+              setTypeMenu(false);
+              changeMode(v);
+            }
+          }}
+          ariaLabel={t('add.typeLabel')}
+        />
+        {typeMenu && (
+          <div
+            role="menu"
+            aria-label={t('add.moreTypes')}
+            className="absolute end-0 top-full z-20 mt-1 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            {extraModes.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={mode === x.id}
+                onClick={() => {
+                  setTypeMenu(false);
+                  changeMode(x.id);
+                }}
+                className={`flex h-11 w-full items-center rounded-xl px-3 text-start text-[15px] ${
+                  mode === x.id ? 'bg-slate-100 font-semibold dark:bg-slate-800' : 'active:bg-slate-100 dark:active:bg-slate-800'
+                }`}
+              >
+                {x.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {memory && (
         <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-slate-400">
@@ -695,7 +758,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       )}
 
       {/* pills */}
-      <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+      <div
+        className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto ps-5 pe-10 pb-1
+          [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]
+          rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-32px),transparent)]"
+      >
         <span className="relative shrink-0">
           <Pill
             icon={<Calendar className="h-4 w-4" strokeWidth={ICON_STROKE} />}
@@ -737,6 +804,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             label={receipt ? t('add.receiptAdded') : t('add.receipt')}
             active={Boolean(receipt)}
             onClick={() => fileRef.current?.click()}
+          />
+        )}
+        {!isEdit && (
+          <Pill
+            icon={<ListPlus className="h-4 w-4" strokeWidth={ICON_STROKE} />}
+            label={t('add.bulkEntry')}
+            onClick={() => {
+              setBulkText('');
+              setView('bulk');
+            }}
           />
         )}
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onReceiptFile(e)} aria-hidden="true" tabIndex={-1} />
@@ -954,19 +1031,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         </>
       )}
 
-      {!isEdit && (
-        <button
-          type="button"
-          onClick={() => {
-            setBulkText('');
-            setView('bulk');
-          }}
-          className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-[14px] font-semibold text-emerald-700 active:bg-emerald-50 dark:text-emerald-400 dark:active:bg-emerald-950/40"
-        >
-          <ListPlus className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          {t('add.bulkEntry')}
-        </button>
-      )}
     </Sheet>
   );
 }

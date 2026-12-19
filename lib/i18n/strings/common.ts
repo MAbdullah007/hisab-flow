@@ -3,7 +3,7 @@ import type { Strings } from '../index';
 // Shared words used on many screens (toasts, confirm defaults, voice results, language switch).
 export const common: Strings = {
   en: {
-    navHome: 'Home', navHistory: 'History', navStats: 'Stats', navMore: 'More',
+    navHome: 'Home', navHistory: 'History', navStats: 'Charts', navMore: 'More',
     add: 'Add', save: 'Done', saveEntry: 'Add', cancel: 'Cancel', close: 'Close', edit: 'Edit',
     delete: 'Delete', undo: 'Undo', deleted: 'Deleted', saved: 'Added', retry: 'Try again',
     today: 'Today', yesterday: 'Yesterday', thisMonth: 'This month',

@@ -1,4 +1,4 @@
-// Decides which smart cards Home shows (max 2, most urgent first, hidden for today when dismissed).
+// Decides which smart cards Home shows (max 2 cards + the slim udhaar row, most urgent first, hidden for today when dismissed).
 // Pure: no DB writes here.
 
 import type { AppData } from '@/lib/app-data';
@@ -9,7 +9,19 @@ import { displayName } from '@/lib/categories';
 
 export type SmartCard =
   | { id: string; kind: 'bill'; urgency: number; bill: Bill; daysLeft: number; overdue: boolean }
-  | { id: string; kind: 'udhaar'; urgency: number; lena: number; dena: number; people: number }
+  | {
+      id: string;
+      kind: 'udhaar';
+      urgency: number;
+      lena: number;
+      dena: number;
+      people: number;
+      /** people you will get money from / have to pay, and one name of each (for the one-line row) */
+      lenaPeople: number;
+      denaPeople: number;
+      lenaName?: string;
+      denaName?: string;
+    }
   | { id: string; kind: 'committee'; urgency: number; committee: Committee; daysLeft: number | null }
   | { id: string; kind: 'salary'; urgency: number; income: number; billsLeft: number; committeeLeft: number }
   | { id: string; kind: 'backup'; urgency: number; newEntries: number; days: number }
@@ -53,15 +65,36 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
   let lena = 0;
   let dena = 0;
   const people = new Set<string>();
+  const lenaPeople = new Map<string, string>();
+  const denaPeople = new Map<string, string>();
   for (const d of data.debts) {
     if (d.settled) continue;
     const left = Math.max(0, (d.amount || 0) - (d.paidAmount || 0));
     if (left <= 0) continue;
-    people.add(d.personName.trim().toLowerCase());
-    if (d.type === 'lent') lena += left;
-    else dena += left;
+    const name = d.personName.trim();
+    const key = name.toLowerCase();
+    people.add(key);
+    if (d.type === 'lent') {
+      lena += left;
+      if (!lenaPeople.has(key)) lenaPeople.set(key, name);
+    } else {
+      dena += left;
+      if (!denaPeople.has(key)) denaPeople.set(key, name);
+    }
   }
-  if (lena + dena > 0) cards.push({ id: 'udhaar', kind: 'udhaar', urgency: 40, lena, dena, people: people.size });
+  if (lena + dena > 0)
+    cards.push({
+      id: 'udhaar',
+      kind: 'udhaar',
+      urgency: 40,
+      lena,
+      dena,
+      people: people.size,
+      lenaPeople: lenaPeople.size,
+      denaPeople: denaPeople.size,
+      lenaName: lenaPeople.values().next().value,
+      denaName: denaPeople.values().next().value,
+    });
 
   // 3. Committee installment due this month
   for (const c of data.committees) {
@@ -178,8 +211,9 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
     }
   }
 
-  return cards
-    .filter((c) => dismissed[c.id] !== today)
-    .sort((a, b) => b.urgency - a.urgency)
-    .slice(0, 2);
+  const live = cards.filter((c) => dismissed[c.id] !== today).sort((a, b) => b.urgency - a.urgency);
+  // Open udhaar is a slim one-line row, so it never takes one of the 2 card slots.
+  const udhaar = live.find((c) => c.kind === 'udhaar');
+  const top = live.filter((c) => c.kind !== 'udhaar').slice(0, 2);
+  return udhaar ? [...top, udhaar] : top;
 }

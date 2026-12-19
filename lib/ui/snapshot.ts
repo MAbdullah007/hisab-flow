@@ -4,6 +4,7 @@
 import { computeAccountBalances } from '@/lib/db';
 import { localDate, localMonth } from '@/lib/date';
 import type { Account, AppSettings, Category, Transaction } from '@/lib/types';
+import { BOOT_KEY } from './boot';
 
 export const SNAPSHOT_KEY = 'hisabflow:snapshot:v1';
 /** Read by the inline pre-paint script in app/layout.tsx. Keep the shape in sync. */
@@ -149,6 +150,7 @@ export function clearLocalState(): void {
   try {
     localStorage.removeItem(SNAPSHOT_KEY);
     localStorage.removeItem(PREFS_KEY);
+    localStorage.removeItem(BOOT_KEY);
   } catch {
     // ignore
   }

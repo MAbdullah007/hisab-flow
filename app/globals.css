@@ -39,3 +39,11 @@ body {
 /* Shared motion for components/ui/Sheet.tsx and toasts */
 @keyframes hf-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes hf-sheet-up { from { transform: translateY(24px); } to { transform: translateY(0); } }
+
+/* Instant open (lib/ui/boot.ts): the saved Home copy covers the placeholder until React renders the live Home. */
+#hf-boot { position: absolute; top: 0; left: 0; right: 0; z-index: 1; pointer-events: none; }
+html[data-hf-boot] .hf-main { visibility: hidden; }
+html[data-hf-stale] #hf-boot [data-hf-day] { visibility: hidden; }
+/* Pre-rendered HTML holds both a brand-new-user Home and a placeholder; show the right one before JS. */
+html[data-hf-snap] .hf-boot-new { display: none; }
+html:not([data-hf-snap]) .hf-boot-ret { display: none; }

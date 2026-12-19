@@ -1,7 +1,7 @@
 'use client';
 
 // One entry row: tap = edit, long-press = select, swipe left = reveal Edit + Delete (row stays open),
-// swipe right = duplicate to today.
+// swipe right = reveal "Again today". Nothing happens until a button is tapped (and that asks first).
 // Gestures use pointer events with touch-action: pan-y so vertical scrolling stays native.
 
 import React, { memo, useEffect, useRef, useState } from 'react';
@@ -12,8 +12,8 @@ import { Amount } from './helpers';
 import { displayName } from '@/lib/categories';
 
 const LONG_PRESS_MS = 450;
-const SWIPE_TRIGGER = 88;
 const ACTIONS_W = 152; // width of the revealed Edit + Delete buttons
+const COPY_W = 96; // width of the revealed "Again today" button
 const OPEN_AT = 56; // drag this far left and the row stays open
 const OPEN_EVENT = 'hf:row-open'; // only one row open at a time
 
@@ -31,6 +31,8 @@ export interface TxRowProps {
   onSwipeDelete: (tx: Transaction) => void;
   onSwipeDuplicate: (tx: Transaction) => void;
   labels: { delete: string; duplicate: string; transfer: string; rowHint: string; edit?: string };
+  /** one-time hint: slide a little to show the Edit/Delete buttons behind the row, then back */
+  nudge?: boolean;
 }
 
 function TxRowImpl({
@@ -47,6 +49,7 @@ function TxRowImpl({
   onSwipeDelete,
   onSwipeDuplicate,
   labels,
+  nudge = false,
 }: TxRowProps) {
   const [dx, setDx] = useState(0);
   const [animating, setAnimating] = useState(false);
@@ -54,14 +57,32 @@ function TxRowImpl({
   const mode = useRef<'none' | 'h' | 'v'>('none');
   const timer = useRef<number | null>(null);
   const suppressClick = useRef(false);
-  const [open, setOpen] = useState(false);
-  const base = open ? -ACTIONS_W : 0;
+  // which side is open: -1 = Edit/Delete showing, 1 = Again-today showing
+  const [side, setSide] = useState<-1 | 0 | 1>(0);
+  const open = side !== 0;
+  const base = side === -1 ? -ACTIONS_W : side === 1 ? COPY_W : 0;
 
   const close = () => {
     setAnimating(true);
     setDx(0);
-    setOpen(false);
+    setSide(0);
   };
+
+  // one-time swipe nudge (see DayList): peek at the actions, then slide back
+  useEffect(() => {
+    if (!nudge) return;
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    const a = window.setTimeout(() => {
+      setAnimating(true);
+      setDx(-72);
+    }, 0);
+    const b = window.setTimeout(() => setDx(0), 900);
+    return () => {
+      window.clearTimeout(a);
+      window.clearTimeout(b);
+    };
+  }, [nudge]);
 
   // close this row when another row opens, or on any tap outside it
   useEffect(() => {
@@ -130,7 +151,7 @@ function TxRowImpl({
     }
     if (mode.current === 'h') {
       setAnimating(false);
-      setDx(Math.max(-ACTIONS_W - 24, Math.min(140, base + mx)));
+      setDx(Math.max(-ACTIONS_W - 24, Math.min(COPY_W + 24, base + mx)));
     }
   };
 
@@ -143,18 +164,10 @@ function TxRowImpl({
     suppressClick.current = true;
     const d = dx;
     setAnimating(true);
-    if (d <= -OPEN_AT) {
-      // stay open, showing Edit + Delete
-      setDx(-ACTIONS_W);
-      if (!open) {
-        setOpen(true);
-        window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: tx.id }));
-      }
-      return;
-    }
-    setDx(0);
-    setOpen(false);
-    if (!open && d >= SWIPE_TRIGGER) onSwipeDuplicate(tx);
+    const next: -1 | 0 | 1 = d <= -OPEN_AT ? -1 : d >= OPEN_AT ? 1 : 0;
+    setDx(next === -1 ? -ACTIONS_W : next === 1 ? COPY_W : 0);
+    setSide(next);
+    if (next !== 0 && !open) window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: tx.id }));
   };
 
   const onClick = () => {
@@ -215,16 +228,20 @@ function TxRowImpl({
           </button>
         </div>
       )}
-      {/* right swipe: duplicate */}
+      {/* right swipe: "Again today" button behind the row's left edge */}
       {dx > 0 && (
-        <div className="absolute inset-0 flex items-center justify-between px-5 text-white text-sm font-semibold" aria-hidden="true">
-          <span
-            className={`flex items-center gap-2 h-full ${dx > 0 ? 'opacity-100' : 'opacity-0'}`}
-            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, background: '#059669', paddingLeft: 20 }}
+        <div className="absolute inset-y-0 left-0 flex" style={{ width: COPY_W }}>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onSwipeDuplicate(tx);
+            }}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 bg-emerald-600 text-white text-[12px] font-semibold active:bg-emerald-700"
           >
-            <Copy className="w-5 h-5" strokeWidth={1.75} /> {labels.duplicate}
-          </span>
-
+            <Copy className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+            {labels.duplicate}
+          </button>
         </div>
       )}
       <div
@@ -245,7 +262,7 @@ function TxRowImpl({
           ${selected ? 'bg-emerald-50 dark:bg-emerald-950/40' : 'bg-white dark:bg-slate-900 active:bg-slate-50 dark:active:bg-slate-800/60'}`}
         style={{
           transform: dx ? `translateX(${dx}px)` : undefined,
-          transition: animating ? 'transform 160ms ease-out' : undefined,
+          transition: animating ? (nudge ? 'transform 320ms ease-in-out' : 'transform 160ms ease-out') : undefined,
         }}
       >
         <div className="relative shrink-0">

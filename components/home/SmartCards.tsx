@@ -1,10 +1,12 @@
 'use client';
 
-// Up to 2 smart cards, swipeable horizontally (scroll-snap), each dismissible for today.
+// Up to 2 smart cards, swipeable horizontally (scroll-snap), each dismissible for today,
+// plus open udhaar as one slim row ("Ahmed se Rs 5,000 lene hain ›").
 
 import React, { useMemo, useState } from 'react';
 import {
   CalendarClock,
+  ChevronRight,
   CloudUpload,
   HandCoins,
   PartyPopper,
@@ -32,6 +34,8 @@ export function SmartCards({ data }: { data: AppData }) {
   const [busy, setBusy] = useState<string | null>(null);
 
   if (!cards.length) return null;
+  const udhaar = cards.find((c): c is Extract<SmartCard, { kind: 'udhaar' }> => c.kind === 'udhaar');
+  const big = cards.filter((c) => c.kind !== 'udhaar');
 
   const act = async (id: string, fn: () => Promise<void> | void) => {
     if (busy) return;
@@ -202,7 +206,7 @@ export function SmartCards({ data }: { data: AppData }) {
     return (
       <article
         key={c.id}
-        className={`snap-start shrink-0 ${cards.length > 1 ? 'w-[86%] md:w-[calc(50%-6px)]' : 'w-full'}
+        className={`snap-start shrink-0 ${big.length > 1 ? 'w-[86%] md:w-[calc(50%-6px)]' : 'w-full'}
           rounded-[22px] border bg-white dark:bg-slate-900 p-4 flex flex-col gap-3
           ${tone === 'red' ? 'border-rose-200 dark:border-rose-900/60' : 'border-slate-200 dark:border-slate-800'}`}
       >
@@ -239,16 +243,68 @@ export function SmartCards({ data }: { data: AppData }) {
     );
   };
 
-  return (
-    <div className="relative">
-      <div
-        className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 scroll-px-4 overscroll-x-contain"
-        aria-label={t('home.smartCards')}
-        role="region"
+  // "Ahmed se Rs 5,000 lene hain ›": the amount stays an LTR island inside the sentence
+  const sentence = (key: string, amount: number, vars: Record<string, string | number>) => {
+    const [pre, post = ''] = t(key, { ...vars, amount: '\u0000' }).split('\u0000');
+    return (
+      <>
+        {pre}
+        <Amount className="font-semibold">{m.money(amount)}</Amount>
+        {post}
+      </>
+    );
+  };
+  const udhaarRow = udhaar && (
+    <div className="flex items-center gap-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+      <button
+        type="button"
+        onClick={() => shell.openMore('udhaar')}
+        className="min-w-0 flex-1 h-12 ps-3.5 pe-1 rounded-2xl flex items-center gap-2.5 text-start text-[14px] text-slate-700 dark:text-slate-200 active:bg-slate-50 dark:active:bg-slate-800/60"
       >
-        {cards.map(render)}
-      </div>
-      <Tip id="smart-cards" text={t('home.tipSmartCards')} side="bottom" align="center" enabled={shell.tipsEnabled} delay={1000} />
+        <HandCoins className="w-[18px] h-[18px] shrink-0 text-amber-600 dark:text-amber-400" strokeWidth={1.75} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">
+          {udhaar.lena > 0
+            ? udhaar.lenaPeople === 1 && udhaar.lenaName
+              ? sentence('home.udhaarLenaOne', udhaar.lena, { name: udhaar.lenaName })
+              : sentence('home.udhaarLenaMany', udhaar.lena, { n: udhaar.lenaPeople })
+            : udhaar.denaPeople === 1 && udhaar.denaName
+              ? sentence('home.udhaarDenaOne', udhaar.dena, { name: udhaar.denaName })
+              : sentence('home.udhaarDenaMany', udhaar.dena, { n: udhaar.denaPeople })}
+          {udhaar.lena > 0 && udhaar.dena > 0 && (
+            <span className="text-slate-500 dark:text-slate-400">
+              {' · '}
+              {t('home.dena')} <Amount>{m.money(udhaar.dena)}</Amount>
+            </span>
+          )}
+        </span>
+        <ChevronRight className="w-4 h-4 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={2} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        onClick={() => void act(udhaar.id, () => dismissCard(data, udhaar.id))}
+        aria-label={t('home.dismissToday')}
+        className="shrink-0 w-10 h-12 rounded-2xl flex items-center justify-center text-slate-400 hover:text-slate-600"
+      >
+        <X className="w-4 h-4" strokeWidth={1.75} />
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="relative flex flex-col gap-3">
+      {big.length > 0 && (
+        <div
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 scroll-px-4 overscroll-x-contain"
+          aria-label={t('home.smartCards')}
+          role="region"
+        >
+          {big.map(render)}
+        </div>
+      )}
+      {udhaarRow}
+      {big.length > 0 && (
+        <Tip id="smart-cards" text={t('home.tipSmartCards')} side="bottom" align="center" enabled={shell.tipsEnabled} delay={1000} />
+      )}
     </div>
   );
 }

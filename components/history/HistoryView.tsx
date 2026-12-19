@@ -1,6 +1,7 @@
 'use client';
 
-// HISTORY: search ("petrol >2000"), filter chips, month list with sticky day headers + subtotals,
+// HISTORY: month header + summary on top; search ("petrol >2000") and filter chips in a bar at the BOTTOM
+// (thumb reach, like the new iPhone Safari), month list with sticky day headers + subtotals,
 // calendar heatmap toggle, long-press multi-select with bulk actions. Renders in chunks (5,000+ rows).
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -151,9 +152,11 @@ export function HistoryView({ data }: { data: AppData }) {
   const [limit, setLimit] = useState(FIRST_CHUNK);
 
   const searchRef = useRef<HTMLInputElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const [headerH, setHeaderH] = useState(124);
+  const [barH, setBarH] = useState(112);
+  const [typing, setTyping] = useState(false);
+  const [kbInset, setKbInset] = useState(0);
 
   // Intents from other screens (Home search icon, calendar day links).
   const intent = shell.historyIntent;
@@ -174,14 +177,37 @@ export function HistoryView({ data }: { data: AppData }) {
     }
   }, [intent]);
 
-  // Measure the sticky header so day headers stick right below it.
+  // Measure the bottom bar so the end of the list can scroll above it.
   useEffect(() => {
-    const el = headerRef.current;
+    const el = barRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setHeaderH(el.offsetHeight));
+    const ro = new ResizeObserver(() => setBarH(el.offsetHeight));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // While typing: the bar sits right on top of the on-screen keyboard (like components/ui/Sheet.tsx)
+  // and the bottom nav steps aside.
+  useEffect(() => {
+    if (!typing) return;
+    const root = document.documentElement;
+    root.dataset.typing = '1';
+    const vv = window.visualViewport;
+    const update = () => {
+      if (!vv) return;
+      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setKbInset(inset > 40 ? inset : 0);
+    };
+    update();
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    return () => {
+      delete root.dataset.typing;
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+      setKbInset(0);
+    };
+  }, [typing]);
 
   // Reset paging when the filter changes ("adjust state while rendering" pattern, no effect).
   const filterKey = `${deferredQuery}|${type}|${categoryId}|${accountId}|${JSON.stringify(scope)}|${month}|${day}|${view}`;
@@ -312,93 +338,10 @@ export function HistoryView({ data }: { data: AppData }) {
   ];
 
   const catTypes: ('expense' | 'income')[] = type === 'income' ? ['income'] : type === 'expense' ? ['expense'] : ['expense', 'income'];
-  const stickyTop = `calc(var(--hf-top, 0px) + ${headerH}px)`;
+  const stickyTop = 'var(--hf-top, 0px)';
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        ref={headerRef}
-        className="sticky z-20 -mx-4 px-4 pt-1 pb-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur"
-        style={{ top: 'var(--hf-top, 0px)' }}
-      >
-        <div className="flex items-center gap-2">
-          <label className="relative flex-1">
-            <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" strokeWidth={1.75} />
-            <input
-              ref={searchRef}
-              type="search"
-              enterKeyHint="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('home.searchPlaceholder')}
-              aria-label={t('common.search')}
-              className="w-full h-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ps-11 pe-10 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  searchRef.current?.focus();
-                }}
-                aria-label={t('home.clearSearch')}
-                className="absolute end-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400"
-              >
-                <X className="w-4 h-4" strokeWidth={2} />
-              </button>
-            )}
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              setView((v) => (v === 'list' ? 'calendar' : 'list'));
-              setDay(null);
-            }}
-            aria-label={view === 'list' ? t('home.calendarView') : t('home.listView')}
-            aria-pressed={view === 'calendar'}
-            className={`relative shrink-0 w-12 h-12 rounded-2xl border flex items-center justify-center transition
-              ${view === 'calendar' ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}
-          >
-            {view === 'list' ? <CalendarDays className="w-5 h-5" strokeWidth={1.75} /> : <List className="w-5 h-5" strokeWidth={1.75} />}
-          </button>
-        </div>
-
-        <div className="mt-2 flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4">
-          {typeChips.map((c) => (
-            <Chip key={c.id} active={type === c.id} onClick={() => setType(c.id)}>
-              {c.label}
-            </Chip>
-          ))}
-          <Chip
-            active={categoryId != null}
-            onClick={() => setSheet('category')}
-            onClear={categoryId != null ? () => setCategoryId(null) : undefined}
-            clearLabel={t('home.clearFilter')}
-          >
-            {categoryId != null ? categoryLabel(catMap.get(categoryId), data.categories) || t('home.category') : t('home.category')}
-            {categoryId == null && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
-          </Chip>
-          <Chip
-            active={accountId != null}
-            onClick={() => setSheet('account')}
-            onClear={accountId != null ? () => setAccountId(null) : undefined}
-            clearLabel={t('home.clearFilter')}
-          >
-            {accountId != null ? accMap.get(accountId)?.name ?? t('home.account') : t('home.account')}
-            {accountId == null && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
-          </Chip>
-          <Chip
-            active={scope.kind !== 'month'}
-            onClick={() => setSheet('range')}
-            onClear={scope.kind !== 'month' ? () => setScope({ kind: 'month' }) : undefined}
-            clearLabel={t('home.clearFilter')}
-          >
-            {scope.kind === 'month' ? t('home.dateRange') : scope.kind === 'all' ? t('home.scopeAll') : t('home.customRange')}
-            {scope.kind === 'month' && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
-          </Chip>
-        </div>
-      </div>
-
       {/* scope line: month switcher (month scope) or label + totals */}
       <div className="flex items-center justify-between gap-2 -mt-1">
         {effScope.kind === 'month' && !day ? (
@@ -555,6 +498,112 @@ export function HistoryView({ data }: { data: AppData }) {
           selectAllLabel={anyFilter ? t('home.selectAllFilter', { n: filtered.length }) : t('home.selectAllN', { n: filtered.length })}
         />
       )}
+      {/* room for the bottom search bar */}
+      <div aria-hidden="true" style={{ height: barH }} />
+
+      {/* Search + filters at the bottom, right above the nav (easy thumb reach), above the keyboard while typing */}
+      <div
+        ref={barRef}
+        role="search"
+        onMouseDown={(e) => {
+          // tapping a chip while typing keeps the keyboard (and the bar) where it is
+          if (typing && e.target !== searchRef.current) e.preventDefault();
+        }}
+        className="fixed inset-x-0 z-20 in-data-[selecting=1]:invisible bottom-[var(--hf-bar-b)] md:bottom-0
+          bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200/80 dark:border-slate-800/80"
+        style={
+          {
+            '--hf-bar-b': typing ? `${kbInset}px` : 'calc(4rem + env(safe-area-inset-bottom))',
+          } as React.CSSProperties
+        }
+      >
+        <div className="max-w-3xl mx-auto px-4 pt-2 pb-2 md:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div
+          className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 ps-4 pe-10 overscroll-x-contain
+            [mask-image:linear-gradient(to_right,#000_calc(100%-36px),transparent)]
+            rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-36px),transparent)]"
+        >
+          {typeChips.map((c) => (
+            <Chip key={c.id} active={type === c.id} onClick={() => setType(c.id)}>
+              {c.label}
+            </Chip>
+          ))}
+          <Chip
+            active={categoryId != null}
+            onClick={() => setSheet('category')}
+            onClear={categoryId != null ? () => setCategoryId(null) : undefined}
+            clearLabel={t('home.clearFilter')}
+          >
+            {categoryId != null ? categoryLabel(catMap.get(categoryId), data.categories) || t('home.category') : t('home.category')}
+            {categoryId == null && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
+          </Chip>
+          <Chip
+            active={accountId != null}
+            onClick={() => setSheet('account')}
+            onClear={accountId != null ? () => setAccountId(null) : undefined}
+            clearLabel={t('home.clearFilter')}
+          >
+            {accountId != null ? accMap.get(accountId)?.name ?? t('home.account') : t('home.account')}
+            {accountId == null && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
+          </Chip>
+          <Chip
+            active={scope.kind !== 'month'}
+            onClick={() => setSheet('range')}
+            onClear={scope.kind !== 'month' ? () => setScope({ kind: 'month' }) : undefined}
+            clearLabel={t('home.clearFilter')}
+          >
+            {scope.kind === 'month' ? t('home.dateRange') : scope.kind === 'all' ? t('home.scopeAll') : t('home.customRange')}
+            {scope.kind === 'month' && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
+          </Chip>
+        </div>
+        <div className="mt-2 flex items-center gap-2">
+          <label className="relative flex-1">
+            <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" strokeWidth={1.75} />
+            <input
+              ref={searchRef}
+              type="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+              placeholder={t('home.searchPlaceholder')}
+              aria-label={t('common.search')}
+              className="w-full h-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ps-11 pe-10 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  searchRef.current?.focus();
+                }}
+                aria-label={t('home.clearSearch')}
+                className="absolute end-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400"
+              >
+                <X className="w-4 h-4" strokeWidth={2} />
+              </button>
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setView((v) => (v === 'list' ? 'calendar' : 'list'));
+              setDay(null);
+            }}
+            aria-label={view === 'list' ? t('home.calendarView') : t('home.listView')}
+            aria-pressed={view === 'calendar'}
+            className={`relative shrink-0 w-12 h-12 rounded-2xl border flex items-center justify-center transition
+              ${view === 'calendar' ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}
+          >
+            {view === 'list' ? <CalendarDays className="w-5 h-5" strokeWidth={1.75} /> : <List className="w-5 h-5" strokeWidth={1.75} />}
+          </button>
+        </div>
+        </div>
+      </div>
     </div>
   );
 }

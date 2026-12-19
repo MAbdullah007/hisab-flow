@@ -2,7 +2,7 @@
 
 // Hand-written SVG charts (no chart library). Thin marks, rounded data ends, 2 px surface gaps,
 // recessive axes, a text summary + table toggle on every chart card. Identity never by colour alone
-// (legend with names + percentages; tables).
+// (the ranked list under the donut names every slice; tables).
 
 import React, { useState } from 'react';
 import { BarChart3, Table2 } from 'lucide-react';
@@ -13,6 +13,12 @@ import { niceMax, type Bucket, type CatSlice, type CompareRow } from './stats-da
 
 // Chart series colours (validated reference steps). Expense trend = blue, income = emerald.
 export const SERIES = { expense: '#2370cd', expenseDark: '#338ced', income: '#059669', over: '#dc2626', up: '#e76624', down: '#2370cd' };
+
+/** "34%", and "<1%" for a real but tiny share (never a misleading "0%"). */
+export function pctText(p: number): string {
+  if (p > 0 && p < 0.005) return '<1%';
+  return `${Math.round(p * 100)}%`;
+}
 
 export function ChartCard({
   title,
@@ -95,7 +101,6 @@ export function Donut({
   settings: AppSettings;
   centerLabel: string;
 }) {
-  const t = useT();
   const [hover, setHover] = useState<string | null>(null);
   const size = 200;
   const stroke = 26;
@@ -110,7 +115,7 @@ export function Donut({
   }, []);
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+    <div className="flex flex-col items-center">
       <div className="relative h-48 w-48 shrink-0">
         <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90" aria-hidden="true">
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-slate-100 dark:stroke-slate-800" />
@@ -142,33 +147,10 @@ export function Donut({
           <div>
             <div className={`${smallCls} ${mutedCls} line-clamp-1`}>{focused ? focused.name : centerLabel}</div>
             <Money settings={settings} value={focused ? focused.total : total} compact className="block text-xl font-bold text-slate-900 dark:text-white" />
-            {focused && <div className={`${smallCls} ${mutedCls}`} dir="ltr">{Math.round(focused.pct * 100)}%</div>}
+            {focused && <div className={`${smallCls} ${mutedCls}`} dir="ltr">{pctText(focused.pct)}</div>}
           </div>
         </div>
       </div>
-      {/* legend = accessible controls */}
-      <ul className="w-full min-w-0 flex-1 space-y-0.5" aria-label={t('more.legend')}>
-        {slices.map((s) => (
-          <li key={s.key}>
-            <button
-              type="button"
-              aria-pressed={selected === s.key}
-              onClick={() => onSelect(selected === s.key ? null : s.key)}
-              onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(s.key)}
-              onPointerLeave={() => setHover(null)}
-              className={`flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2 text-start text-sm ${
-                selected === s.key ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-              } ${selected != null && selected !== s.key ? 'opacity-60' : ''}`}
-            >
-              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-slate-200">{s.name}</span>
-              <span className="tabular-nums font-medium text-slate-900 dark:text-slate-100" dir="ltr">
-                {Math.round(s.pct * 100)}%
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
       <span className="sr-only">{money(settings, total)}</span>
     </div>
   );

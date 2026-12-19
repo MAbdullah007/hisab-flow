@@ -6,7 +6,7 @@
 // auto-add of regular payments/bills once per open, per-tab error boundaries, no-storage banner,
 // phone back button: sheets close first, then More sub-pages, then non-Home tabs go back to Home.
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { ChartPie, DatabaseZap, History as HistoryIcon, House, LayoutGrid, Mic, Plus } from 'lucide-react';
 import { PinLockScreen } from '@/components/PinLockScreen';
@@ -18,6 +18,7 @@ import { Toaster } from '@/components/ui/Toaster';
 import { resetTipScreen } from '@/components/ui/Tip';
 import { applyDocumentLang, useLang, useT } from '@/lib/i18n';
 import { RELOCK_AFTER_MS } from '@/lib/pin';
+import { clearBootCopy, removeBootCopy, saveBootCopy, takeEarlyTap } from '@/lib/ui/boot';
 import { savePrefs } from '@/lib/ui/snapshot';
 import { registerServiceWorker } from '@/lib/ui/sw-register';
 import { showUndo } from '@/lib/ui/toast';
@@ -47,7 +48,8 @@ const loadHistory = () => import('@/components/history/HistoryView');
 const HistoryView = dynamic(() => loadHistory().then((m) => m.HistoryView), { loading: TabSkeleton });
 
 function applyThemeColor(dark: boolean) {
-  const color = dark ? '#020617' : '#ffffff';
+  // same colour as the app background (and the manifest splash), so the status bar never flashes
+  const color = dark ? '#020617' : '#f8fafc';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
 }
 
@@ -66,7 +68,7 @@ type VoiceState = VoiceOpts & { open: boolean; key: number };
 export function AppShell() {
   const t = useT();
   const lang = useLang();
-  const { data, showData, pinOn, dbUnavailable, preview } = useAppData();
+  const { data, showData, pinOn, dbUnavailable, preview, snapshot } = useAppData();
   const { settings } = data;
 
   const [tab, setTab] = useState<Tab>('home');
@@ -153,6 +155,48 @@ export function AppShell() {
   }, []);
 
   const locked = pinOn && !unlocked;
+  // Brand-new user (no snapshot saved yet): the real empty Home shows at once, no skeleton while the DB opens.
+  const fresh = !data.ready && snapshot === null && !locked;
+  const booting = snapshot === undefined; // static HTML / hydration pass
+
+  // The live Home is on screen (or the lock screen is): drop the HTML copy painted before JS (lib/ui/boot.ts).
+  // Waits for live data, so the snapshot-only Home (no smart cards yet) never flashes in between.
+  useLayoutEffect(() => {
+    if (!booting && (data.ready || fresh || locked)) removeBootCopy();
+  }, [booting, data.ready, fresh, locked]);
+
+  // Safety net: never keep the copy longer than a few seconds (e.g. if the database is slow to open).
+  useEffect(() => {
+    const id = window.setTimeout(removeBootCopy, 4000);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // A + tap made before the app JS was ready still opens Add.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hand-over of a tap caught by the inline script
+    if (takeEarlyTap()) setPending({ kind: 'add', opts: {} });
+  }, []);
+
+  // Keep a copy of the Home screen for the next instant open: when the user leaves, and after changes.
+  const homeShowing = tab === 'home' && data.ready && !locked && !pinOn && !dbUnavailable && !add.open && !voice.open;
+  useEffect(() => {
+    if (pinOn) {
+      clearBootCopy();
+      return;
+    }
+    const save = () => saveBootCopy(homeShowing, lang);
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', save);
+    const id = homeShowing ? window.setTimeout(save, 1500) : undefined;
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', save);
+      if (id) window.clearTimeout(id);
+    };
+  }, [homeShowing, pinOn, lang, data]);
 
   // Open a queued sheet only once live data is in (otherwise the form would reset when data arrives).
   useEffect(() => {
@@ -314,7 +358,7 @@ export function AppShell() {
 
   const panel = (id: Tab, node: React.ReactNode) =>
     visited.has(id) || tab === id ? (
-      <div key={id} hidden={tab !== id}>
+      <div key={id} hidden={tab !== id} data-hf-panel={id}>
         <ShellContext.Provider value={tabApi(id)}>
           <ErrorBoundary resetKey={`${id}-${tab === id}`}>{node}</ErrorBoundary>
         </ShellContext.Provider>
@@ -394,17 +438,28 @@ export function AppShell() {
         )}
 
         <main
-          className="max-w-3xl mx-auto px-4 pt-3 md:pt-5"
+          className="hf-main max-w-3xl mx-auto px-4 pt-3 md:pt-5"
           style={{
             paddingTop: isMd ? undefined : 'calc(env(safe-area-inset-top) + 8px)',
             paddingBottom: 'calc(96px + env(safe-area-inset-bottom))',
           }}
         >
-          {!showData ? (
+          {booting ? (
+            // Static HTML: a brand-new user sees the real empty Home, a returning user a placeholder
+            // (covered by the saved Home copy when there is one). CSS picks one before any JS runs.
+            <>
+              <div className="hf-boot-new">
+                <HomeView data={data} preview={null} fresh />
+              </div>
+              <div className="hf-boot-ret">
+                <TabSkeleton />
+              </div>
+            </>
+          ) : !showData && !fresh ? (
             <TabSkeleton />
           ) : (
             <>
-              {panel('home', <HomeView data={data} preview={preview} />)}
+              {panel('home', <HomeView data={data} preview={preview} fresh={fresh} />)}
               {panel('history', <HistoryView data={data} />)}
               {panel('stats', <StatsView data={data} onEditTx={(tx) => openAdd({ editingTx: tx })} />)}
               {panel('more', <MoreView key={moreKey} data={data} initialPage={morePage} />)}
@@ -415,7 +470,7 @@ export function AppShell() {
         {/* Mobile bottom navigation */}
         <nav
           aria-label={t('home.mainNav')}
-          className="md:hidden in-data-[selecting=1]:invisible fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800"
+          className="md:hidden in-data-[selecting=1]:invisible in-data-[typing=1]:invisible fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <div className="max-w-md mx-auto h-16 grid grid-cols-5 items-center">

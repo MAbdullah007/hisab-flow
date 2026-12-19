@@ -72,7 +72,18 @@ function MonthSheet({ open, onClose, value, onPick }: { open: boolean; onClose: 
   );
 }
 
-export function MonthSwitcher({ value, onChange, compact }: { value: string; onChange: (ym: string) => void; compact?: boolean }) {
+export function MonthSwitcher({
+  value,
+  onChange,
+  compact,
+  dense,
+}: {
+  value: string;
+  onChange: (ym: string) => void;
+  compact?: boolean;
+  /** small inline version (inside the Home summary card) */
+  dense?: boolean;
+}) {
   const t = useT();
   const lang = useLang();
   const [open, setOpen] = useState(false);
@@ -83,7 +94,7 @@ export function MonthSwitcher({ value, onChange, compact }: { value: string; onC
         type="button"
         onClick={() => onChange(shiftMonth(value, -1))}
         aria-label={t('home.prevMonth')}
-        className="w-10 h-11 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900"
+        className={`${dense ? 'w-9 h-10' : 'w-10 h-11'} rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900`}
       >
         <ChevronLeft className="w-5 h-5 rtl:-scale-x-100" strokeWidth={1.75} />
       </button>
@@ -91,7 +102,7 @@ export function MonthSwitcher({ value, onChange, compact }: { value: string; onC
         type="button"
         onClick={() => setOpen(true)}
         aria-label={t('home.pickMonth')}
-        className={`h-11 px-2 rounded-xl font-semibold tracking-tight hover:bg-slate-100 dark:hover:bg-slate-900 ${compact ? 'text-[15px]' : 'text-[16px]'}`}
+        className={`${dense ? 'h-10 px-1 text-[13px] text-slate-600 dark:text-slate-300' : `h-11 px-2 ${compact ? 'text-[15px]' : 'text-[16px]'}`} rounded-xl font-semibold tracking-tight whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-900`}
       >
         {monthLabel(value, lang, true)}
       </button>
@@ -100,7 +111,7 @@ export function MonthSwitcher({ value, onChange, compact }: { value: string; onC
         onClick={() => onChange(shiftMonth(value, 1))}
         disabled={value >= now}
         aria-label={t('home.nextMonth')}
-        className="w-10 h-11 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900 disabled:opacity-30"
+        className={`${dense ? 'w-9 h-10' : 'w-10 h-11'} rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900 disabled:opacity-30`}
       >
         <ChevronRight className="w-5 h-5 rtl:-scale-x-100" strokeWidth={1.75} />
       </button>

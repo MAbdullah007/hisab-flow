@@ -2,8 +2,8 @@
 
 // Stats (UI-C). Contract: export function StatsView(p: { data: AppData; onEditTx: (tx: Transaction) => void })
 
-import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, PieChart, X } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, PieChart, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { addDays, localDate } from '@/lib/date';
 import { displayName } from '@/lib/categories';
@@ -11,7 +11,9 @@ import { DynamicIcon } from '@/lib/icons';
 import { useLang, useT } from '@/lib/i18n';
 import type { Category, Transaction } from '@/lib/types';
 import { Card, EmptyState, Money, Segmented, dayLabel, inputCls, money, monthLabel, mutedCls, smallCls } from '@/components/more/ui';
-import { ChartCard, CompareBars, DataTable, Donut, TrendBars } from './charts';
+import { ChartCard, CompareBars, DataTable, Donut, TrendBars, pctText } from './charts';
+import { useBackHandler } from '@/lib/ui/use-back';
+import { useSwipeX } from '@/lib/ui/swipe';
 import {
   byCategory,
   compareRows,
@@ -74,6 +76,11 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   const compare = useMemo(() => compareRows(cats, prevCats), [cats, prevCats]);
 
   const rangeLabel = labelForRange(eff, range, lang, t);
+  const swipe = useSwipeX({
+    disabled: period === 'custom',
+    onPrev: () => setOffset((o) => o - 1),
+    onNext: () => setOffset((o) => Math.min(0, o + 1)),
+  });
   const prevWord = t(`more.prev_${eff}`);
   const canNext = eff !== 'custom' && offset < 0;
   const kindWord = kind === 'expense' ? t('common.expense') : t('common.income');
@@ -96,34 +103,63 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t('more.statsTitle')}</h1>
+      <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t('more.statsTitle')}</h1>
+      {/* one compact row: Expense/Income · ‹ period ▾ › (Week / Month / Year / FY / Custom in the menu) */}
+      <div className="flex items-center gap-2">
+        <div className="w-[9.5rem] shrink-0 min-[400px]:w-44">
+          <Segmented
+            ariaLabel={t('more.type')}
+            value={kind}
+            onChange={(v) => setKind(v)}
+            options={[
+              { value: 'expense', label: t('common.expense') },
+              { value: 'income', label: t('common.income') },
+            ]}
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-end">
+          {period !== 'custom' && (
+            <button
+              type="button"
+              onClick={() => setOffset((o) => o - 1)}
+              aria-label={t('more.prevPeriod')}
+              className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" strokeWidth={1.75} />
+            </button>
+          )}
+          <PeriodMenu
+            label={period === 'custom' ? t('more.pCustom') : rangeLabel}
+            value={eff}
+            onPick={(p) => {
+              setPeriod(p === 'fy' ? 'year' : p);
+              setFy(p === 'fy');
+              setOffset(0);
+            }}
+            options={[
+              { value: 'week', label: t('more.pWeek') },
+              { value: 'month', label: t('more.pMonth') },
+              { value: 'year', label: t('more.calYear') },
+              { value: 'fy', label: t('more.finYear') },
+              { value: 'custom', label: t('more.pCustom') },
+            ]}
+            ariaLabel={t('more.changePeriod')}
+          />
+          {period !== 'custom' && (
+            <button
+              type="button"
+              disabled={!canNext}
+              onClick={() => setOffset((o) => Math.min(0, o + 1))}
+              aria-label={t('more.nextPeriod')}
+              className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-slate-700 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <ChevronRight className="h-5 w-5 rtl:-scale-x-100" strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
       </div>
-      <Segmented
-        ariaLabel={t('more.type')}
-        value={kind}
-        onChange={(v) => setKind(v)}
-        options={[
-          { value: 'expense', label: t('common.expense') },
-          { value: 'income', label: t('common.income') },
-        ]}
-      />
-      <Segmented
-        ariaLabel={t('more.period')}
-        value={period}
-        onChange={(v) => {
-          setPeriod(v);
-          setOffset(0);
-        }}
-        options={[
-          { value: 'week', label: t('more.pWeek') },
-          { value: 'month', label: t('more.pMonth') },
-          { value: 'year', label: t('more.pYear') },
-          { value: 'custom', label: t('more.pCustom') },
-        ]}
-      />
 
-      {period === 'custom' ? (
+      {period === 'custom' && (
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
             <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.from')}</span>
@@ -134,51 +170,16 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
             <input type="date" className={inputCls} value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, to: e.target.value }))} />
           </label>
         </div>
-      ) : (
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setOffset((o) => o - 1)}
-            aria-label={t('more.prevPeriod')}
-            className="grid h-11 w-11 place-items-center rounded-full text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" strokeWidth={1.75} />
-          </button>
-          <span className="flex-1 text-center font-semibold text-slate-900 dark:text-white">{rangeLabel}</span>
-          <button
-            type="button"
-            disabled={!canNext}
-            onClick={() => setOffset((o) => Math.min(0, o + 1))}
-            aria-label={t('more.nextPeriod')}
-            className="grid h-11 w-11 place-items-center rounded-full text-slate-700 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <ChevronRight className="h-5 w-5 rtl:-scale-x-100" strokeWidth={1.75} />
-          </button>
-        </div>
-      )}
-      {period === 'year' && (
-        <div className="flex justify-center">
-          <Segmented
-            ariaLabel={t('more.yearType')}
-            value={fy ? 'fy' : 'cal'}
-            onChange={(v) => {
-              setFy(v === 'fy');
-              setOffset(0);
-            }}
-            options={[
-              { value: 'cal', label: t('more.calYear') },
-              { value: 'fy', label: t('more.finYear') },
-            ]}
-          />
-        </div>
       )}
 
+      {/* swipe the total / chart left or right = next / previous period */}
+      <div {...swipe.handlers} className="space-y-3 [touch-action:pan-y]">
       {/* total */}
       <Card className="p-4">
         <div className={`${smallCls} ${mutedCls}`}>{t('more.totalKind', { kind: kindWord })}</div>
         <Money settings={s} value={total} className={`block text-3xl font-bold ${kind === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`} />
         <div className={`mt-1 ${smallCls} ${mutedCls}`}>
-          {t('more.entriesCount', { n: txs.length })} · {t('more.avgPerDay', { amount: money(s, Math.round(total / Math.max(1, Math.min(range.days, daysElapsed(range))))) })}
+          {entriesText(txs.length, t)} · {t('more.avgPerDay', { amount: money(s, Math.round(total / Math.max(1, Math.min(range.days, daysElapsed(range))))) })}
         </div>
         {prevTotal > 0 && (
           <div className={`mt-1 ${smallCls} ${kind === 'expense' && delta > 0 ? 'font-medium text-slate-800 dark:text-slate-200' : mutedCls}`}>
@@ -190,6 +191,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
           </div>
         )}
       </Card>
+      </div>
 
       {txs.length < 3 ? (
         <EmptyState
@@ -199,7 +201,8 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
         />
       ) : (
         <>
-          {/* Donut + ranked list */}
+          {/* Donut + ranked list (swipe the donut = next / previous period) */}
+          <div {...swipe.handlers} className="[touch-action:pan-y]">
           <ChartCard
             title={t('more.whereMoney', { kind: kindWord })}
             summary={
@@ -210,12 +213,13 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
             table={
               <DataTable
                 head={[t('more.category'), t('more.amount'), '%']}
-                rows={cats.map((c) => [c.name, money(s, c.total), `${Math.round(c.pct * 100)}%`])}
+                rows={cats.map((c) => [c.name, money(s, c.total), pctText(c.pct)])}
               />
             }
           >
             <Donut slices={slices} total={total} selected={selected} onSelect={select} settings={s} centerLabel={kindWord} />
           </ChartCard>
+          </div>
 
           {selSlice ? (
             <Card className="p-4">
@@ -254,7 +258,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
                                   <span className="block h-full rounded-full" style={{ width: `${Math.max(2, x.pct * 100)}%`, background: x.color, opacity: on || !subSel ? 1 : 0.45 }} />
                                 </span>
                                 <span className={`w-10 shrink-0 text-end ${smallCls} ${mutedCls}`} dir="ltr">
-                                  {Math.round(x.pct * 100)}%
+                                  {pctText(x.pct)}
                                 </span>
                               </span>
                             </span>
@@ -313,8 +317,8 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
                           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                             <span className="block h-full rounded-full" style={{ width: `${Math.max(2, (c.total / (cats[0]?.total || 1)) * 100)}%`, background: c.color }} />
                           </span>
-                          <span className={`w-20 shrink-0 text-end ${smallCls} ${mutedCls}`} dir="ltr">
-                            {Math.round(c.pct * 100)}% · {c.count}
+                          <span className={`shrink-0 text-end ${smallCls} ${mutedCls}`}>
+                            <span dir="ltr">{pctText(c.pct)}</span> · {entriesText(c.count, t)}
                           </span>
                         </span>
                       </span>
@@ -370,6 +374,84 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
+const entriesText = (n: number, t: (k: string, v?: Record<string, string | number>) => string) =>
+  n === 1 ? t('more.entryOne') : t('more.entriesCount', { n });
+
+/** Period chip: shows the current range ("Dec 2026 ▾"); the menu picks Week / Month / Year / FY / Custom. */
+function PeriodMenu({
+  label,
+  value,
+  options,
+  onPick,
+  ariaLabel,
+}: {
+  label: string;
+  value: Period;
+  options: { value: Period; label: string }[];
+  onPick: (p: Period) => void;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  useBackHandler(open, () => setOpen(false), { escape: true });
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    box.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open]);
+  return (
+    <div ref={box} className="relative min-w-0">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={`${ariaLabel}: ${label}`}
+        className="flex h-11 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-[14px] font-semibold text-slate-900 hover:bg-slate-100 dark:text-white dark:hover:bg-slate-800"
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={ariaLabel}
+          className="absolute end-0 top-full z-40 mt-1 w-48 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+        >
+          {options.map((o) => {
+            const on = o.value === value;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                onClick={() => {
+                  onPick(o.value);
+                  setOpen(false);
+                }}
+                className={`flex h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-start text-[15px] ${
+                  on ? 'bg-emerald-50 font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {o.label}
+                {on && <Check className="h-4 w-4 shrink-0" strokeWidth={2} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function daysElapsed(r: Range): number {
   const today = localDate();
   if (today < r.from) return r.days;
@@ -379,8 +461,10 @@ function daysElapsed(r: Range): number {
 }
 
 function labelForRange(p: Period, r: Range, lang: string, t: (k: string, v?: Record<string, string | number>) => string): string {
-  if (p === 'month') return monthLabel(r.from.slice(0, 7), lang);
+  if (p === 'month') return monthLabel(r.from.slice(0, 7), lang, true);
   if (p === 'year') return r.from.slice(0, 4);
   if (p === 'fy') return t('more.fyLabel', { a: r.from.slice(0, 4), b: r.to.slice(2, 4) });
+  // same month: "13–19 Dec" (fits the one-row controls), else "28 Nov – 4 Dec"
+  if (lang !== 'ur' && r.from.slice(0, 7) === r.to.slice(0, 7)) return `${Number(r.from.slice(8))}–${dayLabel(r.to, lang)}`;
   return `${dayLabel(r.from, lang)} – ${dayLabel(r.to, lang)}`;
 }

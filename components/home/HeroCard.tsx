@@ -1,21 +1,45 @@
 'use client';
 
-// Hero: today's spend (big), month spent/earned, safe-to-spend when a monthly budget exists, mic chip.
+// Hero: today's spend (big), month spent/earned, safe-to-spend when a monthly budget exists.
+// Everything is reachable without stretching to the top corners:
+//   swipe the card left/right = next/previous month (small ‹ › arrows stay next to the month label),
+//   tap the big amount = hide/show amounts (tiny eye hint next to it).
 
 import React, { useMemo } from 'react';
-import { Mic } from 'lucide-react';
-import { useShell } from '@/components/shell/shell-context';
+import { Eye, EyeOff } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { localDate, localMonth } from '@/lib/date';
 import { useT } from '@/lib/i18n';
+import { useSwipeX } from '@/lib/ui/swipe';
 import type { HomePreview } from '@/lib/use-app-data';
-import { Amount, daysInMonth, useMoney } from './helpers';
+import { Amount, daysInMonth, shiftMonth, useMoney } from './helpers';
+import { MonthSwitcher } from './MonthSwitcher';
 
-export function HeroCard({ data, preview, month }: { data: AppData; preview: HomePreview | null; month: string }) {
+export function HeroCard({
+  data,
+  preview,
+  month,
+  onMonthChange,
+  onToggleHidden,
+}: {
+  data: AppData;
+  preview: HomePreview | null;
+  month: string;
+  onMonthChange: (ym: string) => void;
+  onToggleHidden: () => void;
+}) {
   const t = useT();
-  const shell = useShell();
   const m = useMoney(data.settings);
-  const current = month === localMonth();
+  const now = localMonth();
+  const current = month === now;
+  const swipe = useSwipeX({
+    onPrev: () => onMonthChange(shiftMonth(month, -1)),
+    onNext: () => {
+      if (month < now) onMonthChange(shiftMonth(month, 1));
+    },
+  });
+  const hidden = !!data.settings.hideBalances;
+  const EyeIcon = hidden ? EyeOff : Eye;
 
   const stats = useMemo(() => {
     if (!data.ready && preview && current) {
@@ -53,28 +77,30 @@ export function HeroCard({ data, preview, month }: { data: AppData; preview: Hom
   return (
     <section
       aria-label={t('home.heroLabel')}
-      className="rounded-[24px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5"
+      data-hf-current-month={current ? '' : undefined}
+      {...swipe.handlers}
+      className="rounded-[24px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 pt-3 select-none [touch-action:pan-y]"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
-            {current ? t('home.todaySpent') : t('home.monthSpent')}
-          </div>
-          <Amount className="block mt-0.5 text-[34px] min-[380px]:text-[38px] leading-tight font-bold tracking-tight text-slate-900 dark:text-white">
-            {bigText}
-          </Amount>
+      <div className="flex items-center justify-between gap-2 -me-2">
+        <div className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate">
+          {current ? t('home.todaySpent') : t('home.monthSpent')}
         </div>
-        {current && (
-          <button
-            type="button"
-            onClick={() => shell.openVoice({ autoStart: true })}
-            className="shrink-0 h-10 ps-3 pe-3.5 rounded-full inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 text-[13px] font-semibold active:scale-95 transition"
-          >
-            <Mic className="w-4 h-4" strokeWidth={1.75} />
-            {t('home.speakChip')}
-          </button>
-        )}
+        <MonthSwitcher value={month} onChange={onMonthChange} dense />
       </div>
+      <button
+        type="button"
+        onClick={onToggleHidden}
+        aria-label={hidden ? t('home.showAmounts') : t('home.hideAmounts')}
+        aria-pressed={hidden}
+        title={t('home.tapToHide')}
+        data-hf-day=""
+        className="-mt-1 max-w-full inline-flex items-center gap-2 rounded-xl text-start active:opacity-70 focus-visible:outline-2 focus-visible:outline-emerald-500"
+      >
+        <Amount className="block text-[34px] min-[380px]:text-[38px] leading-tight font-bold tracking-tight text-slate-900 dark:text-white">
+          {bigText}
+        </Amount>
+        <EyeIcon className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" strokeWidth={1.75} aria-hidden="true" />
+      </button>
 
       {/* Income · Expense · Balance for the month: 3 boxes while the numbers fit, full-width rows when they are big */}
       {(() => {

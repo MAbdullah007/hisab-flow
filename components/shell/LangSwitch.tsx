@@ -8,7 +8,7 @@ import { Check, Globe } from 'lucide-react';
 import { LANGS, setLang, useLang, useT } from '@/lib/i18n';
 import { useBackHandler } from '@/lib/ui/use-back';
 
-export function LangSwitch({ className = '' }: { className?: string }) {
+export function LangSwitch({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const t = useT();
   const lang = useLang();
   const [open, setOpen] = useState(false);
@@ -39,10 +39,10 @@ export function LangSwitch({ className = '' }: { className?: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        className="h-11 min-w-11 px-2 rounded-2xl inline-flex items-center justify-center gap-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900"
+        className={`${compact ? 'h-9 min-w-9 px-1.5 gap-0.5 rounded-xl' : 'h-11 min-w-11 px-2 gap-1 rounded-2xl'} inline-flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900`}
       >
-        <Globe className="w-5 h-5" strokeWidth={1.75} />
-        <span className="text-[12px] font-semibold leading-none">{short}</span>
+        <Globe className={compact ? 'w-4 h-4' : 'w-5 h-5'} strokeWidth={1.75} />
+        <span className={`${compact ? 'text-[11px]' : 'text-[12px]'} font-semibold leading-none`}>{short}</span>
       </button>
       {open && (
         <div

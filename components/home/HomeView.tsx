@@ -1,9 +1,11 @@
 'use client';
 
-// HOME: thin header → hero → smart cards → quick-repeat chips → recent days → budget rings.
+// HOME: slim header (compact language button) → hero (swipe = month, tap amount = hide) → smart cards
+// → quick-repeat chips → recent days (one-time swipe nudge) → budget rings.
+// No controls in the hard-to-reach top corners: search lives in History's bottom bar.
 
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Search } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { BulkBar, useSelection } from '@/components/history/BulkBar';
 import { DayList } from '@/components/history/DayList';
 import { LangSwitch } from '@/components/shell/LangSwitch';
@@ -18,14 +20,22 @@ import { BudgetRings } from './BudgetRings';
 import { EmptyState } from './EmptyState';
 import { HeroCard } from './HeroCard';
 import { compareTxDesc, groupByDay } from './helpers';
-import { MonthSwitcher } from './MonthSwitcher';
 import { QuickRepeatChips } from './QuickRepeatChips';
 import { SmartCards } from './SmartCards';
 
 const RECENT_DAYS = 3;
 const RECENT_ROWS = 20;
 
-export function HomeView({ data, preview }: { data: AppData; preview: HomePreview | null }) {
+export function HomeView({
+  data,
+  preview,
+  fresh = false,
+}: {
+  data: AppData;
+  preview: HomePreview | null;
+  /** brand-new user (no snapshot yet): show the real empty Home at once, before the DB answers */
+  fresh?: boolean;
+}) {
   const t = useT();
   const shell = useShell();
   const [month, setMonth] = useState(localMonth);
@@ -62,43 +72,22 @@ export function HomeView({ data, preview }: { data: AppData; preview: HomePrevie
     }
   };
 
-  const noEntries = data.ready && data.transactions.length === 0;
+  const noEntries = (data.ready || fresh) && data.transactions.length === 0;
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="flex items-center justify-between -mx-2 -mt-1">
-        <MonthSwitcher value={month} onChange={setMonth} />
-        <div className="flex items-center">
-          <LangSwitch className="md:hidden" />
-          <button
-            type="button"
-            onClick={() => shell.openHistory({ focusSearch: true })}
-            aria-label={t('common.search')}
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900"
-          >
-            <Search className="w-5 h-5" strokeWidth={1.75} />
-          </button>
-          <button
-            type="button"
-            onClick={() => void toggleHidden()}
-            aria-label={data.settings.hideBalances ? t('home.showAmounts') : t('home.hideAmounts')}
-            aria-pressed={!!data.settings.hideBalances}
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900"
-          >
-            {data.settings.hideBalances ? (
-              <EyeOff className="w-5 h-5" strokeWidth={1.75} />
-            ) : (
-              <Eye className="w-5 h-5" strokeWidth={1.75} />
-            )}
-          </button>
-        </div>
+      <header className="flex items-center justify-between -mt-1 -mb-1 h-9">
+        <span className="text-[15px] font-bold tracking-tight text-slate-800 dark:text-slate-100" dir="ltr">
+          HisabFlow
+        </span>
+        <LangSwitch className="md:hidden -me-2" compact />
       </header>
 
       {noEntries ? (
         <EmptyState />
       ) : (
         <>
-          <HeroCard data={data} preview={preview} month={month} />
+          <HeroCard data={data} preview={preview} month={month} onMonthChange={setMonth} onToggleHidden={() => void toggleHidden()} />
           {current && <SmartCards data={data} />}
           {current && <QuickRepeatChips data={data} />}
 
@@ -111,6 +100,7 @@ export function HomeView({ data, preview }: { data: AppData; preview: HomePrevie
                 stickyTop="var(--hf-top, 0px)"
                 tipId="row-swipe"
                 tipText={t('home.tipSwipe')}
+                nudgeFirst={current}
               />
             ) : (
               <div className="rounded-[22px] border border-dashed border-slate-300 dark:border-slate-700 p-5 text-center text-[14px] text-slate-500 dark:text-slate-400">

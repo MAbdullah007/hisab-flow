@@ -1,11 +1,15 @@
-// Tiny static server for the exported site under /hisab-flow (like GitHub Pages).
+// Tiny static server for the exported site under /hisab-flow (like GitHub Pages, incl. gzip for text files).
 // Usage: node scripts/serve-out.mjs [port]   then open http://localhost:4173/hisab-flow/
+//        OUT_DIR=path/to/other/out node scripts/serve-out.mjs   (e.g. to compare two builds)
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, statSync } from 'node:fs';
-import { dirname, extname, join, normalize } from 'node:path';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
+const out = process.env.OUT_DIR ? resolve(process.env.OUT_DIR) : join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
+const GZIP = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+const gzCache = new Map();
 const port = Number(process.argv[2] || process.env.PORT || 4173);
 const BASE = '/hisab-flow';
 const TYPES = {
@@ -43,6 +47,15 @@ createServer((req, res) => {
     res.writeHead(404, { 'Content-Type': TYPES['.html'] });
     return createReadStream(join(out, '404.html')).pipe(res);
   }
-  res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream' });
+  const ext = extname(target);
+  const type = TYPES[ext] || 'application/octet-stream';
+  if (GZIP.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    const key = `${target}:${statSync(target).mtimeMs}`;
+    let body = gzCache.get(key);
+    if (!body) gzCache.set(key, (body = gzipSync(readFileSync(target))));
+    res.writeHead(200, { 'Content-Type': type, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+    return res.end(body);
+  }
+  res.writeHead(200, { 'Content-Type': type });
   createReadStream(target).pipe(res);
 }).listen(port, () => console.log(`Serving out/ at http://localhost:${port}${BASE}/`));

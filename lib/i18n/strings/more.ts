@@ -10,6 +10,7 @@ export const more: Strings = {
     enterAmount: 'Enter an amount first', enterName: 'Enter a name first', pickCategory: 'Pick a category',
     noAccount: 'Add an account first (More → Accounts)', editName: 'Edit {name}', removedName: '"{name}" removed',
     entriesCount: '{n} entries', dayN: 'Day {n}', setIt: 'Set it', addIt: 'Add one',
+    entryOne: '1 entry', moreTools: 'More tools', moreToolsSub: '{n} tools you have not set up yet', changePeriod: 'Change period',
 
     // hub
     hubTitle: 'More', hubSub: 'Budgets, udhaar, bills, backup and settings',
@@ -19,7 +20,7 @@ export const more: Strings = {
     settingsTileSub: 'Language, PIN, theme, categories', helpTileValue: 'How do I…?', helpTileSub: 'Short guides + share with friends',
     pctUsed: '{pct}% used', nLimits: '{n} limits', overCount: '{n} over the limit', nDue: '{n} due', allPaid: 'All paid',
     nOverdue: '{n} overdue', nActive: '{n} active', turnThisMonth: 'Your turn this month!', turnInN: 'Your turn in {n} months',
-    nRules: '{n} payments', nAuto: '{n} add themselves', pinIsOnShort: 'PIN on', pinIsOffShort: 'PIN off',
+    nRules: '{n} payments', nAuto: '{n} add themselves', pinIsOnShort: 'Lock on', pinIsOffShort: 'Add a lock',
     shareTitle: 'Share with friends', shareSub: 'Link, WhatsApp or QR code',
 
     // budgets
@@ -142,7 +143,7 @@ export const more: Strings = {
     hq_add2tap: 'Add an expense in 2 taps', ha_add2tap: 'Tap + at the bottom.\nType the amount, e.g. 200.\nTap a category — done, it is saved.',
     hq_quick: 'Repeat a daily item in 1 tap', ha_quick: 'Chips like "Chai 50" appear on Home after a few entries.\nTap one to add it again for today.\nLong-press to change it first.',
     hq_bulk: 'Add many items at once', ha_bulk: 'In the Add sheet choose "Many at once".\nWrite one item per line: chai 50, samosa 80, kal petrol 3000.\nCheck the table and add all in one tap.',
-    hq_edit: 'Edit, delete or select many', ha_edit: 'Tap an entry to edit it.\nSwipe left to delete (Undo is there for 5 seconds).\nLong-press to select many and delete or move them together.',
+    hq_edit: 'Edit, delete or select many', ha_edit: 'Tap an entry to edit it.\nSwipe left for Edit / Delete (it asks first, and Undo is there for 5 seconds).\nLong-press to select many and delete or move them together.',
     hq_voice: 'Add by speaking', ha_voice: 'Hold the + button and speak: "chai 50, kal petrol 3000".\nLet go — check the card and tap the tick.\nWorks with Urdu-English mix.',
     hq_voiceNoMic: 'Mic not working?', ha_voiceNoMic: 'Allow the mic: browser settings → Site settings → Microphone.\nOr just type the same sentence in the box — it works the same.',
     hq_udhaarAdd: 'Write udhaar', ha_udhaarAdd: 'More → Udhaar → + Udhaar.\nChoose "I gave" or "I took", name and amount.\nOpen the person to see the full history like a chat.',
@@ -192,6 +193,7 @@ export const more: Strings = {
     enterAmount: 'Pehle raqam likho', enterName: 'Pehle naam likho', pickCategory: 'Category chuno',
     noAccount: 'Pehle account banao (Aur → Accounts)', editName: '{name} badlo', removedName: '"{name}" hata diya',
     entriesCount: '{n} entries', dayN: '{n} tareekh', setIt: 'Set karo', addIt: 'Add karo',
+    entryOne: '1 entry', moreTools: 'Aur tools', moreToolsSub: '{n} tools jo abhi set nahi kiye', changePeriod: 'Waqt badlo',
 
     hubTitle: 'Aur', hubSub: 'Budget, udhaar, bills, backup aur settings',
     budgetsTileSub: 'Mahine ki limit, pehle se khabardar', accountsTileSub: '{n} accounts · cash, bank, wallet',
@@ -200,7 +202,7 @@ export const more: Strings = {
     settingsTileSub: 'Zabaan, PIN, theme, categories', helpTileValue: 'Kaise karein…?', helpTileSub: 'Chhoti guides + doston ko share',
     pctUsed: '{pct}% use hua', nLimits: '{n} limits', overCount: '{n} limit se upar', nDue: '{n} baqi', allPaid: 'Sab de diye',
     nOverdue: '{n} late', nActive: '{n} chal rahi', turnThisMonth: 'Is mahine aap ki baari!', turnInN: 'Baari {n} mahine baad',
-    nRules: '{n} payments', nAuto: '{n} khud likhe jate', pinIsOnShort: 'PIN on', pinIsOffShort: 'PIN off',
+    nRules: '{n} payments', nAuto: '{n} khud likhe jate', pinIsOnShort: 'Lock on', pinIsOffShort: 'Lock lagao',
     shareTitle: 'Doston ko share karo', shareSub: 'Link, WhatsApp ya QR code',
 
     budgetsTitle: 'Budget', budgetsSub: 'Limit lagao, dekho kitna bacha', addLimit: 'Limit',
@@ -314,7 +316,7 @@ export const more: Strings = {
     hq_add2tap: '2 tap mein kharcha likho', ha_add2tap: 'Neeche + dabao.\nRaqam likho, jaise 200.\nCategory pe tap karo — bas, likh gaya.',
     hq_quick: 'Roz wali cheez 1 tap mein', ha_quick: 'Kuch entries ke baad Home pe "Chai 50" jaisi chips aa jati hain.\nTap karo to aaj ke liye dobara likh jayegi.\nPehle badalna ho to dabaye rakho.',
     hq_bulk: 'Kai cheezein ek saath', ha_bulk: 'Add mein "Kai cheezein ek saath" chuno.\nHar line mein ek cheez: chai 50, samosa 80, kal petrol 3000.\nTable dekh lo aur ek tap mein sab likh do.',
-    hq_edit: 'Badlo, hatao ya kai ek saath chuno', ha_edit: 'Entry pe tap karo to badal sakte ho.\nBaayen swipe karo to hat jayegi (5 second tak Wapas).\nDabaye rakho to kai chun ke ek saath hatao ya badlo.',
+    hq_edit: 'Badlo, hatao ya kai ek saath chuno', ha_edit: 'Entry pe tap karo to badal sakte ho.\nBaayen swipe karo to Badlo / Hatao aata hai (pehle poochta hai, 5 second tak Wapas).\nDabaye rakho to kai chun ke ek saath hatao ya badlo.',
     hq_voice: 'Bol kar likho', ha_voice: '+ button dabaye rakho aur bolo: "chai 50, kal petrol 3000".\nChhor do — card dekho aur ✓ dabao.\nUrdu-English mix bhi chalta hai.',
     hq_voiceNoMic: 'Mic nahi chal raha?', ha_voiceNoMic: 'Mic ki ijazat do: browser settings → Site settings → Microphone.\nYa wohi jumla box mein likh do — bilkul waise hi chalega.',
     hq_udhaarAdd: 'Udhaar likho', ha_udhaarAdd: 'Aur → Udhaar khata → + Udhaar.\n"Maine diye" ya "Maine liye", naam aur raqam.\nBande pe tap karo to poori history chat ki tarah dikhegi.',
@@ -362,6 +364,7 @@ export const more: Strings = {
     enterAmount: 'پہلے رقم لکھو', enterName: 'پہلے نام لکھو', pickCategory: 'کیٹیگری چنو',
     noAccount: 'پہلے اکاؤنٹ بناؤ (مزید ← اکاؤنٹس)', editName: '{name} بدلو', removedName: '"{name}" ہٹا دیا',
     entriesCount: '{n} اندراج', dayN: '{n} تاریخ', setIt: 'سیٹ کرو', addIt: 'شامل کرو',
+    entryOne: '1 اندراج', moreTools: 'مزید ٹولز', moreToolsSub: '{n} ٹولز جو ابھی سیٹ نہیں کیے', changePeriod: 'وقت بدلو',
 
     hubTitle: 'مزید', hubSub: 'بجٹ، ادھار، بل، بیک اپ اور سیٹنگز',
     budgetsTileSub: 'مہینے کی حد، پہلے سے خبردار', accountsTileSub: '{n} اکاؤنٹس · کیش، بینک، والٹ',
@@ -370,7 +373,7 @@ export const more: Strings = {
     settingsTileSub: 'زبان، پن، تھیم، کیٹیگریز', helpTileValue: 'کیسے کریں…؟', helpTileSub: 'مختصر گائیڈ + دوستوں کو شیئر',
     pctUsed: '{pct}% استعمال', nLimits: '{n} حدیں', overCount: '{n} حد سے زیادہ', nDue: '{n} باقی', allPaid: 'سب ادا',
     nOverdue: '{n} لیٹ', nActive: '{n} جاری', turnThisMonth: 'اس مہینے آپ کی باری!', turnInN: 'باری {n} مہینے بعد',
-    nRules: '{n} ادائیگیاں', nAuto: '{n} خود لکھی جاتی ہیں', pinIsOnShort: 'پن آن', pinIsOffShort: 'پن آف',
+    nRules: '{n} ادائیگیاں', nAuto: '{n} خود لکھی جاتی ہیں', pinIsOnShort: 'لاک آن', pinIsOffShort: 'لاک لگاؤ',
     shareTitle: 'دوستوں کو شیئر کرو', shareSub: 'لنک، واٹس ایپ یا کیو آر کوڈ',
 
     budgetsTitle: 'بجٹ', budgetsSub: 'حد لگاؤ، دیکھو کتنا بچا', addLimit: 'حد',
@@ -484,7 +487,7 @@ export const more: Strings = {
     hq_add2tap: '2 ٹیپ میں خرچہ لکھو', ha_add2tap: 'نیچے + دباؤ۔\nرقم لکھو، جیسے 200۔\nکیٹیگری پر ٹیپ کرو — بس، لکھ گیا۔',
     hq_quick: 'روز والی چیز 1 ٹیپ میں', ha_quick: 'کچھ اندراج کے بعد ہوم پر "چائے 50" جیسی چپس آ جاتی ہیں۔\nٹیپ کرو تو آج کے لیے دوبارہ لکھ جائے گی۔\nپہلے بدلنا ہو تو دبائے رکھو۔',
     hq_bulk: 'کئی چیزیں ایک ساتھ', ha_bulk: 'شامل کرنے میں "کئی چیزیں ایک ساتھ" چنو۔\nہر لائن میں ایک چیز: چائے 50، سموسہ 80، کل پیٹرول 3000۔\nٹیبل دیکھ لو اور ایک ٹیپ میں سب لکھ دو۔',
-    hq_edit: 'بدلو، ہٹاؤ یا کئی ایک ساتھ چنو', ha_edit: 'اندراج پر ٹیپ کرو تو بدل سکتے ہو۔\nسوائپ کرو تو ہٹ جائے گا (5 سیکنڈ تک واپس)۔\nدبائے رکھو تو کئی چن کر ایک ساتھ ہٹاؤ یا بدلو۔',
+    hq_edit: 'بدلو، ہٹاؤ یا کئی ایک ساتھ چنو', ha_edit: 'اندراج پر ٹیپ کرو تو بدل سکتے ہو۔\nبائیں سوائپ کرو تو بدلو / ہٹاؤ آتا ہے (پہلے پوچھتا ہے، 5 سیکنڈ تک واپس)۔\nدبائے رکھو تو کئی چن کر ایک ساتھ ہٹاؤ یا بدلو۔',
     hq_voice: 'بول کر لکھو', ha_voice: '+ بٹن دبائے رکھو اور بولو: "چائے 50، کل پیٹرول 3000"۔\nچھوڑ دو — کارڈ دیکھو اور ✓ دباؤ۔\nاردو انگریزی ملی جلی بھی چلتی ہے۔',
     hq_voiceNoMic: 'مائیک نہیں چل رہا؟', ha_voiceNoMic: 'مائیک کی اجازت دو: براؤزر سیٹنگز ← سائٹ سیٹنگز ← مائیکروفون۔\nیا وہی جملہ خانے میں لکھ دو — بالکل ویسے ہی چلے گا۔',
     hq_udhaarAdd: 'ادھار لکھو', ha_udhaarAdd: 'مزید ← ادھار کھاتہ ← + ادھار۔\n"میں نے دیے" یا "میں نے لیے"، نام اور رقم۔\nبندے پر ٹیپ کرو تو پوری تفصیل چیٹ کی طرح دکھے گی۔',

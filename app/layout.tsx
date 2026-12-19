@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { BOOT_SCRIPT, PREPAINT_FLAGS } from "@/lib/ui/boot";
 
 export const metadata: Metadata = {
   title: "HisabFlow — Smart Money Tracker",
@@ -28,15 +29,16 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
     { media: "(prefers-color-scheme: dark)", color: "#020617" },
   ],
 };
 
 // Runs before first paint: sets <html lang/dir> from the saved language ("hf:lang", English when unset),
 // then applies the saved theme + font size (written by lib/ui/snapshot.ts
-// under "hisabflow:prefs") so there is no white/dark flash on open.
-const PREPAINT = `(function(){try{var d=document.documentElement,l=localStorage.getItem("hf:lang");d.lang=l==="ur"?"ur":"en";d.dir=l==="ur"?"rtl":"ltr";}catch(e){}try{var d=document.documentElement,p=JSON.parse(localStorage.getItem("hisabflow:prefs")||"null")||{},t=p.theme||"system",k=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(k)d.classList.add("dark");d.style.colorScheme=k?"dark":"light";if(p.fontSize==="sm")d.style.fontSize="14px";else if(p.fontSize==="lg")d.style.fontSize="18px";var c=k?"#020617":"#ffffff";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content",c)})}catch(e){}})()`;
+// under "hisabflow:prefs") so there is no white/dark flash on open, and flags whether a saved Home copy
+// can be painted at once (lib/ui/boot.ts).
+const PREPAINT = `(function(){try{var d=document.documentElement,l=localStorage.getItem("hf:lang");d.lang=l==="ur"?"ur":"en";d.dir=l==="ur"?"rtl":"ltr";}catch(e){}try{var d=document.documentElement,p=JSON.parse(localStorage.getItem("hisabflow:prefs")||"null")||{},t=p.theme||"system",k=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(k)d.classList.add("dark");d.style.colorScheme=k?"dark":"light";if(p.fontSize==="sm")d.style.fontSize="14px";else if(p.fontSize==="lg")d.style.fontSize="18px";var c=k?"#020617":"#f8fafc";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content",c)})}catch(e){}${PREPAINT_FLAGS}})()`;
 
 export default function RootLayout({
   children,
@@ -48,7 +50,10 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
       </head>
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+      <body className="min-h-full flex flex-col font-sans">
+        {children}
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+      </body>
     </html>
   );
 }
