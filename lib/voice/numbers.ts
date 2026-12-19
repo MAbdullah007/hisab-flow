@@ -149,6 +149,14 @@ export interface NumberSpan {
   value: number;
   words: boolean; // contains a word number
   multiplied: boolean;
+  count?: boolean; // a spoken count before an item ("do chai"), never the amount
+  each?: boolean; // "50 50 ki": the price said twice = price per item
+}
+
+/** Value of a spoken small count word ("do" 2, "teen" 3, "two" 2), 1..20, else undefined. */
+export function countWord(w: string): number | undefined {
+  const v = WORD_VALUE.get(w);
+  return v != null && Number.isInteger(v) && v >= 1 && v <= 20 ? v : undefined;
 }
 
 function isDigits(t: string): boolean {

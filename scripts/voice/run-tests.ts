@@ -125,3 +125,4 @@ await import('./sub-cases.ts');
 await import('./lang-cases.ts');
 await import('./real-cases.ts');
 await import('./command-cases.ts');
+await import('./place-cases.ts');

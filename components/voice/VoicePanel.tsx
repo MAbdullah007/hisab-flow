@@ -719,6 +719,18 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
                             </>
                           )}
                         </div>
+                        {e.quantity != null && e.unitPrice != null && e.amount === Math.round(e.quantity * e.unitPrice * 100) / 100 && (
+                          <p className="mt-1.5 text-[13px] font-medium text-slate-600 dark:text-slate-400" dir="ltr">
+                            {e.quantity}× {money(e.unitPrice)} = {money(e.amount)}
+                          </p>
+                        )}
+                        <input
+                          value={e.note ?? ''}
+                          onChange={(ev) => updEntry(i, j, { note: ev.target.value })}
+                          aria-label={cmdText('note', lang)}
+                          placeholder={cmdText('notePh', lang)}
+                          className="mt-2 h-9 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-[14px] text-slate-700 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:text-slate-200"
+                        />
                         {(e.newCategory || stashed) && (
                           <div className="mt-2.5 flex items-center gap-3 rounded-xl bg-emerald-50 px-3 py-2 dark:bg-emerald-950/40">
                             <span className="min-w-0 flex-1 text-[13px] font-medium text-emerald-900 dark:text-emerald-200">

@@ -11,6 +11,8 @@ const MAX_LISTED = 3;
 
 // Texts for the category / move commands (confirm card + toast), in all 3 app languages.
 const CMD: Record<string, Record<Lang, string>> = {
+  note: { en: 'Note', roman: 'Note', ur: 'نوٹ' },
+  notePh: { en: 'Note (optional), e.g. with family', roman: 'Note (optional), jaise family ke saath', ur: 'نوٹ (اختیاری)، جیسے فیملی کے ساتھ' },
   createTitle: { en: 'New category', roman: 'Nayi category', ur: 'نئی کیٹیگری' },
   createUnder: { en: 'under {parent}', roman: '{parent} mein', ur: '{parent} میں' },
   exists: { en: '"{name}" already exists', roman: '"{name}" pehle se hai', ur: '"{name}" پہلے سے موجود ہے' },

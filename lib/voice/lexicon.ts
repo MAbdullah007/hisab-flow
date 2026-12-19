@@ -309,6 +309,149 @@ committee_mili bc_mili lottery_jeeti inheritance virasat`,
   },
 ];
 
+
+// ---------------- well-known places (Karachi / Lahore / Islamabad) ----------------
+// "Display|spoken spellings (comma)|built-in key|default category". Multi-word names are merged into one
+// token in parse (prep) so "Do Darya" / "BBQ Tonight" survive the number and filler rules; the title keeps
+// the display name exactly.
+const PLACE_SRC = `Kolachi Do Darya|kolachi do darya|food.restaurant|Food & Dining
+Kolachi|kolachi,kolachee|food.restaurant|Food & Dining
+Do Darya|do darya,do dariya,doh darya|food.restaurant|Food & Dining
+BBQ Tonight|bbq tonight,barbecue tonight,b b q tonight,bar b q tonight|food.restaurant|Food & Dining
+Kababjees|kababjees,kababjis,kebabjees|food.restaurant|Food & Dining
+Student Biryani|student biryani,student biriyani|food.restaurant|Food & Dining
+Javed Nihari|javed nihari,jawed nihari|food.restaurant|Food & Dining
+Waheed Kabab|waheed kabab,waheed kebab,waheed kabab house|food.restaurant|Food & Dining
+Burns Road|burns road,burnes road,burns rod|food.restaurant|Food & Dining
+Boat Basin|boat basin,boat basen|food.restaurant|Food & Dining
+Port Grand|port grand|food.restaurant|Food & Dining
+Café Flo|cafe flo,café flo|food.restaurant|Food & Dining
+Xander's|xanders,xander|food.restaurant|Food & Dining
+Okra|okra restaurant|food.restaurant|Food & Dining
+Lal Qila|lal qila,lal qilla,laal qila|food.restaurant|Food & Dining
+Usmania|usmania,usmania restaurant|food.restaurant|Food & Dining
+Ghousia|ghousia,ghousia nihari|food.restaurant|Food & Dining
+Savour Foods|savour foods,savor foods,savour,savor|food.restaurant|Food & Dining
+Tooso|tooso|food.restaurant|Food & Dining
+Jade Café|jade cafe,jade café|food.restaurant|Food & Dining
+Tandoori|tandoori restaurant|food.restaurant|Food & Dining
+Monal|monal,the monal|food.restaurant|Food & Dining
+Butt Karahi|butt karahi,butt karhai|food.restaurant|Food & Dining
+Haveli|haveli,haveli restaurant|food.restaurant|Food & Dining
+Andaaz|andaaz,andaz restaurant|food.restaurant|Food & Dining
+Salt'n Pepper|saltn pepper,salt n pepper,salt and pepper|food.restaurant|Food & Dining
+Bundu Khan|bundu khan,bundoo khan|food.restaurant|Food & Dining
+Gawalmandi|gawalmandi,gawal mandi,gwalmandi|food.restaurant|Food & Dining
+MM Alam|mm alam,m m alam,mm alam road|food.restaurant|Food & Dining
+Shinwari|shinwari,shinwari restaurant|food.restaurant|Food & Dining
+Cheezious|cheezious,cheezius,cheesious|food.fastfood|Food & Dining
+Broadway Pizza|broadway pizza,broadway|food.fastfood|Food & Dining
+Ranchers|ranchers|food.fastfood|Food & Dining
+Howdy|howdy|food.fastfood|Food & Dining
+Hardee's|hardees,hardee|food.fastfood|Food & Dining
+OPTP|optp,o p t p|food.fastfood|Food & Dining
+Johnny & Jugnu|johnny and jugnu,johnny jugnu,johnny n jugnu|food.fastfood|Food & Dining
+Pizza Hut|pizza hut,pizzahut|food.fastfood|Food & Dining
+Domino's|dominos,domino|food.fastfood|Food & Dining
+KFC|kfc,k f c|food.fastfood|Food & Dining
+McDonald's|mcdonalds,mcdonald,mc donalds,mac donalds,mcd|food.fastfood|Food & Dining
+Chaye Khana|chaye khana,chai khana,chaaye khana|tea.chai|Tea & Snacks
+Dolmen Mall|dolmen mall,dolmen|shopping|Shopping
+Ocean Mall|ocean mall|shopping|Shopping
+Lucky One|lucky one,lucky one mall|shopping|Shopping
+Emporium|emporium,emporium mall|shopping|Shopping
+Packages Mall|packages mall|shopping|Shopping
+Centaurus|centaurus,centaurus mall|shopping|Shopping
+Giga Mall|giga mall|shopping|Shopping
+Atrium|atrium,atrium mall|shopping|Shopping
+Nueplex|nueplex,newplex|entertainment.movies|Other Expense
+Cinepax|cinepax|entertainment.movies|Other Expense
+Cinestar|cinestar|entertainment.movies|Other Expense
+Sea View|sea view,seaview|entertainment.outing|Other Expense
+Clifton Beach|clifton beach|entertainment.outing|Other Expense
+Hawksbay|hawksbay,hawks bay,hawkes bay|entertainment.outing|Other Expense
+Sindbad|sindbad|entertainment.outing|Other Expense
+Aladdin Park|aladdin park,aladin park,aladdin|entertainment.outing|Other Expense
+Melma|melma,meelma,mehlma,melmaa|entertainment.outing|Other Expense
+Mela|mela,maila|entertainment.outing|Other Expense
+Expo|expo,expo centre,expo center|entertainment.outing|Other Expense
+Carnival|carnival|entertainment.outing|Other Expense
+Shell|shell,shell pump|fuel.petrol|Fuel
+PSO|pso,pso pump|fuel.petrol|Fuel
+Total Parco|total parco,total pump,total petrol|fuel.petrol|Fuel
+Attock|attock,attock pump,attock petrol|fuel.petrol|Fuel
+Byco|byco|fuel.petrol|Fuel
+Hascol|hascol|fuel.petrol|Fuel
+Go Petrol|go petrol,go pump|fuel.petrol|Fuel
+Indus Hospital|indus hospital|health.hospital|Health & Meds
+Liaquat National|liaquat national,liaquat national hospital|health.hospital|Health & Meds
+Ziauddin|ziauddin,ziauddin hospital,zia uddin|health.hospital|Health & Meds
+South City|south city,south city hospital|health.hospital|Health & Meds
+Patel Hospital|patel hospital|health.hospital|Health & Meds
+Aga Khan Lab|aga khan lab,agha khan lab,aku lab,aga khan laboratory|health.lab|Health & Meds
+Chughtai Lab|chughtai lab,chughtai laboratory|health.lab|Health & Meds
+Dow Lab|dow lab,dow laboratory|health.lab|Health & Meds
+Essa Lab|essa lab,essa laboratory|health.lab|Health & Meds
+Agha Khan|agha khan hospital,aga khan hospital,agha khan,aga khan|health.hospital|Health & Meds
+Imtiaz|imtiaz,imtiaz store,imtiaz super market|groceries|Groceries
+Naheed|naheed,naheed supermarket|groceries|Groceries
+Chase Up|chase up,chaseup|groceries|Groceries
+Carrefour|carrefour,carefour|groceries|Groceries
+Metro|metro store,metro cash and carry,metro mart|groceries|Groceries
+Al-Fatah|al fatah,alfatah|groceries|Groceries
+Springs|springs store,springs mart|groceries|Groceries
+Bin Hashim|bin hashim,bin hashim pharmacy|groceries|Groceries
+Ideal|ideal store,ideal mart|groceries|Groceries
+Daraz|daraz|shopping.online|Shopping
+Foodpanda|foodpanda,food panda|food.delivery|Food & Dining`;
+
+export interface Place { token: string; display: string; key: string; cat: string }
+let PLACES: Map<string, Place> | null = null; // token -> place
+let PLACE_PHRASES: Map<number, Map<string, string>> | null = null; // length -> "a b c" -> token
+
+function buildPlaces() {
+  if (PLACES) return;
+  PLACES = new Map();
+  PLACE_PHRASES = new Map();
+  for (const line of PLACE_SRC.split('\n')) {
+    const [display, spell, key, cat] = line.split('|');
+    const spellings = spell.split(',');
+    const token = spellings[0].replace(/\s+/g, '_');
+    PLACES.set(token, { token, display, key, cat });
+    for (const sp of spellings) {
+      const words = sp.split(' ');
+      let m = PLACE_PHRASES.get(words.length);
+      if (!m) PLACE_PHRASES.set(words.length, (m = new Map()));
+      if (!m.has(sp)) m.set(sp, token);
+    }
+  }
+}
+
+/** Merge known place names in a token list: ["do","darya"] -> ["do_darya"]. Returns the start index map too. */
+export function mergePlaces(tokens: string[]): { tokens: string[]; spans: Array<[number, number]> } {
+  buildPlaces();
+  const out: string[] = [];
+  const spans: Array<[number, number]> = [];
+  for (let i = 0; i < tokens.length; ) {
+    let hit = '';
+    let len = 0;
+    for (let n = 5; n >= 1 && !hit; n--) {
+      if (i + n > tokens.length) continue;
+      const m = PLACE_PHRASES!.get(n);
+      const tok = m?.get(tokens.slice(i, i + n).join(' '));
+      if (tok) { hit = tok; len = n; }
+    }
+    if (hit && (len > 1 || hit !== tokens[i])) { out.push(hit); spans.push([i, i + len]); i += len; }
+    else { out.push(tokens[i]); spans.push([i, i + 1]); i++; }
+  }
+  return { tokens: out, spans };
+}
+
+export function placeOf(token: string): Place | undefined {
+  buildPlaces();
+  return PLACES!.get(token);
+}
+
 /** Words that only appear inside a phrase and must not map alone. */
 const PHRASE_ONLY = wordSet('k c n e a the and');
 
@@ -359,6 +502,11 @@ function build() {
     add(g.weak, 1);
   }
   for (const [v, e] of extra) if (!EXACT.has(v)) EXACT.set(v, e);
+  buildPlaces();
+  for (const p of PLACES!.values()) {
+    const g = GROUPS.find((x) => x.name === p.cat);
+    EXACT.set(p.token, { cat: p.cat, kind: g?.kind ?? 'expense', w: 3 });
+  }
   for (const [term, e] of EXACT) {
     if (term.includes('_')) continue;
     const k = phoneticKey(term);
@@ -448,6 +596,11 @@ export const CATEGORY_FALLBACK: Record<string, string> = {
 };
 
 /** Proper casing for brands in titles. */
+/** Title casing for a token: brand table, then place display names. */
+export function properCase(w: string): string | undefined {
+  return PROPER_CASE[w] ?? placeOf(w)?.display;
+}
+
 export const PROPER_CASE: Record<string, string> = {
   kfc: 'KFC', ptcl: 'PTCL', lesco: 'LESCO', iesco: 'IESCO', mepco: 'MEPCO', fesco: 'FESCO', gepco: 'GEPCO',
   pesco: 'PESCO', hesco: 'HESCO', sngpl: 'SNGPL', ssgc: 'SSGC', wapda: 'WAPDA', kelectric: 'K-Electric', wasa: 'WASA',
@@ -461,7 +614,7 @@ export const PROPER_CASE: Record<string, string> = {
   saylani: 'Saylani', cbc: 'CBC', lft: 'LFT', rft: 'RFT', kft: 'KFT', tsh: 'TSH', ecg: 'ECG', ekg: 'EKG', pcr: 'PCR',
   esr: 'ESR', crp: 'CRP', hba1c: 'HbA1c', hbsag: 'HBsAg', hcv: 'HCV', hbv: 'HBV', ns1: 'NS1', opd: 'OPD', icu: 'ICU', xray: 'X-ray',
   idc: 'IDC', aku: 'AKU', akuh: 'AKUH', dvago: 'DVAGO', ors: 'ORS', ent: 'ENT', psa: 'PSA', ct: 'CT', covid: 'COVID', lums: 'LUMS',
-  nust: 'NUST', comsats: 'COMSATS', iba: 'IBA', giki: 'GIKI', aiou: 'AIOU', aps: 'APS', dps: 'DPS', kips: 'KIPS', ke: 'KE', khaadi: 'Khaadi', bata: 'Bata', olpers: "Olper's", tapal: 'Tapal', lipton: 'Lipton', '4g': '4G',
+  nust: 'NUST', comsats: 'COMSATS', iba: 'IBA', giki: 'GIKI', aiou: 'AIOU', aps: 'APS', dps: 'DPS', kips: 'KIPS', khaadi: 'Khaadi', bata: 'Bata', olpers: "Olper's", tapal: 'Tapal', lipton: 'Lipton', '4g': '4G',
 };
 
 // ---------------- built-in keys (DB v4 sub-categories) ----------------
@@ -583,5 +736,7 @@ export function keysForTerm(term: string): string[] | undefined {
       }
     }
   }
+  const place = placeOf(term);
+  if (place) return [place.key];
   return KEY_MAP.get(term) ?? (term.length > 3 && term.endsWith('s') ? KEY_MAP.get(term.slice(0, -1)) : undefined);
 }

@@ -83,7 +83,8 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
               type: e.type,
               amount: e.amount,
               title: e.title.trim() || 'Voice entry',
-              description: plan.transcript ? `Voice: ${plan.transcript}` : '',
+              // the entry note (Transaction.description): who / why words, else the transcript for reference
+              description: e.note?.trim() ? e.note.trim() : plan.transcript ? `Voice: ${plan.transcript}` : '',
               categoryId,
               accountId,
               toAccountId: e.type === 'transfer' ? e.toAccountId : undefined,

@@ -27,6 +27,11 @@ export interface DraftEntry {
   toAccountId?: number; // transfers only
   date: string; // YYYY-MM-DD, defaults to ctx.today
   foreignAmount?: { value: number; currency: string }; // "300 dollar" -> kept, amount stays null unless rate known
+  /** who / why / where details that are not the item ("family ke saath", "birthday"); saved as the entry note */
+  note?: string;
+  /** "do chai 50 50 ki": quantity and price per item; amount = quantity × unitPrice */
+  quantity?: number;
+  unitPrice?: number;
   confidence: number; // 0..1, UI highlights low-confidence chips
   why?: string; // short reason, e.g. "chai -> Tea & Snacks (learned)"
 }

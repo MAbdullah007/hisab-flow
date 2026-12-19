@@ -3,10 +3,10 @@ import type { Category, DebtRecord, Transaction, TransactionType } from '../type
 import type { DraftEntry, VoiceContext, VoiceIntent, VoicePlan } from './types';
 import { dateLabel, findDates, isFutureSentence, pickDate, type DateHit } from './dates.ts';
 import { getLearned, titleKey, titleTokens, type Learned } from './learn.ts';
-import { defaultIcon, exactLookup, keysForTerm, PROPER_CASE } from './lexicon.ts';
+import { defaultIcon, exactLookup, keysForTerm, mergePlaces, placeOf, properCase } from './lexicon.ts';
 import { categoryByName, categoryWords, findAccounts, lexWord, nameMatch, resolveCategoryName, type AccountHit, type Kind } from './match.ts';
 import { canon, capitalize, dedupeRepeats, phoneticKey, sameWord, tokenize, wordSet } from './normalize.ts';
-import { CURRENCY_WORDS, findNumbers, UNIT_WORDS, type NumberSpan } from './numbers.ts';
+import { countWord, CURRENCY_WORDS, findNumbers, UNIT_WORDS, type NumberSpan } from './numbers.ts';
 import { parseCommand } from './commands.ts';
 import { answerQuestion, HELP, langOf, looksLikeQuestion, money } from './question.ts';
 
@@ -32,7 +32,8 @@ const FILLER = wordSet('kharcha kharch kiye kiya kar kara kari kare karo kardo k
   ' jo jis jiska jiski aid ayd adding buying took bought just some with was were am are be been did does get gets gave give' +
   ' given around about approx approximately rupee rupees bucks paisay daalo daaldo dalo likhna likho likhain' +
   ' karein krdein kardein kardena kardain kijiye kijye pls plz kindly lekin magar another dobara again' +
-  ' uske iske iska iski unka unki unke inka inki inke its');
+  ' uske iske iska iski unka unki unke inka inki inke its' +
+  ' hum humlog log wahan wahaan wahan_pe yahan yahaan udhar idhar went go going gye gaye lage lagay lagey there we our hisaab hisab hesab each fi');
 // "750 uske" / "iske 200": an amount for the item just named
 const BACK_REF = wordSet('uske iske uska iska uski iski its it that us_ka');
 // vocative fillers that are only dropped when they open the title ("bhai aaj chai 50"), never inside a name ("Zain bhai")
@@ -43,6 +44,7 @@ const ALNUM = /^(?=.*\d)(?=.*[a-z])[a-z0-9]+$/;
 // command words that are fillers only when they open a segment ("ad chai 50", never "facebook ad 5000")
 const LEAD_COMMAND = wordSet('ad ads add');
 // unit words that are also items ("12 anday") keep their category meaning
+const COUNT_BLOCK = wordSet('kar daal dal de likh add save karo kardo bana banao hata rakh shift bhej move');
 const ITEM_UNITS = wordSet('anday ande samose samosay roti rotiyan naan ticket tickets tablets');
 const CONNECTORS = wordSet('ka ki ke');
 const VERB_AFTER_DAAL = wordSet('do diya diye dein den dena di dedo diyo dijiye dalo');
@@ -82,7 +84,8 @@ function prep(transcript: string): Tok {
   // iOS repeats the whole sentence (or every growing prefix of it): collapse, ignoring commas
   const bare = all.filter((x) => x !== ',');
   const once = dedupeRepeats(bare);
-  const raw0 = once.length < bare.length ? once : all;
+  // well-known places become one token ("do darya" -> do_darya) before numbers and fillers see them
+  const raw0 = mergePlaces(once.length < bare.length ? once : all).tokens;
   const t: string[] = [];
   const raw: string[] = [];
   for (let i = 0; i < raw0.length; i++) {
@@ -110,9 +113,9 @@ function strongItem(w: string): boolean {
 }
 
 function titleCase(words: string[]): string {
-  const out = words.map((w) => PROPER_CASE[w] ?? (ALNUM.test(w) && !/^\d/.test(w) ? w.toUpperCase() : w));
+  const out = words.map((w) => properCase(w) ?? (ALNUM.test(w) && !/^\d/.test(w) ? w.toUpperCase() : w));
   if (!out.length) return '';
-  out[0] = PROPER_CASE[words[0]] ? out[0] : capitalize(out[0]);
+  out[0] = properCase(words[0]) ? out[0] : capitalize(out[0]);
   return out.join(' ');
 }
 
@@ -137,7 +140,36 @@ function analyse(transcript: string, ctx: VoiceContext): Analysis {
   const tk = prep(transcript);
   const future = isFutureSentence(tk.text);
   const dates = findDates(tk.t, ctx.today, future);
-  const nums = findNumbers(tk.t).filter((n) => !dates.some((d) => n.start < d.end && n.end > d.start));
+  const nums0 = findNumbers(tk.t).filter((n) => !dates.some((d) => n.start < d.end && n.end > d.start));
+  const t = tk.t;
+  const nums: NumberSpan[] = [];
+  for (let i = 0; i < nums0.length; i++) {
+    const n = nums0[i];
+    const m = nums0[i + 1];
+    // "50 50 ki" / "pachas pachas": the same price twice = price per item
+    if (m && m.start === n.end && m.value === n.value && !n.multiplied) {
+      nums.push({ ...n, end: m.end, each: true });
+      i++;
+    } else nums.push(n);
+  }
+  // spoken counts before an item: "do chai", "teen samose", "two teas", "2 cold drinks 200" (never the amount)
+  const itemWord = (w: string) => !!w && (strongItem(w) || (w.length > 3 && w.endsWith('s') && strongItem(w.slice(0, -1))) || ITEM_UNITS.has(w) || !!placeOf(w));
+  const itemAt = (k: number) => itemWord(t[k]) || (k + 1 < t.length && (strongItem(`${t[k]}_${t[k + 1]}`) || strongItem(`${t[k]}_${t[k + 1].replace(/s$/, '')}`)));
+  for (let k = 0; k + 1 < t.length; k++) {
+    if (k > 0 && COUNT_BLOCK.has(t[k - 1])) continue; // "kar do", "likh do"
+    if (!itemAt(k + 1)) continue;
+    const existing = nums.find((n) => n.start === k);
+    if (existing) {
+      // a single small number before an item, with another amount in the sentence, is a count
+      const v = existing.value;
+      if (existing.end === k + 1 && !existing.multiplied && Number.isInteger(v) && v >= 2 && v <= 20 && nums.some((o) => o !== existing && o.value > v)) existing.count = true;
+      continue;
+    }
+    const v = countWord(t[k]);
+    if (v == null || inSpans(k, nums) || dates.some((d) => k >= d.start && k < d.end)) continue;
+    nums.push({ start: k, end: k + 1, value: v, words: true, multiplied: false, count: true });
+  }
+  nums.sort((x, y) => x.start - y.start);
   const accounts = findAccounts(tk.t, ctx.accounts, strongItem).filter((a) => !inSpans(a.start, nums));
   const learned = getLearned(ctx.transactions, ctx.categories);
   return { tk, future, nums, dates, accounts, learned, ctx };
@@ -149,6 +181,7 @@ function numRole(a: Analysis, n: NumberSpan, others: NumberSpan[]): NumRole {
   const t = a.tk.t;
   const next = t[n.end] ?? '';
   const prev = t[n.start - 1] ?? '';
+  if (n.count) return 'qty';
   if (FOREIGN[next] || FOREIGN[prev]) return 'foreign';
   if (CURRENCY_WORDS.has(next) || CURRENCY_WORDS.has(prev)) return 'amount';
   if (UNIT_WORDS.has(next)) return 'qty';
@@ -306,9 +339,13 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
   let learnedBest: { id: number; last: number; w: string } | null = null;
   const learnedIds = new Set<number>(); // learned history wins: never refine these into a sub
   const subHint = new Map<number, number>(); // root id -> sub id named by an item word ("petrol" -> Fuel › Petrol)
+  const placeLocked = new Set<number>(); // a named place's sub ("Kolachi" -> Restaurant) beats "dinner"/"lunch"
   const keyed = (term: string) => {
     const h = keyedCategory(term, kind, cats);
-    if (h?.subId != null) subHint.set(h.rootId, h.subId);
+    if (h?.subId != null && !placeLocked.has(h.rootId)) {
+      subHint.set(h.rootId, h.subId);
+      if (placeOf(term)) placeLocked.add(h.rootId);
+    }
     return h;
   };
   // a known brand/service ("careem bike") outranks a generic custom-category word next to it
@@ -480,10 +517,27 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   // content tokens (item words) for category + title
   const skip = (k: number) =>
     inSpans(k, a.dates) || inSpans(k, a.accounts) || SEPARATORS.has(t[k]) || FOREIGN[t[k]] != null || CURRENCY_WORDS.has(t[k]);
+  // who-with goes to the note, never the title: "family ke saath", "office walon ke saath", "with friends"
+  const noteIdx = new Set<number>();
+  const companionStop = (j: number) => inSpans(j, a.nums) || inSpans(j, a.dates) || inSpans(j, a.accounts) || SEPARATORS.has(t[j]);
+  for (let k = s; k < e; k++) {
+    if ((t[k] === 'saath' || t[k] === 'sath') && (t[k - 1] === 'ke' || t[k - 1] === 'ki') && k - 2 >= s && !inSpans(k, a.nums)) {
+      let j = k - 2;
+      let got = 0;
+      while (j >= s && got < 3 && !companionStop(j) && (!FILLER.has(t[j]) || /^wal(e|on|ay|i)$/.test(t[j])) && !CONNECTORS.has(t[j])) { j--; got++; }
+      if (got) for (let x = j + 1; x <= k; x++) noteIdx.add(x);
+    } else if (t[k] === 'with' && k + 1 < e) {
+      let j = k + 1;
+      while (j < e && /^(my|our|the|his|her|apne|apni|mere|meri)$/.test(t[j])) j++;
+      let got = 0;
+      while (j < e && got < 3 && !companionStop(j) && !FILLER.has(t[j]) && !CONNECTORS.has(t[j])) { j++; got++; }
+      if (got) for (let x = k; x < j; x++) noteIdx.add(x);
+    }
+  }
   const content: number[] = [];
   for (let k = s; k < e; k++) {
     const w = t[k];
-    if (skip(k) || inSpans(k, a.nums) || FILLER.has(w) || CONNECTORS.has(w)) continue;
+    if (noteIdx.has(k) || skip(k) || inSpans(k, a.nums) || FILLER.has(w) || CONNECTORS.has(w)) continue;
     if (LEAD_COMMAND.has(w) && leadCmd(k)) continue;
     if (w.length === 1 && !/\d/.test(w)) continue; // stray letters from the recogniser
     if ((w === 'daal' || w === 'dal') && (VERB_AFTER_DAAL.has(t[k + 1] ?? '') || t[k - 1] === 'mein')) continue;
@@ -494,10 +548,32 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   const cat = detectCategory(a, s, e, kind, content);
   if (cat.why) why.push(cat.why);
 
+  // a well-known place names the entry ("Kolachi"); the other item words become the note ("dinner")
+  const placeK = content.find((k) => placeOf(t[k]));
+  if (placeK != null) for (const k of content) if (k !== placeK && !cat.used.has(k)) noteIdx.add(k);
+  // quantity: a plain count ("do chai", "2 chai") is shown as "2× Chai"; a price per item multiplies
+  const countSpan = segNums.find((n) => roles.get(n) === 'qty' && Number.isInteger(n.value) && n.value >= 1 && n.value <= 50 && (!UNIT_WORDS.has(t[n.end] ?? '') || ITEM_UNITS.has(t[n.end] ?? '')));
+  const qty = countSpan && countSpan.value >= 2 ? countSpan.value : undefined;
+  let unitPrice: number | undefined;
+  if (qty && amountSpan) {
+    const nx = t[amountSpan.end] ?? '';
+    const nx2 = t[amountSpan.end + 1] ?? '';
+    const pv = t[amountSpan.start - 1] ?? '';
+    const each =
+      amountSpan.each ||
+      /^wal[aie]$/.test(nx) ||
+      (CURRENCY_WORDS.has(nx) && /^wal[aie]$/.test(nx2)) ||
+      (CONNECTORS.has(nx) && /^(hisaab|hisab|hesab)$/.test(nx2)) ||
+      nx === 'each' || nx === 'per' || nx === 'fi' || pv === 'each' || pv === 'per' || pv === 'fi' || (pv === 'ek' && t[amountSpan.start - 2] === 'har');
+    if (each) unitPrice = amountSpan.value;
+  }
+
   // title
   const keepCatWords = content.every((k) => cat.used.has(k));
   const removed = (k: number) => {
     const w = t[k];
+    if (noteIdx.has(k)) return true;
+    if (placeK != null && k !== placeK && !inSpans(k, a.nums)) return true;
     if (cat.used.has(k) && !(keepCatWords && content.includes(k))) return true;
     if (skip(k) || SEPARATORS.has(w)) return true;
     if (inSpans(k, a.nums)) {
@@ -526,8 +602,8 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
     }
     if (inSpans(k, a.nums)) {
       const n = a.nums.find((x) => k >= x.start && k < x.end)!;
-      // a bare count of one ("1 tea", "one tea") adds nothing to the title
-      if (k === n.start && !(n.value === 1 && !UNIT_WORDS.has(t[n.end] ?? ''))) kept.push({ k, w: String(n.value), qty: true });
+      // a plain count goes in front as "2×"; a bare count of one ("1 tea", "one tea") adds nothing
+      if (k === n.start && n !== countSpan && !(n.value === 1 && !UNIT_WORDS.has(t[n.end] ?? ''))) kept.push({ k, w: String(n.value), qty: true });
       continue;
     }
     kept.push({ k, w, qty: UNIT_WORDS.has(w) && inSpans(k - 1, a.nums) });
@@ -538,12 +614,20 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   while (words.length && words[0].qty) qtyLead.push(words.shift()!);
   if (qtyLead.length && words.length && !words.some((x) => x.qty)) words = [...words, ...qtyLead];
   else words = [...qtyLead, ...words];
-  words = words.filter((x) => x.qty || x.w.length > 2 || SHORT_OK.has(x.w) || PROPER_CASE[x.w] != null || CONNECTORS.has(x.w) || ALNUM.test(x.w));
+  words = words.filter((x) => x.qty || x.w.length > 2 || SHORT_OK.has(x.w) || properCase(x.w) != null || CONNECTORS.has(x.w) || ALNUM.test(x.w));
   while (words.length && (LEAD_FILLER.has(words[0].w) || CONNECTORS.has(words[0].w))) words.shift();
   while (words.length && CONNECTORS.has(words[words.length - 1].w)) words.pop();
   let title = titleCase(words.map((x) => x.w));
   const catObj = cat.categoryId != null ? a.ctx.categories.find((c) => c.id === cat.categoryId) : undefined;
   if (!title) title = cat.newCategory?.name ?? catObj?.name ?? (type === 'income' ? 'Income' : 'Expense');
+  if (qty) title = `${qty}× ${title}`;
+  // note: who / why words, in spoken order ("family ke saath", "dinner birthday")
+  const note = [...noteIdx]
+    .sort((x, y) => x - y)
+    .filter((k) => !(placeK != null && FILLER.has(t[k]) && !CONNECTORS.has(t[k]) && !/^(saath|sath|with)$/.test(t[k])))
+    .map((k) => a.tk.raw[k].toLowerCase())
+    .join(' ')
+    .trim();
 
   // account
   let accountId: number | undefined = accHit?.accountId;
@@ -553,7 +637,8 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
     accountId = lw && a.ctx.accounts.some((x) => x.id === lw.accountId) ? lw.accountId : defaultAccount(a);
   }
 
-  const amount = amountSpan ? amountSpan.value : null;
+  const amount = amountSpan ? (unitPrice != null && qty ? Math.round(unitPrice * qty * 100) / 100 : amountSpan.value) : null;
+  if (unitPrice != null && qty) why.push(`${qty} × ${unitPrice}`);
   let conf = 0.35;
   if (amount != null) conf += 0.3;
   else if (foreignAmount) conf += 0.1;
@@ -572,6 +657,9 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   else if (cat.categoryId != null) entry.categoryId = cat.categoryId;
   if (accountId != null) entry.accountId = accountId;
   if (foreignAmount) entry.foreignAmount = foreignAmount;
+  if (note) entry.note = note;
+  if (qty) entry.quantity = qty;
+  if (qty && unitPrice != null) entry.unitPrice = unitPrice;
   return entry;
 }
 
@@ -955,11 +1043,11 @@ export function parseVoice(transcript: string, ctx: VoiceContext): VoicePlan {
   const has = (s: Set<string>) => t.some((w) => s.has(w));
 
   // category commands + moving entries (no amount said)
-  if (!looksLikeQuestion(t, a.nums.length > 0)) {
+  if (!looksLikeQuestion(t, a.nums.some((n) => !n.count))) {
     const cmd = parseCommand({
       t,
       raw: a.tk.raw,
-      hasAmount: a.nums.length > 0,
+      hasAmount: a.nums.some((n) => !n.count),
       dateAt: (i) => a.dates.find((d) => i >= d.start && i < d.end)?.date ?? null,
       accountAt: (i) => inSpans(i, a.accounts),
       isFiller: (w) => FILLER.has(w),

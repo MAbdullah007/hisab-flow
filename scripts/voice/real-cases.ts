@@ -35,7 +35,7 @@ const CHAI = 'Tea & Snacks › Chai', SAMOSA = 'Tea & Snacks › Samosa & Pakora
   PETROL = 'Fuel › Petrol', ELEC = 'Bills & Utilities › Electricity', GAS = 'Bills & Utilities › Gas', NET = 'Bills & Utilities › Internet',
   RIDE = 'Transport › Ride apps', RICK = 'Transport › Rickshaw', FAST = 'Food & Dining › Fast food', LUNCH = 'Food & Dining › Lunch',
   LOAD = 'Mobile & Net › Load', FEES = 'Education › School fees', TUITION = 'Education › Tuition', RENT = 'Home & Rent › Rent',
-  BARBER = 'Personal Care › Barber', CLOTHES = 'Shopping › Clothes', FOOD = 'Food & Dining', GROC = 'Groceries';
+  BARBER = 'Personal Care › Barber', CLOTHES = 'Shopping › Clothes', GROC = 'Groceries';
 
 // ---- the owner's iPhone sentences
 x('Add one tea I bought it yesterday for 150 rupees', { a: 150, t: 'Tea', c: CHAI, d: -1 });
@@ -224,9 +224,9 @@ x('inDrive 450', { a: 450, c: RIDE });
 x('Bykea 180', { a: 180, c: RIDE });
 x('KFC 1800', { a: 1800, c: FAST });
 x("McDonald's 1500", { a: 1500, c: FAST });
-x('Savour 900', { a: 900, c: FOOD });
-x('Student Biryani 700', { a: 700, c: FOOD });
-x('Kababjees 3500', { a: 3500, c: FOOD });
+x('Savour 900', { a: 900, c: 'Food & Dining › Restaurant' });
+x('Student Biryani 700', { a: 700, c: 'Food & Dining › Restaurant' });
+x('Kababjees 3500', { a: 3500, c: 'Food & Dining › Restaurant' });
 x('school fees 8000', { a: 8000, c: FEES });
 x('tuition 5000', { a: 5000, c: TUITION });
 x('Beaconhouse fees 25000', { a: 25000 });
