@@ -57,6 +57,7 @@ export function CategoryGrid({
   onPick,
   onMore,
   onNew,
+  children,
 }: {
   top: Category[];
   total: number;
@@ -64,6 +65,8 @@ export function CategoryGrid({
   onPick: (c: Category) => void;
   onMore: () => void;
   onNew: () => void;
+  /** sub-category chips, shown right under the tiles so the keypad never hides them */
+  children?: React.ReactNode;
 }) {
   const t = useT();
   const lang = useLang();
@@ -74,6 +77,7 @@ export function CategoryGrid({
           <CategoryTile key={c.id} cat={c} label={displayName(c, lang)} selected={c.id === selectedId} onPick={onPick} />
         ))}
       </div>
+      {children}
       <div className="mt-2 grid grid-cols-2 gap-2">
         {total > top.length && (
           <button

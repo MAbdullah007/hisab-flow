@@ -6,6 +6,7 @@ import type { Account, Category, DebtRecord, RecurringRule, Transaction } from '
 import { chooseSheet, confirmSheet } from './confirm';
 import { translate as tr } from '@/lib/i18n';
 import { showUndo, toast, toastError } from './toast';
+import { displayName } from '@/lib/categories';
 
 /** Delete a transaction (and its receipt) with a 5 s Undo toast. Returns true if deleted. */
 export async function deleteTransactionWithUndo(tx: Transaction): Promise<boolean> {
@@ -158,7 +159,7 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
 
     if (txCount === 0 && recCount === 0) {
       const ok = await confirmSheet({
-        title: tr('common.deleteCategoryQ', { name: cat.name }),
+        title: tr('common.deleteCategoryQ', { name: displayName(cat) }),
         message: tr('common.categoryEmpty'),
         confirmLabel: tr('common.delete'),
         tone: 'danger',
@@ -168,7 +169,7 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
         await db.budgets.where('categoryId').equals(id).delete();
         await db.categories.delete(id);
       });
-      showUndo(tr('common.itemDeleted', { name: cat.name }), async () => {
+      showUndo(tr('common.itemDeleted', { name: displayName(cat) }), async () => {
         await db.transaction('rw', db.categories, db.budgets, async () => {
           await db.categories.put({ ...cat, id });
           if (budgets.length) await db.budgets.bulkPut(budgets);
@@ -185,7 +186,7 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
       options = [{ value: 'new-other', label: tr('common.newOption', { name: fallbackName }) }, ...options];
     }
     const target = await chooseSheet({
-      title: tr('common.hasEntries', { name: cat.name, n: txCount }),
+      title: tr('common.hasEntries', { name: displayName(cat), n: txCount }),
       message: tr('common.categoryMoveBody'),
       choices: {
         label: tr('common.moveHere'),
@@ -209,7 +210,7 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
       targetName = fallbackName;
     } else {
       targetId = Number(target);
-      targetName = sameType.find((c) => c.id === targetId)?.name ?? 'category';
+      targetName = displayName(sameType.find((c) => c.id === targetId)) || 'category';
     }
 
     await db.transaction('rw', db.transactions, db.recurring, db.budgets, db.categories, async () => {

@@ -28,6 +28,7 @@ import {
   parseAmount,
   smallCls,
 } from './ui';
+import { categoryLabel } from '@/lib/categories';
 
 export interface BudgetLine {
   budget: Budget;
@@ -158,7 +159,7 @@ export function BudgetsPage({ data, onBack }: { data: AppData; onBack: () => voi
                   <Ring pct={l.pct} size={64} label={t('more.pctUsed', { pct: Math.round(l.pct * 100) })}>
                     <DynamicIcon name={cat?.icon ?? 'Tag'} className="h-5 w-5" style={{ color: cat?.color }} />
                   </Ring>
-                  <span className="w-full truncate text-sm font-semibold">{cat?.name ?? t('more.unknown')}</span>
+                  <span className="w-full truncate text-sm font-semibold">{cat ? categoryLabel(cat, data.categories) : t('more.unknown')}</span>
                   <span className={`${smallCls} ${l.pct > 1 ? 'font-medium text-red-700 dark:text-red-400' : mutedCls}`}>
                     <Money settings={s} value={l.spent} compact /> / <Money settings={s} value={l.limit} compact />
                   </span>
@@ -199,7 +200,7 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
 
   const isNewCat = editing.categoryId === -1;
   const cat = data.categories.find((c) => c.id === (isNewCat ? Number(catId) : editing.categoryId));
-  const title = editing.categoryId === null ? t('more.overallBudget') : isNewCat ? t('more.addLimit') : cat?.name ?? '';
+  const title = editing.categoryId === null ? t('more.overallBudget') : isNewCat ? t('more.addLimit') : cat ? categoryLabel(cat, data.categories) : '';
 
   const save = async () => {
     const val = parseAmount(amount);

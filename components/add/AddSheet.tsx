@@ -935,7 +935,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
                 setNewCatParent(undefined);
                 setView('newCat');
               }}
-            />
+            >
             {selectedRoot && subs.length > 0 && (
               <SubChips
                 parent={selectedRoot}
@@ -949,6 +949,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
                 }}
               />
             )}
+            </CategoryGrid>
           </div>
         </>
       )}

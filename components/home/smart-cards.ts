@@ -5,6 +5,7 @@ import type { AppData } from '@/lib/app-data';
 import { localDate, localMonth } from '@/lib/date';
 import type { Bill, Committee } from '@/lib/types';
 import { daysInMonth, shiftMonth } from './helpers';
+import { displayName } from '@/lib/categories';
 
 export type SmartCard =
   | { id: string; kind: 'bill'; urgency: number; bill: Bill; daysLeft: number; overdue: boolean }
@@ -150,7 +151,7 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
         month: sm,
         expense,
         income,
-        topCategory: data.categories.find((c) => c.id === topId)?.name,
+        topCategory: displayName(data.categories.find((c) => c.id === topId)) || undefined,
       });
     }
   }
@@ -172,7 +173,7 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
       if (pct >= 25 && (!best || pct > best.pct)) best = { id, pct, amount: amt };
     }
     if (best) {
-      const name = data.categories.find((c) => c.id === best!.id)?.name;
+      const name = displayName(data.categories.find((c) => c.id === best!.id)) || undefined;
       if (name) cards.push({ id: `insight:${month}`, kind: 'insight', urgency: 10, categoryName: name, pct: best.pct, amount: best.amount });
     }
   }

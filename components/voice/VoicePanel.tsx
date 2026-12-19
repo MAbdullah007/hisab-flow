@@ -10,7 +10,7 @@ import { ArrowDown, Calendar, Check, CircleHelp, ListPlus, Mic, MicOff, Sparkles
 import type { AppData } from '@/lib/app-data';
 import { localDate } from '@/lib/date';
 import { DynamicIcon } from '@/lib/icons';
-import { useLang, useT } from '@/lib/i18n';
+import { getLang, useLang, useT } from '@/lib/i18n';
 import { configureHaptics, haptic } from '@/lib/ui/haptics';
 import { showUndo, toastError } from '@/lib/ui/toast';
 import { voiceResultText } from './result-text';
@@ -21,6 +21,7 @@ import { CategoryPicker, NewCategoryForm } from '../add/CategoryViews';
 import { fallbackCategory, isMultiLine, kindOf, shortDate, dateWord } from '../add/add-utils';
 import { ICON_STROKE, Num, Segmented, Toggle, moneyFmt } from '../add/ui';
 import { loadVoice, type VoiceModule } from './engine';
+import { categoryLabel, displayName } from '@/lib/categories';
 
 type Phase = 'idle' | 'listening' | 'review' | 'bulk' | 'pickCategory' | 'newCategory';
 
@@ -175,7 +176,7 @@ function TxLine({ tx, category, money, lang, strike }: { tx: Transaction; catego
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[15px] font-semibold ${strike ? 'line-through' : ''}`}>{tx.title}</span>
         <span className="block truncate text-[13px] text-slate-600 dark:text-slate-400">
-          {category?.name ?? ''}
+          {category ? displayName(category, lang) : ''}
           {category ? ' · ' : ''}
           {shortDate(tx.date, lang)}
         </span>
@@ -247,6 +248,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
       transactions: d.transactions,
       debts: d.debts,
       today: localDate(),
+      lang: getLang(),
       currency: d.settings?.currency || 'Rs',
     };
   }, []);
@@ -642,7 +644,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
                               ) : cat ? (
                                 <>
                                   <DynamicIcon name={cat.icon} className="h-4 w-4 shrink-0" style={{ color: cat.color }} />
-                                  <span className="truncate">{cat.name}</span>
+                                  <span className="truncate">{categoryLabel(cat, data.categories, lang)}</span>
                                 </>
                               ) : (
                                 <span>{t('add.pickCategory')}</span>

@@ -7,6 +7,7 @@ import { useShell } from '@/components/shell/shell-context';
 import type { AppData } from '@/lib/app-data';
 import { useT } from '@/lib/i18n';
 import { Amount, useMoney } from './helpers';
+import { categoryLabel } from '@/lib/categories';
 
 function Ring({ pct, over }: { pct: number; over: boolean }) {
   const r = 22;
@@ -49,7 +50,7 @@ export function BudgetRings({ data, month }: { data: AppData; month: string }) {
       .map((b) => {
         const spent = b.categoryId === null ? total : spentByCat.get(b.categoryId) ?? 0;
         const name =
-          b.categoryId === null ? t('home.overallBudget') : data.categories.find((c) => c.id === b.categoryId)?.name ?? '—';
+          b.categoryId === null ? t('home.overallBudget') : categoryLabel(data.categories.find((c) => c.id === b.categoryId), data.categories) || '—';
         return { id: b.id ?? name, name, spent, amount: b.amount, pct: spent / b.amount };
       })
       .sort((a, b) => b.pct - a.pct)

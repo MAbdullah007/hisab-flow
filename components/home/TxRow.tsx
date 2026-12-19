@@ -8,6 +8,7 @@ import { ArrowLeftRight, Check, Copy, Paperclip, Trash2 } from 'lucide-react';
 import { DynamicIcon } from '@/lib/icons';
 import type { Account, Category, Transaction } from '@/lib/types';
 import { Amount } from './helpers';
+import { displayName } from '@/lib/categories';
 
 const LONG_PRESS_MS = 450;
 const SWIPE_TRIGGER = 88;
@@ -207,7 +208,7 @@ function TxRowImpl({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="truncate text-[15px] font-medium text-slate-900 dark:text-slate-100">
-              {tx.title || category?.name || labels.transfer}
+              {tx.title || (category ? displayName(category) : '') || labels.transfer}
             </span>
             {tx.hasReceipt && <Paperclip className="w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.75} aria-hidden="true" />}
           </div>

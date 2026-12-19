@@ -21,3 +21,8 @@ Goal: finish the UI wave, integrate, verify, then push to main (GitHub Pages dep
 3. Browser check via npm run serve:out at 375x812: add in 2 taps, voice text fallback, bulk add, bulk delete + undo,
    language switch en/roman/ur (RTL), dark mode, Large font, offline reload, no console errors
 4. Commit, merge v7-redesign into main, push origin main, watch the Pages workflow, open the live URL to confirm
+
+## v7.1 (2026-12-19) — resume notes
+Done + committed on v7-redesign: English default (eceb309), instant Home / globe lang / back-stack / translated toasts (9b5ea35), sub-categories 121 built-ins + v4 migration (9c69f50).
+Uncommitted lead wiring: translated category labels in VoicePanel/BudgetRings/TxRow/smart-cards/HistoryView/BudgetsPage/delete-actions, history parent filter includes subs, voice ctx.lang.
+Remaining steps: push v7-redesign:main, watch deploy, verify live, report, delete hourly cron. (All checks passed and committed.)

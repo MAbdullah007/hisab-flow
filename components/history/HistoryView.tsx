@@ -18,6 +18,7 @@ import { CalendarHeatmap } from './CalendarHeatmap';
 import { DayList } from './DayList';
 import { AccountPickerSheet, CategoryPickerSheet } from './Pickers';
 import { isEmptyQuery, matchesQuery, parseQuery } from './search';
+import { categoryLabel, rootIdOf } from '@/lib/categories';
 
 type Scope = { kind: 'month' } | { kind: 'all' } | { kind: 'range'; from: string; to: string };
 const FIRST_CHUNK = 80;
@@ -212,7 +213,8 @@ export function HistoryView({ data }: { data: AppData }) {
     const out: Transaction[] = [];
     for (const tx of sorted) {
       if (type !== 'all' && tx.type !== type) continue;
-      if (categoryId != null && tx.categoryId !== categoryId) continue;
+      // a parent filter also includes its sub-categories
+      if (categoryId != null && tx.categoryId !== categoryId && rootIdOf(tx.categoryId, data.categories) !== categoryId) continue;
       if (accountId != null && tx.accountId !== accountId && tx.toAccountId !== accountId) continue;
       if (
         searching &&
@@ -220,7 +222,7 @@ export function HistoryView({ data }: { data: AppData }) {
           [
             tx.title,
             tx.description,
-            tx.categoryId != null ? catMap.get(tx.categoryId)?.name : '',
+            tx.categoryId != null ? `${catMap.get(tx.categoryId)?.name ?? ''} ${categoryLabel(catMap.get(tx.categoryId), data.categories)}` : '',
             accMap.get(tx.accountId)?.name,
           ]
             .join(' ')
@@ -231,7 +233,7 @@ export function HistoryView({ data }: { data: AppData }) {
       out.push(tx);
     }
     return out;
-  }, [sorted, type, categoryId, accountId, searching, parsed, catMap, accMap]);
+  }, [sorted, type, categoryId, accountId, searching, parsed, catMap, accMap, data.categories]);
 
   const filtered = useMemo(() => {
     if (day) return base.filter((tx) => tx.date === day);
@@ -373,7 +375,7 @@ export function HistoryView({ data }: { data: AppData }) {
             onClear={categoryId != null ? () => setCategoryId(null) : undefined}
             clearLabel={t('home.clearFilter')}
           >
-            {categoryId != null ? catMap.get(categoryId)?.name ?? t('home.category') : t('home.category')}
+            {categoryId != null ? categoryLabel(catMap.get(categoryId), data.categories) || t('home.category') : t('home.category')}
             {categoryId == null && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
           </Chip>
           <Chip
