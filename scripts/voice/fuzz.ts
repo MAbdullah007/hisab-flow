@@ -1,7 +1,7 @@
 // Robustness: random inputs must never throw.
 import { parseVoice } from '../../lib/voice/parse.ts';
 import { makeCtx } from './fixture.ts';
-const words = ['chai', 'do', 'sau', 'hazar', 'kal', 'aaj', 'ko', 'se', 'mein', 'udhaar', 'diye', 'liye', 'wapas', 'entry', 'hatao', 'kar', 'category', 'date', '500', '1.5', 'lakh', 'aur', ',', 'jazzcash', 'cash', 'bank', 'kitna', 'pichli', 'saadhe', 'sawa', 'dedh', 'tarikh', '15', 'dollar', '$', '₹', 'k', 'kilo', 'ne', 'naya', 'ka', 'ki', 'چائے', '۵۰', 'transfer', 'nikale', '', '!!', '0', '-5', 'december'];
+const words = ['chai', 'do', 'sau', 'hazar', 'kal', 'aaj', 'ko', 'se', 'mein', 'udhaar', 'diye', 'liye', 'wapas', 'entry', 'hatao', 'kar', 'category', 'date', '500', '1.5', 'lakh', 'aur', ',', 'jazzcash', 'cash', 'bank', 'kitna', 'pichli', 'saadhe', 'sawa', 'dedh', 'tarikh', '15', 'dollar', '$', '₹', 'k', 'kilo', 'ne', 'naya', 'ka', 'ki', 'چائے', '۵۰', 'transfer', 'nikale', '', '!!', '0', '-5', 'december', 'चाय', 'के', 'uske', 'key', 'one', 'fifty', 'point', 'hba1c', 'x-ray', 'ایڈ', 'add', 'category', 'banao', 'naam', 'badal', 'rakh', 'shift', 'entries', 'sab', 'food', 'remove', 'rename', 'to', 'is', 'mahine'];
 const ctxs = [makeCtx(), makeCtx({ transactions: [], debts: [], accounts: [], categories: [] })];
 let n = 0;
 let seed = 7;

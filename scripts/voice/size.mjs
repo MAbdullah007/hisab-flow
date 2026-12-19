@@ -9,8 +9,8 @@ const ts = require('typescript');
 const { minify } = require('next/dist/compiled/terser');
 
 const sets = {
-  'parser (parseVoice + lexicon)': ['normalize.ts', 'numbers.ts', 'dates.ts', 'lexicon.ts', 'learn.ts', 'match.ts', 'question.ts', 'parse.ts'],
-  'parser + speech': ['normalize.ts', 'numbers.ts', 'dates.ts', 'lexicon.ts', 'learn.ts', 'match.ts', 'question.ts', 'parse.ts', 'speech.ts'],
+  'parser (parseVoice + lexicon)': ['normalize.ts', 'numbers.ts', 'dates.ts', 'lexicon.ts', 'learn.ts', 'match.ts', 'question.ts', 'commands.ts', 'parse.ts'],
+  'parser + speech': ['normalize.ts', 'numbers.ts', 'dates.ts', 'lexicon.ts', 'learn.ts', 'match.ts', 'question.ts', 'commands.ts', 'parse.ts', 'speech.ts'],
 };
 for (const [label, files] of Object.entries(sets)) {
   let all = '';

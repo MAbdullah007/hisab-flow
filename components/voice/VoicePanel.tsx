@@ -6,21 +6,22 @@
 // The mic is released on close, tab hide and unmount.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Calendar, Check, CircleHelp, ListPlus, Mic, MicOff, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowRightLeft, Calendar, Check, CircleHelp, FolderPlus, ListPlus, Mic, MicOff, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { localDate } from '@/lib/date';
 import { DynamicIcon } from '@/lib/icons';
 import { getLang, useLang, useT } from '@/lib/i18n';
 import { configureHaptics, haptic } from '@/lib/ui/haptics';
 import { showUndo, toastError } from '@/lib/ui/toast';
-import { voiceResultText } from './result-text';
+import { cmdText, voiceResultText } from './result-text';
+import { deleteCategorySafely } from '@/lib/ui/delete-actions';
 import type { Category, Transaction } from '@/lib/types';
 import type { DraftEntry, ListenHandle, SpeechErrorCode, VoiceContext, VoiceIntent, VoicePlan } from '@/lib/voice';
 import { BulkAdd } from '../add/BulkAdd';
 import { CategoryPicker, NewCategoryForm } from '../add/CategoryViews';
 import { fallbackCategory, isMultiLine, kindOf, shortDate, dateWord } from '../add/add-utils';
 import { ICON_STROKE, Num, Segmented, Toggle, moneyFmt } from '../add/ui';
-import { loadVoice, type VoiceModule } from './engine';
+import { isIOS, loadVoice, loadedVoice, prefetchVoice, type VoiceModule } from './engine';
 import { categoryLabel, displayName } from '@/lib/categories';
 
 type Phase = 'idle' | 'listening' | 'review' | 'bulk' | 'pickCategory' | 'newCategory';
@@ -79,9 +80,22 @@ function isActionable(it: VoiceIntent): boolean {
     case 'delete':
     case 'edit':
       return it.targetTxId != null;
+    case 'cat-create':
+      return it.existingId == null && !!it.name.trim();
+    case 'cat-delete':
+      return it.categoryId != null;
+    case 'cat-rename':
+      return it.categoryId != null && !!it.to.trim();
+    case 'move':
+      return it.txIds.length > 0 && (it.toCategoryId != null || !!it.newCategory);
     default:
       return false;
   }
+}
+
+/** The user's own category: deleted through deleteCategorySafely (it asks where entries go), never by the engine. */
+function isOwnCategoryDelete(it: VoiceIntent): it is Extract<VoiceIntent, { kind: 'cat-delete' }> {
+  return it.kind === 'cat-delete' && !it.builtIn && it.categoryId != null;
 }
 
 // ------------------------------------------------------------------ chips
@@ -212,7 +226,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   const [supported] = useState(speechAvailable);
   const [used] = useState(readUsed);
   const [phase, setPhase] = useState<Phase>(() =>
-    initialText.trim() && isMultiLine(initialText) ? 'bulk' : autoStart && !initialText.trim() && speechAvailable() ? 'listening' : 'idle'
+    initialText.trim() && isMultiLine(initialText) ? 'bulk' : autoStart && !initialText.trim() && speechAvailable() && !isIOS() ? 'listening' : 'idle'
   );
   const [live, setLive] = useState('');
   const [text, setText] = useState(initialText);
@@ -292,33 +306,42 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   );
 
   const beginListening = useCallback(async () => {
-    let v: VoiceModule;
-    try {
-      v = await loadVoice();
-    } catch {
-      if (!aliveRef.current) return;
-      setNotice(t('add.engineFailed'));
-      setPhase('idle');
-      return;
+    // Use the already-loaded engine synchronously when we can: iOS Safari (and some Android browsers)
+    // only allow the mic to start inside the tap itself, and an await would lose that tap.
+    let v: VoiceModule | null = loadedVoice();
+    if (!v) {
+      try {
+        v = await loadVoice();
+      } catch {
+        if (!aliveRef.current) return;
+        setNotice(t('add.engineFailed'));
+        setPhase('idle');
+        return;
+      }
     }
+    const engine = v;
     if (!aliveRef.current) return;
     handleRef.current?.abort();
     let gotFinal = false;
     stopPendingRef.current = false;
-    handleRef.current = v.startListening({
+    handleRef.current = engine.startListening({
       lang: dataRef.current.settings?.voiceLang || 'en-IN',
       ...(holdRef.current ? { silenceMs: 6000, noSpeechMs: 10000 } : {}),
       onInterim: (s) => setLive(s),
       onFinal: (s) => {
         gotFinal = true;
         setText(s);
-        parseWith(v, s);
+        parseWith(engine, s);
       },
       onError: (code) => {
         if (code === 'aborted') return;
         haptic('error');
-        setNotice(t(ERR_KEY[code] ?? 'add.voiceErrUnknown'));
+        // iPhone: Safari's own mic often refuses (esp. from the Home Screen app). The keyboard mic always
+        // works, so point there and open the text box.
+        const ios = isIOS() && (code === 'permission-denied' || code === 'blocked' || code === 'unknown' || code === 'not-supported');
+        setNotice(t(ios ? 'add.voiceIosKeyboard' : ERR_KEY[code] ?? 'add.voiceErrUnknown'));
         setPhase('idle');
+        if (ios) window.setTimeout(() => document.querySelector<HTMLTextAreaElement | HTMLInputElement>('[data-voice-input]')?.focus(), 50);
       },
       onEnd: () => {
         handleRef.current = null;
@@ -343,9 +366,11 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   // Mount: auto start the mic, or parse text handed in. Unmount: release the mic.
   useEffect(() => {
     aliveRef.current = true;
+    prefetchVoice();
     const kick = window.setTimeout(() => {
       if (initialText.trim() && !isMultiLine(initialText)) void parseText(initialText);
-      else if (autoStart && !initialText.trim() && speechAvailable()) void beginListening();
+      // iOS: never auto-start (not inside a tap, Safari blocks it); the user taps the big mic instead
+      else if (autoStart && !initialText.trim() && speechAvailable() && !isIOS()) void beginListening();
     }, 0);
     return () => {
       window.clearTimeout(kick);
@@ -441,13 +466,24 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   const save = async () => {
     if (saving || !plan) return;
     setCountdown(null);
-    const todo = intents.filter(isActionable);
-    if (!todo.length) {
+    const all = intents.filter(isActionable);
+    const ownDeletes = all.filter(isOwnCategoryDelete);
+    const todo = all.filter((it) => !isOwnCategoryDelete(it));
+    if (!all.length) {
       onDone();
       return;
     }
     setSaving(true);
     try {
+      // own categories: the safe delete flow asks where to move entries and shows its own Undo
+      for (const d of ownDeletes) {
+        const cat = data.categories.find((c) => c.id === d.categoryId);
+        if (cat) await deleteCategorySafely(cat, data.categories);
+      }
+      if (!todo.length) {
+        onDone();
+        return;
+      }
       const v = await loadVoice();
       const res = await v.applyVoicePlan({ transcript: plan.transcript, intents: todo });
       const msg = voiceResultText(todo, data, lang);
@@ -487,6 +523,10 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
     if (!actionable.length) return t('add.voiceOk');
     if (actionable.every((i) => i.kind === 'delete')) return t('add.voiceDoDelete');
     if (actionable.every((i) => i.kind === 'edit')) return t('add.voiceDoEdit');
+    if (actionable.every((i) => i.kind === 'cat-create')) return cmdText('doCreate', lang);
+    if (actionable.every((i) => i.kind === 'cat-delete')) return cmdText('doDelete', lang);
+    if (actionable.every((i) => i.kind === 'cat-rename')) return cmdText('doRename', lang);
+    if (actionable.every((i) => i.kind === 'move')) return cmdText('doMove', lang);
     return t('common.saveEntry');
   })();
 
@@ -776,6 +816,77 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
                 </div>
               );
             }
+            if (it.kind === 'cat-create') {
+              const parent = it.parentId != null ? catById.get(it.parentId) : undefined;
+              return (
+                <div key={i} className="space-y-1.5 rounded-2xl border border-emerald-200 p-3 dark:border-emerald-900/60">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    <FolderPlus className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    {cmdText('createTitle', lang)}
+                  </p>
+                  <p className="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-slate-100">
+                    <DynamicIcon name={it.icon} className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{it.name}</span>
+                    {parent && <span className="text-[13px] font-normal text-slate-500">{cmdText('createUnder', lang, { parent: displayName(parent, lang) })}</span>}
+                  </p>
+                  {it.existingId != null && <p className="text-[13px] text-amber-700 dark:text-amber-300">{cmdText('exists', lang, { name: it.name })}</p>}
+                </div>
+              );
+            }
+            if (it.kind === 'cat-delete') {
+              const cat = it.categoryId != null ? catById.get(it.categoryId) : undefined;
+              return (
+                <div key={i} className="space-y-1.5 rounded-2xl border border-red-200 p-3 dark:border-red-900/60">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-red-700 dark:text-red-400">
+                    <Trash2 className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    {cat ? cmdText('deleteTitle', lang) : cmdText('notFound', lang, { name: it.name })}
+                  </p>
+                  {cat && (
+                    <>
+                      <p className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">{categoryLabel(cat, data.categories, lang)}</p>
+                      <p className="text-[13px] text-slate-600 dark:text-slate-400">
+                        {it.builtIn ? cmdText('deleteBuiltIn', lang, { n: it.txCount }) : it.txCount ? cmdText('deleteOwn', lang, { n: it.txCount }) : cmdText('deleteEmpty', lang)}
+                      </p>
+                    </>
+                  )}
+                </div>
+              );
+            }
+            if (it.kind === 'cat-rename') {
+              const cat = it.categoryId != null ? catById.get(it.categoryId) : undefined;
+              return (
+                <div key={i} className="space-y-1.5 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-400">
+                    <Pencil className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    {cat ? cmdText('renameTitle', lang) : cmdText('notFound', lang, { name: it.from })}
+                  </p>
+                  {cat && (
+                    <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="text-slate-500 line-through">{displayName(cat, lang)}</span>
+                      <ArrowRightLeft className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      <span>{it.to}</span>
+                    </p>
+                  )}
+                </div>
+              );
+            }
+            if (it.kind === 'move') {
+              const to = it.toCategoryId != null ? catById.get(it.toCategoryId) : undefined;
+              const toLabel = to ? categoryLabel(to, data.categories, lang) : it.newCategory?.name ?? it.toName;
+              const rows = it.txIds.map((id) => txById.get(id)).filter((x): x is Transaction => !!x);
+              return (
+                <div key={i} className="space-y-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-400">
+                    <ArrowRightLeft className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    {rows.length ? cmdText('moveTitle', lang, { n: rows.length, to: toLabel }) : cmdText('moveNone', lang)}
+                  </p>
+                  {rows.slice(0, 3).map((tx) => (
+                    <TxLine key={tx.id} tx={tx} category={catById.get(tx.categoryId)} money={money} lang={lang} />
+                  ))}
+                  {rows.length > 3 && <p className="text-[13px] text-slate-500">{cmdText('more', lang, { n: rows.length - 3 })}</p>}
+                </div>
+              );
+            }
             if (it.kind === 'question') {
               return (
                 <div key={i} className="flex gap-3 rounded-2xl bg-sky-50 p-3.5 dark:bg-sky-950/40">
@@ -897,7 +1008,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
 
       <label className="block">
         <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.orType')}</span>
-        <textarea
+        <textarea data-voice-input
           value={text}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {

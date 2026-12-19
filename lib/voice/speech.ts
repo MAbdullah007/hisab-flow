@@ -1,6 +1,7 @@
 // Small wrapper around the Web Speech API. No React. Browser only.
 // Default lang 'en-IN' (handles Pakistani Roman Urdu + English better than en-US); 'ur-PK' returns Urdu script,
 // which tokenize() transliterates.
+import { joinSegments } from './normalize.ts';
 
 export type SpeechErrorCode =
   | 'not-supported' // no SpeechRecognition in this browser (Firefox, some WebViews)
@@ -52,6 +53,13 @@ function getCtor(): RecCtor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+/** iPhone / iPad / iPod, including iPadOS that reports itself as a Mac. */
+function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) return true;
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
 }
 
 export function isSpeechSupported(): boolean {
@@ -126,9 +134,11 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
   }
   const rec = new Ctor();
   const android = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  const ios = isIOS();
   rec.lang = opts.lang || 'en-IN';
   rec.interimResults = true;
-  rec.continuous = !android; // Android Chrome repeats results in continuous mode
+  // Android Chrome and iOS Safari repeat / re-send results in continuous mode
+  rec.continuous = !android && !ios;
   rec.maxAlternatives = 3;
 
   let text = '';
@@ -144,6 +154,7 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
   let heard = false;
   let dropped = false;
   let errored = false;
+  let restartFailed = false;
 
   const armSilence = () => {
     if (silenceTimer) clearTimeout(silenceTimer);
@@ -173,10 +184,11 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
     const parts: string[] = [];
     for (let i = 0; i < e.results.length; i++) parts.push(e.results[i][0]?.transcript ?? '');
     lastHeardAt = Date.now();
-    text = `${committed} ${parts.join(' ')}`.replace(/\s+/g, ' ').trim();
+    // iOS Safari may return every growing prefix as its own result, or repeat the text after a restart
+    text = joinSegments(committed, parts);
     const last = e.results[e.results.length - 1];
     if (last && last.length > 1) {
-      const head = `${committed} ${parts.slice(0, -1).join(' ')}`;
+      const head = joinSegments(committed, parts.slice(0, -1));
       alternatives = [];
       for (let k = 1; k < last.length; k++) alternatives.push(`${head} ${last[k].transcript}`.replace(/\s+/g, ' ').trim());
     }
@@ -186,6 +198,8 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
   rec.onerror = (e) => {
     const code = mapError(e.error);
     if (code === 'no-speech' && restarts > 0) return; // pause after a restart: onend decides
+    // a restart failed (e.g. iOS "not-allowed" outside a tap): keep what was already heard, onend delivers it
+    if (restarts > 0 && text) { restartFailed = true; return; }
     if (code === 'aborted' && (dropped || errored)) return;
     if (code === 'no-speech' && text) return; // we still have text; deliver it
     errored = true;
@@ -193,6 +207,8 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
   };
   rec.onend = () => {
     const keepGoing =
+      !ios && // iOS only allows start() inside a user gesture: deliver instead of restarting
+      !restartFailed &&
       !stopping && !dropped && !errored && heard &&
       Date.now() - lastHeardAt < silenceMs &&
       Date.now() - startedAt < maxMs &&

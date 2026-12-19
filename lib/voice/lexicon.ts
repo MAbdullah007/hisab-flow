@@ -13,6 +13,33 @@ interface Group {
   weak?: string;
 }
 
+
+// ---- medical (Pakistan): shared by the Health group and its built-in sub keys
+const MED_LAB = `lab lab_test lab_tests labs laboratory test tests blood_test blood_tests dow_lab chughtai chughtai_lab essa_lab
+aku_lab akuh aga_khan_lab agha_khan_lab excel_lab idc islamabad_diagnostic citi_lab city_lab alkhidmat_lab al_khidmat_lab
+shaukat_khanum_lab test_report report reports cbc cbc_test lft lfts lft_test rft rfts kft kfts lipid lipids lipid_profile
+lipid_test cholesterol cholesterol_test creatinine creatinine_test uric_acid uric_acid_test sugar_test blood_sugar fasting_sugar
+random_sugar fasting_blood_sugar glucose_test blood_glucose hba1c tsh thyroid thyroid_test t3 t4 vitamin_d vitamin_d_test
+vitamin_d3_test vit_d b12 b12_test vitamin_b12 urine_test urine_dr urine_re urine_culture stool_test culture_test blood_culture
+typhoid typhoid_test widal widal_test typhidot dengue dengue_test ns1 malaria malaria_test mp_test hepatitis hepatitis_test
+hbsag hcv hcv_test hbv pcr pcr_test covid covid_test corona_test ecg ekg echo echocardiography ultrasound sonography xray x_ray
+ct_scan ctscan scan mri mammography biopsy esr crp hemoglobin haemoglobin bp_check bp_checkup allergy_test pregnancy_test
+iron_test ferritin psa electrolytes`;
+const MED_MEDS = `dawai dawa medicine medicines meds tablet tablets goli goliyan syrup capsule capsules injection teeka drip
+panadol panadol_extra calpol brufen disprin augmentin flagyl risek gravinate ors cough_syrup arinac softin insulin vitamins
+vitamin multivitamin calcium cac1000 cac_1000 surbex neurobion amoxil ponstan omeprazole nexum motilium entamizole septran
+velosef ciproxin cipro azomax zithromax klaricid leflox ventolin inhaler ointment eye_drops ear_drops nasal_spray antibiotic
+antibiotics painkiller pain_killer glucophage metformin concor loprin lipitor norvasc decolgen rigix polyfax betnovate
+vitamin_d3 d3 iron_tablets folic_acid pharmacy chemist medical_store medical_shop dvago servaid fazal_din clinix d_watson
+dwatson shaheen_chemist green_plus`;
+const MED_DOCTOR = `doctor dr daktar daaktar clinic doctor_fees doctor_fee doctor_ki_fees checkup checkups check_up consultation
+consultant opd dentist dental teeth daant tooth eye_doctor eye_specialist specialist child_specialist skin_specialist
+dermatologist gynae gynae_doctor gynecologist ent_specialist physio physiotherapy physiotherapist psychiatrist psychologist
+therapist teeth_cleaning scaling root_canal braces filling_teeth nutritionist dietitian cardiologist neurologist orthopedic marham oladoc sehat_kahani online_consultation`;
+const MED_HOSPITAL = `hospital haspatal aspatal hospital_bill emergency icu operation surgery c_section shifa shifa_hospital ziauddin
+liaquat_national indus_hospital jinnah_hospital services_hospital mayo_hospital pims doctors_hospital hameed_latif evercare
+south_city aku_hospital aga_khan_hospital agha_khan_hospital national_hospital delivery_hospital`;
+
 const GROUPS: Group[] = [
   {
     name: 'Tea & Snacks',
@@ -30,7 +57,8 @@ sweets snacks snack shawarma_roll paratha_roll roll rolls bun_kabab bun_kebab an
 cutlets cutlet spring_rolls dumplings fries french_fries nuggets donut donuts doughnut croissant muffin brownie
 waffles waffle tuck_shop canteen cafe café dhaba khokha tapri tea_stall chai_khana peanuts moongphali choley_chaat
 papad sandwich sandwiches club_sandwich tikki aloo_tikki corn_cup bhel breakfast_snack mints gum
-chewing_gum bubble_gum slanty super_crisp kolson peek_freans tuc gala zeera_plus candi prince oreo`,
+chewing_gum bubble_gum slanty super_crisp kolson peek_freans tuc gala zeera_plus candi prince oreo
+gloria_jeans starbucks tim_hortons dunkin dunkin_donuts chaaye_khana chai_shai tea_shop coffee_shop bakery jalal_sons`,
     weak: `snacks_ meetha mitha thanda garam`,
   },
   {
@@ -49,7 +77,9 @@ subway dominos domino pizza_hut pizzahut kababjees savour savor student_biryani 
 cheezious cheezius ranchers howdy johnny_rockets nandos salt_n_pepper monal butt_karahi foodpanda food_panda
 cheetay careem_food talabat eatout dine_out dawat treat party_khana hotel dhaaba takeaway take_away home_delivery
 zinger_burger shami_burger anda_burger club_khana mess tiffin lunch_box dabba_khana catering daig deg degh
-nihari_naan fish machli machhli prawns jhinga fried_fish finger_fish mandi arabic_mandi kabuli_pulao`,
+nihari_naan fish machli machhli prawns jhinga fried_fish finger_fish mandi arabic_mandi kabuli_pulao
+pizza_max broadway_pizza california_pizza kaybees johnny_jugnu bbq_tonight kolachi haveli chargha lahori_chargha
+biryani_centre karachi_biryani tikka_house nihari_house hotel_bill restaurant_bill`,
     weak: `khaya khaya_ dawat_ order_khana`,
   },
   {
@@ -75,7 +105,11 @@ general_store mart imtiaz metro_store carrefour al_fatah alfatah chase_up chaseu
 utility_store bazaar sabzi_mandi mandi_sauda doodh_wala doodhwala sabzi_wala sabziwala qasai qasaai butcher
 sirka vinegar baking_powder custard jelly kheer_mix detergent surf surf_excel ariel bonus_surf brite tide sabun
 soap shampoo toothpaste colgate tooth_brush tissue tissues toilet_paper dishwash lemon_max vim harpic phenyl
-bartan_soap mineral_water water_bottle nestle_water aquafina  `,
+bartan_soap mineral_water water_bottle nestle_water aquafina
+chai_patti tea_patti patti danedar tapal_danedar lipton_yellow_label supreme_tea vital everyday_milk tarang nesvita
+milkpak dairy_omung adams nurpur anhaar habib_oil sufi_oil eva_oil meezan_oil canola soya_supreme kisan_ghee
+shan_masala knorr_noodles kolson mitchells tang lu_biscuit peek_freans_ kns k_and_ns sabroso menu_chicken chakki_atta
+sunridge fauji_cereal bake_parlor_ springs_store al_jadeed gourmet_store gourmet `,
     weak: `samaan saman sauda_ store bazar bazaar_ kitchen`,
   },
   {
@@ -104,7 +138,8 @@ wasa kwsb water_board sewerage cylinder gas_cylinder lpg lpg_cylinder property_t
 challan e_challan traffic_challan token_tax excise water_charges pti_bill utility utilities meter meter_reading
 net_metering electricity_bill gas_ka_bill bijli_ka_bill pani_ka_bill cable cable_bill dish dth tv_bill
 bank_charges atm_charges annual_fee card_fee insurance bima takaful jubilee efu state_life adamjee
-committee kameti committee_kist bc_committee bc kist qist installment instalment emi loan_kist car_kist bike_kist lease`,
+committee kameti committee_kist bc_committee bc kist qist installment instalment emi loan_kist car_kist bike_kist lease
+sui_northern sui_southern k_electric_bill kelectric_bill water_tanker_bill wasa_bill gas_meter`,
     weak: `bill bills bil utility_ charges dues`,
   },
   {
@@ -119,7 +154,8 @@ oil_change mobil_oil tyre tire tyres puncture panchar mechanic mistri_gari works
 bike_service gari_service gaari_service car_ki_service bike_repair motorcycle_repair car_repair repair_gari gari_repair gaari_repair registration
 license licence driving_license fitness_certificate tracker flight air_ticket airline pia airblue serene
 serene_air fly_jinnah airsial air_sial plane hawai_jahaz travel safar booking bus_ticket bus_ka_kiraya
-fare kiraya_rickshaw rickshaw_kiraya chalan_gari cycle bicycle scooty`,
+fare kiraya_rickshaw rickshaw_kiraya chalan_gari cycle bicycle scooty
+swvl indrive_ride careem_ride rickshaw_fare bus_fare train_ticket metro_card motorway`,
     weak: `transport travelling gari gaari car bike motorcycle motor_cycle service`,
   },
   {
@@ -135,14 +171,9 @@ super_petrol mobil_oil_`,
     name: 'Health & Meds',
     kind: 'expense',
     icon: 'HeartPulse',
-    strong: `dawai dawa medicine medicines meds tablet tablets goli goliyan syrup capsule injection teeka vaccine
-vaccination drip doctor dr daktar daaktar clinic hospital haspatal aspatal checkup check_up 
-doctor_fees consultation hakeem hakim homeopathic homeo dawakhana pharmacy chemist medical_store dvago
-sehat_kahani marham lab lab_test test blood_test ultrasound x_ray xray mri ct_scan scan report chughtai
-chughtai_lab idc excel_lab essa_lab shaukat_khanum agha_khan aga_khan dentist daant teeth dental eye_specialist
-ankhon chashma glasses_eye spectacles lens contact_lens operation surgery delivery_hospital physio
-physiotherapy therapy psychologist panadol disprin brufen augmentin flagyl ors bandage dettol sanitizer mask
-thermometer bp_machine sugar_test strips_test insulin vitamins multivitamin protein_powder_ elaj ilaaj ilaj`,
+    strong: `${MED_LAB} ${MED_MEDS} ${MED_DOCTOR} ${MED_HOSPITAL} hakeem hakim homeopathic homeo dawakhana
+shaukat_khanum agha_khan aga_khan ankhon chashma glasses_eye spectacles lens contact_lens physio therapy bandage dettol
+sanitizer mask thermometer bp_machine strips_test protein_powder_ elaj ilaaj ilaj`,
     weak: `health sehat bimari bemari bukhar fever`,
   },
   {
@@ -173,7 +204,9 @@ zong telenor ufone warid onic scom jazz_package zong_package telenor_package ufo
 wi_fi broadband ptcl ptcl_bill nayatel stormfiber storm_fiber transworld wateen worldcall fiber fibre
 evo charji mobilink sim sim_card netflix youtube_premium spotify amazon_prime prime_video shahid starzplay
 tamasha disney chatgpt subscription subscriptions icloud google_one domain hosting mb gb internet_bill
-mobile_bill phone_bill mobile_ka_bill postpaid prepaid 4g 3g 5g`,
+mobile_bill phone_bill mobile_ka_bill postpaid prepaid 4g 3g 5g
+jazz_load zong_load telenor_load ufone_load jazz_package zong_internet cybernet optix flash_fiber flashfiber
+zong_4g jazz_4g internet_device evo_device`,
     weak: `mobile phone`,
   },
   {
@@ -206,7 +239,11 @@ kitabain books book notebook copy copies kapi register stationery stationary pen
 geometry bag_school school_bag uniform school_uniform van_fees school_van pick_and_drop course courses online_course
 udemy coursera ielts toefl sat_exam mdcat ecat nts quran_teacher qari qari_sahab hifz madrasa_fees lms
 library printing print photocopy fotocopy project assignment thesis beaconhouse city_school roots lgs
-allied_school dar_e_arqam the_educators tutor teacher ustad ustani`,
+allied_school dar_e_arqam the_educators tutor teacher ustad ustani
+aitchison froebels headstart bahria bahria_college fazaia aps army_public_school dps kips star_academy
+superior_college punjab_college fast_university nust lums comsats iqra iba giki uet ned karachi_university
+punjab_university aiou virtual_university semester semester_fees college_fees university_fees tuition_centre
+quran_classes quran_teacher_fees`,
     weak: `education taleem parhai padhai study fees fee`,
   },
   {
@@ -229,7 +266,8 @@ courier tcs leopards mnp postage dak_khana stamp_paper affidavit notary wakeel l
 cinema movie movies film ticket_movie concert event picnic outing ghoomna tour trip hotel_stay booking_hotel
 game games pubg_uc uc free_fire_diamonds playstation xbox steam netflix_ cigarette cigarettes cigrette
 sigrate gold_flake marlboro dunhill capstan vape shisha_ hookah naswar pet billi cat dog kutta pet_food
-vet tobacco lottery prize_bond bond_khareeda`,
+vet tobacco lottery prize_bond bond_khareeda
+akhbar newspaper magazine`,
     weak: `kharcha expense kuch other`,
   },
   // ---------------- income ----------------
@@ -420,7 +458,10 @@ export const PROPER_CASE: Record<string, string> = {
   nayatel: 'Nayatel', stormfiber: 'StormFiber', jazzcash: 'JazzCash', easypaisa: 'Easypaisa', dominos: "Domino's",
   subway: 'Subway', imtiaz: 'Imtiaz', metro: 'Metro', ielts: 'IELTS', mdcat: 'MDCAT', fbr: 'FBR', efu: 'EFU',
   ksa: 'KSA', usd: 'USD', youtube: 'YouTube', spotify: 'Spotify', chatgpt: 'ChatGPT', pubg: 'PUBG', uc: 'UC', hbl: 'HBL', ubl: 'UBL', mcb: 'MCB', edhi: 'Edhi',
-  saylani: 'Saylani', khaadi: 'Khaadi', bata: 'Bata', olpers: "Olper's", tapal: 'Tapal', lipton: 'Lipton', '4g': '4G',
+  saylani: 'Saylani', cbc: 'CBC', lft: 'LFT', rft: 'RFT', kft: 'KFT', tsh: 'TSH', ecg: 'ECG', ekg: 'EKG', pcr: 'PCR',
+  esr: 'ESR', crp: 'CRP', hba1c: 'HbA1c', hbsag: 'HBsAg', hcv: 'HCV', hbv: 'HBV', ns1: 'NS1', opd: 'OPD', icu: 'ICU', xray: 'X-ray',
+  idc: 'IDC', aku: 'AKU', akuh: 'AKUH', dvago: 'DVAGO', ors: 'ORS', ent: 'ENT', psa: 'PSA', ct: 'CT', covid: 'COVID', lums: 'LUMS',
+  nust: 'NUST', comsats: 'COMSATS', iba: 'IBA', giki: 'GIKI', aiou: 'AIOU', aps: 'APS', dps: 'DPS', kips: 'KIPS', ke: 'KE', khaadi: 'Khaadi', bata: 'Bata', olpers: "Olper's", tapal: 'Tapal', lipton: 'Lipton', '4g': '4G',
 };
 
 // ---------------- built-in keys (DB v4 sub-categories) ----------------
@@ -431,32 +472,32 @@ const KEY_TERMS: Record<string, string> = {
   'food.breakfast': 'breakfast nashta nashtah halwa_puri paratha parathay parathe anda_paratha omelette omelet',
   'food.lunch': 'lunch lunch_box tiffin',
   'food.dinner': 'dinner',
-  'food.fastfood': `burger burgers zinger zinger_burger pizza pizzas shawarma shwarma broast broasted kfc mcdonalds mcdonald mcd
+  'food.fastfood': `pizza_max broadway_pizza california_pizza kaybees burger burgers zinger zinger_burger pizza pizzas shawarma shwarma broast broasted kfc mcdonalds mcdonald mcd
 macdonalds burger_king hardees subway dominos domino pizza_hut pizzahut fries french_fries nuggets cheezious optp fast_food`,
   'food.delivery': 'foodpanda food_panda cheetay careem_food home_delivery talabat',
   'food.restaurant': 'restaurant resturant restaurent hotel_khana dine_out eatout',
   'food.sweets': 'mithai mithaai gulab_jamun ras_malai rasmalai barfi laddu ladoo jalebi jalebiyan sweets',
-  'tea.chai': 'chai tea doodh_patti doodhpatti kashmiri_chai pink_chai karak karak_chai dhaba_chai qehwa kahwa kehwa green_tea coffee cappuccino latte',
+  'tea.chai': 'gloria_jeans starbucks tim_hortons chaaye_khana chai_shai tea_shop coffee_shop chai tea doodh_patti doodhpatti kashmiri_chai pink_chai karak karak_chai dhaba_chai qehwa kahwa kehwa green_tea coffee cappuccino latte',
   'tea.samosa': 'samosa samose samosay samosey samoosa pakora pakore pakoray pakode pakoda bhajia',
   'tea.drinks': 'cold_drink colddrink coke pepsi sprite fanta 7up dew mountain_dew sting juice juices jus shake milkshake lassi sharbat',
-  'tea.bakery': 'bakery biscuit biscuits rusk rusks cake pastry pastries patties puff croissant donut donuts muffin',
+  'tea.bakery': 'dunkin dunkin_donuts jalal_sons bakery biscuit biscuits rusk rusks cake pastry pastries patties puff croissant donut donuts muffin',
   'groceries.atta': 'aata atta flour maida chawal chaawal rice basmati sella',
-  'groceries.milk': 'doodh milk dahi yogurt yoghurt',
+  'groceries.milk': 'doodh milk dahi yogurt yoghurt olpers milkpak haleeb nurpur prema adams dairy_omung anhaar nestle_milk tarang',
   'groceries.sabzi': 'sabzi sabzee subzi aloo pyaz piyaz tamatar tomato tomatoes',
   'groceries.fruits': 'fruit fruits phal kela kele bananas apple seb aam mango',
   'groceries.meat': 'gosht meat chicken murgi murghi mutton beef qeema keema',
-  'groceries.kiryana': 'kiryana kiryana_store karyana',
-  'groceries.oil': 'ghee ghi oil tel cooking_oil dalda',
+  'groceries.kiryana': 'kiryana kiryana_store karyana kariyana general_store chai_patti tea_patti patti danedar tapal_danedar',
+  'groceries.oil': 'ghee ghi oil tel cooking_oil dalda habib_oil sufi_oil eva_oil meezan_oil canola kisan_ghee',
   'home.rent': 'kiraya rent house_rent ghar_kiraya flat_rent',
   'home.repairs': 'plumber electrician mistri mistry carpenter tarkhan painter marammat',
   'home.furniture': 'furniture sofa bed mattress',
   'home.maid': 'maid masi maasi kaam_wali kaamwali naukrani',
   'home.cleaning': 'cleaning safai pest_control',
   'bills.electricity': `bijli electricity electric_bill bijli_bill light_bill wapda lesco kelectric k_electric ke_bill iesco mepco fesco
-gepco pesco hesco sepco qesco bijli_ka_bill electricity_bill`,
-  'bills.gas': 'gas sui_gas gas_bill sngpl ssgc gas_ka_bill',
+gepco pesco hesco sepco qesco bijli_ka_bill electricity_bill kelectric_bill k_electric_bill lesco_bill iesco_bill mepco_bill fesco_bill`,
+  'bills.gas': 'gas sui_gas gas_bill sngpl ssgc gas_ka_bill sui_northern sui_southern sngpl_bill ssgc_bill',
   'bills.water': 'water_bill wasa kwsb pani_ka_bill water_board',
-  'bills.internet': 'wifi wi_fi broadband nayatel stormfiber storm_fiber internet_bill',
+  'bills.internet': 'wifi wi_fi broadband nayatel stormfiber storm_fiber internet_bill cybernet optix flash_fiber flashfiber',
   'bills.landline': 'ptcl ptcl_bill landline',
   'bills.cable': 'cable cable_bill dish',
   'transport.rickshaw': 'rickshaw riksha rikshaw rickshah auto chingchi qingqi chingchee ching_chi taxi',
@@ -468,17 +509,17 @@ uber_moto bykea_bike yango_bike indrive_bike`,
   'fuel.petrol': 'petrol patrol petrool petroll pertol super_petrol octane hi_octane high_octane',
   'fuel.diesel': 'diesel deisel dizel disel',
   'fuel.cng': 'cng c_n_g',
-  'health.doctor': 'doctor dr daktar daaktar clinic doctor_fees consultation checkup check_up dentist',
-  'health.medicines': 'dawai dawa medicine medicines meds tablet tablets goli goliyan syrup panadol pharmacy chemist medical_store',
-  'health.lab': 'lab lab_test blood_test ultrasound x_ray xray mri ct_scan chughtai chughtai_lab',
-  'health.hospital': 'hospital haspatal aspatal operation surgery',
+  'health.doctor': MED_DOCTOR,
+  'health.medicines': MED_MEDS,
+  'health.lab': MED_LAB,
+  'health.hospital': MED_HOSPITAL,
   'health.hakeem': 'hakeem hakim homeopathic homeo dawakhana',
   'shopping.clothes': 'kapre kapray kapde clothes dress suit suits shalwar qameez kameez kurta kurti shirt shirts jeans jacket sweater dupatta',
   'shopping.shoes': 'shoes shoe joote joota jootay jooti chappal chappals sandal sandals sneakers slippers',
   'shopping.electronics': 'electronics headphones earphones airpods handsfree charger power_bank speaker led_tv television',
   'shopping.online': 'daraz daraz_pk amazon aliexpress temu shein online_order online_shopping',
   'shopping.cosmetics': 'makeup cosmetics lipstick perfume nail_polish',
-  'mobile.load': 'load easyload easy_load recharge balance_load mobile_load card_load',
+  'mobile.load': 'load easyload easy_load recharge balance_load mobile_load card_load jazz_load zong_load telenor_load ufone_load',
   'mobile.packages': 'package packages bundle internet_package data_package call_package monthly_package weekly_package',
   'mobile.device': 'mobile_phone sim sim_card',
   'family.kids': 'toys toy khilona khilone',
@@ -486,7 +527,7 @@ uber_moto bykea_bike yango_bike indrive_bike`,
   'family.baby': 'pampers diapers diaper molfix huggies formula cerelac lactogen nido',
   'family.parents': 'ammi abbu ami abu amma abba walida walid',
   'family.spouse': 'biwi wife begum shohar husband',
-  'education.fees': 'school_fees admission admission_fees exam_fees van_fees',
+  'education.fees': 'school_fees admission admission_fees exam_fees van_fees semester semester_fees college_fees university_fees',
   'education.tuition': 'tuition tution tuition_fees academy coaching tutor',
   'education.books': 'kitab kitaab kitabein kitaben books book notebook copy copies stationery stationary pen pencil',
   'education.uniform': 'uniform school_uniform',

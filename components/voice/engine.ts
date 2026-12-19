@@ -27,6 +27,17 @@ export function loadVoice(): Promise<VoiceModule> {
   return pending;
 }
 
+/** The engine if it is already loaded (sync), so a tap can start the mic inside the same user gesture. */
+export function loadedVoice(): VoiceModule | null {
+  return loaded;
+}
+
+/** iPhone / iPad (incl. iPadOS that reports as Mac): the mic may only start directly inside a tap. */
+export function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 /** Fire-and-forget prefetch. Never throws. */
 export function prefetchVoice(): void {
   loadVoice().catch(() => {});

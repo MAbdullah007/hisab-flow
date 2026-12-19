@@ -116,6 +116,7 @@ WORD_VALUE.set('arhai', 2.5);
 WORD_VALUE.set('dhaee', 2.5);
 
 const ENGLISH_TENS = wordSet('twenty thirty forty fifty sixty seventy eighty ninety');
+const ENGLISH_TEENS = wordSet('ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen');
 const ENGLISH_WORDS = new Set([
   'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
   'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', ...ENGLISH_TENS,
@@ -164,7 +165,9 @@ function baseValue(tokens: string[], j: number, prevIsPrefix: boolean): number |
   if (v == null) return null;
   if (AMBIGUOUS.has(t) && !prevIsPrefix) {
     const next = tokens[j + 1] ?? '';
-    const ok = next in MULTIPLIERS && next !== 'k' && next !== 'so' || CURRENCY_WORDS.has(next) || UNIT_WORDS.has(next) || CONTEXT_AFTER.has(next);
+    // "one fifty" (150), "one point five lakh": an English tens/teens word or "point" right after
+    const engPair = t === 'one' && (ENGLISH_TENS.has(next) || ENGLISH_TEENS.has(next) || next === 'point');
+    const ok = engPair || next in MULTIPLIERS && next !== 'k' && next !== 'so' || CURRENCY_WORDS.has(next) || UNIT_WORDS.has(next) || CONTEXT_AFTER.has(next);
     if (!ok) return null;
     // "daal do sau" is still a number; "kar do 500" is not (handled: next must be multiplier/currency/unit)
   }
@@ -182,6 +185,8 @@ function parseAt(tokens: string[], i: number): NumberSpan | null {
   let words = false;
   let multiplied = false;
   let lastBaseDigit = false;
+  let engSmall = false; // last base was a lone English 1-19 word ("one" in "one fifty")
+  let pointDone = false;
   let end = i;
   const n = tokens.length;
   while (j < n) {
@@ -200,7 +205,16 @@ function parseAt(tokens: string[], i: number): NumberSpan | null {
     if (base != null) {
       const isWord = !isDigits(t);
       if (last === 'base') {
-        if (!(lastWasEnglishTens && isWord && base < 10 && ENGLISH_WORDS.has(t))) break;
+        // spoken English prices: "one fifty" = 150, "two twenty five" = 225, "twelve fifty" = 1250
+        if (engSmall && !pointDone && isWord && (ENGLISH_TENS.has(t) || ENGLISH_TEENS.has(t)) && !UNIT_WORDS.has(tokens[j + 1] ?? '')) {
+          cur = cur * 100 + base;
+          engSmall = false;
+          lastWasEnglishTens = ENGLISH_TENS.has(t);
+          j++;
+          end = j;
+          continue;
+        }
+        if (pointDone || !(lastWasEnglishTens && isWord && base < 10 && ENGLISH_WORDS.has(t))) break;
         cur += base;
         lastWasEnglishTens = false;
         j++;
@@ -216,6 +230,7 @@ function parseAt(tokens: string[], i: number): NumberSpan | null {
       }
       if (last === 'big' || last === '') cur = b;
       else cur += b;
+      engSmall = isWord && ENGLISH_WORDS.has(t) && base < 20 && cur === b;
       last = 'base';
       lastWasEnglishTens = ENGLISH_TENS.has(t);
       lastBaseDigit = !isWord;
@@ -223,6 +238,20 @@ function parseAt(tokens: string[], i: number): NumberSpan | null {
       j++;
       end = j;
       continue;
+    }
+    // "one point five lakh", "2 point 5 hazar"
+    if (t === 'point' && last === 'base' && !pointDone) {
+      const nx = tokens[j + 1] ?? '';
+      const d = /^\d$/.test(nx) ? Number(nx) : WORD_VALUE.get(nx);
+      if (d != null && d < 10 && Number.isInteger(d)) {
+        cur += d / 10;
+        pointDone = true;
+        engSmall = false;
+        j += 2;
+        end = j;
+        continue;
+      }
+      break;
     }
     const mult = MULTIPLIERS[t];
     if (mult) {
@@ -237,6 +266,8 @@ function parseAt(tokens: string[], i: number): NumberSpan | null {
       }
       words = words || t !== 'k';
       multiplied = true;
+      engSmall = false;
+      pointDone = false;
       if (mult === 100) {
         cur = (cur || 1) * 100;
         last = 'small';

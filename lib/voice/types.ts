@@ -37,6 +37,13 @@ export type VoiceIntent =
   | { kind: 'debt-settle'; person: string; amount: number | null; debtId?: number }
   | { kind: 'delete'; targetTxId: number | null; description: string } // null = none found
   | { kind: 'edit'; targetTxId: number | null; patch: Partial<Pick<Transaction, 'amount' | 'categoryId' | 'date' | 'title' | 'accountId'>>; newCategory?: DraftEntry['newCategory']; description: string }
+  // ---- category + bulk commands ("nayi category Biryani food mein", "Biryani category hata do", "chai ki entries Food mein daal do")
+  | { kind: 'cat-create'; name: string; type: 'expense' | 'income'; icon: string; parentId?: number; existingId?: number; description: string }
+  /** builtIn = has a key: hidden, never deleted. Own categories are deleted by the UI via deleteCategorySafely (asks first). */
+  | { kind: 'cat-delete'; categoryId: number | null; name: string; builtIn: boolean; txCount: number; description: string }
+  | { kind: 'cat-rename'; categoryId: number | null; from: string; to: string; description: string }
+  /** move entries to another category; txIds already matched (newest first), UI shows the count and asks */
+  | { kind: 'move'; txIds: number[]; toCategoryId?: number; newCategory?: DraftEntry['newCategory']; toName: string; description: string }
   | { kind: 'question'; answer: string }
   | { kind: 'unknown'; message: string }; // Roman Urdu help text
 

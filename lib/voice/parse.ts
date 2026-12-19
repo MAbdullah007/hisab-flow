@@ -5,8 +5,9 @@ import { dateLabel, findDates, isFutureSentence, pickDate, type DateHit } from '
 import { getLearned, titleKey, titleTokens, type Learned } from './learn.ts';
 import { defaultIcon, exactLookup, keysForTerm, PROPER_CASE } from './lexicon.ts';
 import { categoryByName, categoryWords, findAccounts, lexWord, nameMatch, resolveCategoryName, type AccountHit, type Kind } from './match.ts';
-import { canon, capitalize, phoneticKey, sameWord, tokenize, wordSet } from './normalize.ts';
+import { canon, capitalize, dedupeRepeats, phoneticKey, sameWord, tokenize, wordSet } from './normalize.ts';
 import { CURRENCY_WORDS, findNumbers, UNIT_WORDS, type NumberSpan } from './numbers.ts';
+import { parseCommand } from './commands.ts';
 import { answerQuestion, HELP, langOf, looksLikeQuestion, money } from './question.ts';
 
 // ---------------------------------------------------------------- word sets
@@ -25,11 +26,22 @@ const STRONG_INCOME = wordSet('salary salry tankhwah bonus profit munafa kamaya 
 const WEAK_INCOME = wordSet('mili mila mile milay aayi aaye aaya aya ayi aye aai aae ai got milgaye milgayi aagaye aagayi wasool wasul wusool');
 const EXPENSE_CUES = wordSet('kharcha diye diya pay paid bhara bhari bhare kharida khareeda khareedi kharidi liya liye spent spend bought buy order dalwaya dalwaye karwaya karwaye bheje bheja lagaye lage laga lagay gaye gaya chuke nikle kate kata katay');
 
-const FILLER = wordSet('kharcha kharch kiye kiya kar kara kari kare karo kardo krdo karde kardiya kardiye karna karni karne diye diya de dein den dena dedo dediye dediya liya liye li le lena lo lene mila mili mile milay aaye aayi aaya aya ayi aye aai aae dalwaya dalwaye dalwai dalwa dalwaaya daala dala dale daale daali daalo dalo karwaya karwaye karwai karwa karaya bhara bhari bhare bharwaya kharida khareeda khareedi kharidi khareede kharide liyaa pay paid payment spent spend bought buy purchased purchase got add added likho likh likhdo note save entry hai hain he h tha thi the thay hua hui hue huye hoa ho gaye gaya gayi gai gya lagaye lage laga lagay lagi bheje bheja bhejay chuke chuka rs rupay paise paisay paisa pese ka ke ki ko ne se sy mein pe par per pr wala wali wale walay for on of a an to in at from by via is maine mene meine humne hamne mera meri mere apna apni apne i my we raat subah shaam sham dopahar dopehar morning evening night tonight abhi date tarikh tareekh category aaj kal bhi toh to please plz zara ji jee haan han acha ok okay bas sirf only wo woh yeh ye is us uska uski transaction record order nikale nikala nikalwaye nikalwaya kharche expense income kat kate kata katay cut hogaye hogaya hogayi gye wasool wasul received receive credited earned dalwana dalwani karwana bharna kitne kitna transfer kiyay hy do di diyay dedi dijiye naya nayi nahi nhi nahin pata kaise kaisa hello hi mujhe theek shukriya pi piya pee khaya khayi mangwaya mangwaye mangwayi manga mangaya liyay karaye karayi dalwayi yaar yar yara boss jani jaani oye oy accha achha hmm hmmm wese waise vaise matlab aa aagaya aagayi aagaye aagai gyi gae');
+const FILLER = wordSet('kharcha kharch kiye kiya kar kara kari kare karo kardo krdo karde kardiya kardiye karna karni karne diye diya de dein den dena dedo dediye dediya liya liye li le lena lo lene mila mili mile milay aaye aayi aaya aya ayi aye aai aae dalwaya dalwaye dalwai dalwa dalwaaya daala dala dale daale daali daalo dalo karwaya karwaye karwai karwa karaya bhara bhari bhare bharwaya kharida khareeda khareedi kharidi khareede kharide liyaa pay paid payment spent spend bought buy purchased purchase got add added likho likh likhdo note save entry hai hain he h tha thi the thay hua hui hue huye hoa ho gaye gaya gayi gai gya lagaye lage laga lagay lagi bheje bheja bhejay chuke chuka rs rupay paise paisay paisa pese ka ke ki ko ne se sy mein pe par per pr wala wali wale walay for on of a an to in at from by via is maine mene meine humne hamne mera meri mere apna apni apne i my we raat subah shaam sham dopahar dopehar morning evening night tonight abhi date tarikh tareekh category aaj kal bhi toh to please plz zara ji jee haan han acha ok okay bas sirf only wo woh yeh ye is us uska uski transaction record order nikale nikala nikalwaye nikalwaya kharche expense income kat kate kata katay cut hogaye hogaya hogayi gye wasool wasul received receive credited earned dalwana dalwani karwana bharna kitne kitna transfer kiyay hy do di diyay dedi dijiye naya nayi nahi nhi nahin pata kaise kaisa hello hi mujhe theek shukriya pi piya pee khaya khayi mangwaya mangwaye mangwayi manga mangaya liyay karaye karayi dalwayi yaar yar yara boss jani jaani oye oy accha achha hmm hmmm wese waise vaise matlab aa aagaya aagayi aagaye aagai gyi gae' +
+  // iPhone English transcripts + more Roman Urdu glue words (never item names)
+  ' one ek aik ik me had have has having it its worth cost costs costing priced this that these those ago days din pehle' +
+  ' jo jis jiska jiski aid ayd adding buying took bought just some with was were am are be been did does get gets gave give' +
+  ' given around about approx approximately rupee rupees bucks paisay daalo daaldo dalo likhna likho likhain' +
+  ' karein krdein kardein kardena kardain kijiye kijye pls plz kindly lekin magar another dobara again' +
+  ' uske iske iska iski unka unki unke inka inki inke its');
+// "750 uske" / "iske 200": an amount for the item just named
+const BACK_REF = wordSet('uske iske uska iska uski iski its it that us_ka');
 // vocative fillers that are only dropped when they open the title ("bhai aaj chai 50"), never inside a name ("Zain bhai")
 const LEAD_FILLER = wordSet('bhai bhaii bro dost janab sir');
 // short tokens allowed to stay in a title
 const SHORT_OK = wordSet('ac tv uc bp dr gb mb 4g 3g 5g pc ok');
+const ALNUM = /^(?=.*\d)(?=.*[a-z])[a-z0-9]+$/;
+// command words that are fillers only when they open a segment ("ad chai 50", never "facebook ad 5000")
+const LEAD_COMMAND = wordSet('ad ads add');
 // unit words that are also items ("12 anday") keep their category meaning
 const ITEM_UNITS = wordSet('anday ande samose samosay roti rotiyan naan ticket tickets tablets');
 const CONNECTORS = wordSet('ka ki ke');
@@ -66,7 +78,11 @@ interface Tok {
 }
 
 function prep(transcript: string): Tok {
-  const raw0 = tokenize(transcript);
+  const all = tokenize(transcript);
+  // iOS repeats the whole sentence (or every growing prefix of it): collapse, ignoring commas
+  const bare = all.filter((x) => x !== ',');
+  const once = dedupeRepeats(bare);
+  const raw0 = once.length < bare.length ? once : all;
   const t: string[] = [];
   const raw: string[] = [];
   for (let i = 0; i < raw0.length; i++) {
@@ -76,6 +92,12 @@ function prep(transcript: string): Tok {
     if ((a === 'uske' || a === 'iske') && b === 'baad') { t.push('uske_baad'); raw.push('uske baad'); i++; continue; }
     if (a === 'us' && b === 'ke' && c === 'baad') { t.push('uske_baad'); raw.push('us ke baad'); i += 2; continue; }
     if (a === 'sath' && b === 'hi') { t.push('sath_hi'); raw.push('sath hi'); i++; continue; }
+    // iOS writes the spoken "ke" as "key"/"k"/"kay": "tea key 50" = "tea ke 50" (never "50 k" = 50 thousand)
+    if ((a === 'k' || a === 'key' || a === 'kay' || a === 'kee') && /^\d/.test(b) && i > 0 && !/^\d/.test(raw0[i - 1])) {
+      t.push('ke');
+      raw.push(raw0[i]);
+      continue;
+    }
     t.push(a);
     raw.push(raw0[i]);
   }
@@ -88,7 +110,7 @@ function strongItem(w: string): boolean {
 }
 
 function titleCase(words: string[]): string {
-  const out = words.map((w) => PROPER_CASE[w] ?? w);
+  const out = words.map((w) => PROPER_CASE[w] ?? (ALNUM.test(w) && !/^\d/.test(w) ? w.toUpperCase() : w));
   if (!out.length) return '';
   out[0] = PROPER_CASE[words[0]] ? out[0] : capitalize(out[0]);
   return out.join(' ');
@@ -326,7 +348,7 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
         idxs.forEach((k) => covered.add(k));
       } else if (e1 && e1.kind === kind) {
         add(`name:${e1.cat}`, e1.w + 1, `${phrase.replace(/_/g, ' ')} -> ${e1.cat}`);
-        idxs.forEach((k) => covered.add(k));
+        idxs.forEach((k) => { covered.add(k); keyed(t[k]); }); // "sngpl bill": the word still names the sub
       }
     }
   }
@@ -390,7 +412,11 @@ function isIncome(a: Analysis, s: number, e: number): boolean {
   const neIdx = t.indexOf('ne');
   if (neIdx > 0 && !SELF.has(t[neIdx - 1]) && t.slice(neIdx).some((w) => GIVE.has(w) || w === 'bheje' || w === 'bheja')) return true;
   if (t.some((w) => STRONG_INCOME.has(w))) return !t.some((w) => w === 'diye' || w === 'diya' || w === 'pay' || w === 'paid') || t.includes('salary') || t.includes('tankhwah');
-  if (t.some((w) => WEAK_INCOME.has(w))) return !t.some((w) => EXPENSE_CUES.has(w));
+  if (t.some((w) => WEAK_INCOME.has(w))) {
+    // English "got" ("got my CBC done", "got petrol") is not income when a real expense item is named
+    if (t.includes('got') && !t.some((w) => WEAK_INCOME.has(w) && w !== 'got') && t.some((w) => exactLookup(w)?.kind === 'expense' && exactLookup(w)!.w >= 2)) return false;
+    return !t.some((w) => EXPENSE_CUES.has(w));
+  }
   // only income-type items ("dukaan ki sale 15000") and no spending verb
   if (!t.some((w) => EXPENSE_CUES.has(w))) {
     let inc = 0;
@@ -446,6 +472,11 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   const type: TransactionType = isIncome(a, s, e) ? 'income' : 'expense';
   const kind: Kind = type === 'income' ? 'income' : 'expense';
 
+  // "ad"/"add" opening the segment (after fillers/dates) is the command, not an item
+  const leadCmd = (k: number) => {
+    for (let j = k - 1; j >= s; j--) if (!(FILLER.has(t[j]) || inSpans(j, a.dates) || LEAD_COMMAND.has(t[j]) || SEPARATORS.has(t[j]))) return false;
+    return true;
+  };
   // content tokens (item words) for category + title
   const skip = (k: number) =>
     inSpans(k, a.dates) || inSpans(k, a.accounts) || SEPARATORS.has(t[k]) || FOREIGN[t[k]] != null || CURRENCY_WORDS.has(t[k]);
@@ -453,6 +484,8 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   for (let k = s; k < e; k++) {
     const w = t[k];
     if (skip(k) || inSpans(k, a.nums) || FILLER.has(w) || CONNECTORS.has(w)) continue;
+    if (LEAD_COMMAND.has(w) && leadCmd(k)) continue;
+    if (w.length === 1 && !/\d/.test(w)) continue; // stray letters from the recogniser
     if ((w === 'daal' || w === 'dal') && (VERB_AFTER_DAAL.has(t[k + 1] ?? '') || t[k - 1] === 'mein')) continue;
     if (w === 'do' && (KAR_DO.has(w) || EDIT_VERBS.has(t[k - 1] ?? '') || t[k - 1] === 'daal' || t[k - 1] === 'dal')) continue;
     if (UNIT_WORDS.has(w) && !ITEM_UNITS.has(w) && k > s && inSpans(k - 1, a.nums)) continue;
@@ -476,6 +509,7 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
       return roles.get(n) !== 'qty';
     }
     if (FILLER.has(w) && !CONNECTORS.has(w)) return true;
+    if (LEAD_COMMAND.has(w) && leadCmd(k)) return true;
     if ((w === 'daal' || w === 'dal') && (VERB_AFTER_DAAL.has(t[k + 1] ?? '') || t[k - 1] === 'mein')) return true;
     if (w === 'do' && (t[k - 1] === 'daal' || t[k - 1] === 'dal' || EDIT_VERBS.has(t[k - 1] ?? '') || t[k - 1] === 'kar')) return true;
     return false;
@@ -492,7 +526,8 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
     }
     if (inSpans(k, a.nums)) {
       const n = a.nums.find((x) => k >= x.start && k < x.end)!;
-      if (k === n.start) kept.push({ k, w: String(n.value), qty: true });
+      // a bare count of one ("1 tea", "one tea") adds nothing to the title
+      if (k === n.start && !(n.value === 1 && !UNIT_WORDS.has(t[n.end] ?? ''))) kept.push({ k, w: String(n.value), qty: true });
       continue;
     }
     kept.push({ k, w, qty: UNIT_WORDS.has(w) && inSpans(k - 1, a.nums) });
@@ -503,7 +538,7 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   while (words.length && words[0].qty) qtyLead.push(words.shift()!);
   if (qtyLead.length && words.length && !words.some((x) => x.qty)) words = [...words, ...qtyLead];
   else words = [...qtyLead, ...words];
-  words = words.filter((x) => x.qty || x.w.length > 2 || SHORT_OK.has(x.w) || PROPER_CASE[x.w] != null || CONNECTORS.has(x.w));
+  words = words.filter((x) => x.qty || x.w.length > 2 || SHORT_OK.has(x.w) || PROPER_CASE[x.w] != null || CONNECTORS.has(x.w) || ALNUM.test(x.w));
   while (words.length && (LEAD_FILLER.has(words[0].w) || CONNECTORS.has(words[0].w))) words.shift();
   while (words.length && CONNECTORS.has(words[words.length - 1].w)) words.pop();
   let title = titleCase(words.map((x) => x.w));
@@ -560,8 +595,10 @@ function parseAdd(a: Analysis): VoiceIntent {
   // 1. split on separators
   let segs: Array<[number, number]> = [];
   let st = 0;
+  // a comma right next to an amount ("Tea, 150. Samosa, 80.") is iOS punctuation, not an item break
+  const softComma = (i: number) => t[i] === ',' && i > 0 && !inSpans(i - 1, a.nums) && !SEPARATORS.has(t[i - 1]) && inSpans(i + 1, a.nums);
   for (let i = 0; i < n; i++) {
-    if (SEPARATORS.has(t[i]) && !inSpans(i, a.nums)) {
+    if (SEPARATORS.has(t[i]) && !inSpans(i, a.nums) && !softComma(i)) {
       segs.push([st, i]);
       st = i + 1;
     }
@@ -614,7 +651,23 @@ function parseAdd(a: Analysis): VoiceIntent {
     segCount: final.length,
   };
   // when every segment has its own date, pickDate per segment handles it; otherwise share
-  const entries = final.map(([x, y]) => buildEntry(a, x, y, shared));
+  const entries: DraftEntry[] = [];
+  for (const [x, y] of final) {
+    const e = buildEntry(a, x, y, shared);
+    const prev = entries[entries.length - 1];
+    // "chai 50, 750 uske": no item of its own, points back -> same item, its own (checkable) entry
+    if (prev && !hasContentBetween(a, x, y) && t.slice(x, y).some((w) => BACK_REF.has(w))) {
+      e.title = prev.title;
+      if (prev.newCategory) e.newCategory = prev.newCategory;
+      else if (prev.categoryId != null) e.categoryId = prev.categoryId;
+      e.type = prev.type;
+      e.confidence = Math.min(e.confidence, 0.5);
+      e.why = `${e.why ? e.why + '; ' : ''}"uske" = ${prev.title}`.replace('category samajh nahi aayi; ', '');
+    }
+    // "chai 50, chai ke 50": the same entry said twice (iOS repeats, people rephrase) -> keep one
+    if (prev && prev.title === e.title && prev.amount === e.amount && prev.categoryId === e.categoryId && prev.date === e.date && prev.type === e.type) continue;
+    entries.push(e);
+  }
   return { kind: 'add', entries };
 }
 
@@ -901,6 +954,22 @@ export function parseVoice(transcript: string, ctx: VoiceContext): VoicePlan {
   const t = a.tk.t;
   const has = (s: Set<string>) => t.some((w) => s.has(w));
 
+  // category commands + moving entries (no amount said)
+  if (!looksLikeQuestion(t, a.nums.length > 0)) {
+    const cmd = parseCommand({
+      t,
+      raw: a.tk.raw,
+      hasAmount: a.nums.length > 0,
+      dateAt: (i) => a.dates.find((d) => i >= d.start && i < d.end)?.date ?? null,
+      accountAt: (i) => inSpans(i, a.accounts),
+      isFiller: (w) => FILLER.has(w),
+      ctx,
+    });
+    if (cmd) {
+      plan.intents.push(cmd);
+      return plan;
+    }
+  }
   // delete
   if (has(DELETE_WORDS)) {
     plan.intents.push(parseDelete(a));
@@ -967,6 +1036,11 @@ export function describePlan(plan: VoicePlan, ctx: Pick<VoiceContext, 'categorie
           return `${i.person} udhaar wapsi ${i.amount != null ? money(i.amount, cur) : '(poora)'}`;
         case 'delete':
         case 'edit':
+          return i.description;
+        case 'cat-create':
+        case 'cat-delete':
+        case 'cat-rename':
+        case 'move':
           return i.description;
         case 'question':
           return i.answer;

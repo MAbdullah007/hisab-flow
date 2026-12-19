@@ -123,3 +123,5 @@ if (pass / total < 0.95 || avg >= 5) process.exitCode = 1;
 // sub-categories (DB v4 built-in set)
 await import('./sub-cases.ts');
 await import('./lang-cases.ts');
+await import('./real-cases.ts');
+await import('./command-cases.ts');

@@ -24,6 +24,40 @@ const URDU_WORDS: Record<string, string> = {
   'چاول': 'chawal', 'انڈے': 'anday', 'دہی': 'dahi', 'پھل': 'phal', 'زکوٰۃ': 'zakat', 'زکوۃ': 'zakat',
   'صدقہ': 'sadqa', 'عیدی': 'eidi', 'فیس': 'fees', 'اسکول': 'school', 'گھر': 'ghar', 'رکشہ': 'rickshaw',
   'ہٹاؤ': 'hatao', 'ڈیلیٹ': 'delete', 'کتنا': 'kitna', 'کتنے': 'kitne', 'کتنی': 'kitni',
+  // command words / verbs iOS writes in Urdu script (ur-PK)
+  'ایڈ': 'add', 'اڈ': 'add', 'ایڈڈ': 'add', 'کر': 'kar', 'کرو': 'karo', 'کریں': 'karein', 'کردو': 'kardo', 'دیں': 'dein',
+  'ڈال': 'daal', 'ڈالو': 'daalo', 'ڈالیں': 'daalo', 'لکھ': 'likh', 'لکھو': 'likho', 'لکھیں': 'likho', 'سیو': 'save',
+  'جو': 'jo', 'لی': 'li', 'لیا': 'liya', 'تھی': 'thi', 'تھا': 'tha', 'تھے': 'the', 'ہے': 'hai', 'ہیں': 'hain',
+  'میں نے': 'maine', 'مینے': 'maine', 'پر': 'par', 'پے': 'pe', 'والی': 'wali', 'والا': 'wala', 'والے': 'wale',
+  'دن': 'din', 'پہلے': 'pehle', 'ہفتے': 'hafte', 'ہفتہ': 'hafta', 'پچھلے': 'pichle', 'گزشتہ': 'pichle', 'مہینے': 'mahine',
+  'صبح': 'subah', 'رات': 'raat', 'شام': 'shaam', 'دوپہر': 'dopahar',
+  // everyday items
+  'لیب': 'lab', 'ٹیسٹ': 'test', 'ڈاکٹر': 'doctor', 'میڈیسن': 'medicine', 'دوائیاں': 'dawai', 'ہسپتال': 'hospital',
+  'اسپتال': 'hospital', 'کلینک': 'clinic', 'فارمیسی': 'pharmacy', 'ایکسرے': 'xray', 'الٹراساؤنڈ': 'ultrasound',
+  'شوگر': 'sugar', 'خون': 'khoon', 'سموسہ': 'samosa', 'سموسے': 'samose', 'پکوڑے': 'pakore', 'برگر': 'burger',
+  'پیزا': 'pizza', 'بریانی': 'biryani', 'ناشتہ': 'nashta', 'لنچ': 'lunch', 'ڈنر': 'dinner', 'رکشا': 'rickshaw',
+  'لوڈ': 'load', 'موبائل': 'mobile', 'انٹرنیٹ': 'internet', 'کتابیں': 'kitabein', 'کتاب': 'kitab', 'کپڑے': 'kapray',
+  'جوتے': 'joote', 'مرغی': 'murgi', 'چکن': 'chicken', 'روٹی': 'roti', 'ڈبل': 'double', 'بسکٹ': 'biscuit',
+  'جوس': 'juice', 'نمک': 'namak', 'تیل': 'tel', 'صابن': 'sabun', 'شیمپو': 'shampoo', 'سیلری': 'salary',
+  'کمیٹی': 'committee', 'قسط': 'qist', 'گفٹ': 'gift', 'تحفہ': 'tohfa', 'کافی': 'coffee', 'سگریٹ': 'cigarette',
+  'کریم': 'careem', 'اوبر': 'uber', 'بائیک': 'bike', 'گاڑی': 'gaari', 'سروس': 'service', 'ٹیوشن': 'tuition',
+  'سکول': 'school', 'یونیفارم': 'uniform', 'پنکچر': 'puncture', 'پارکنگ': 'parking', 'فروٹ': 'fruit', 'آلو': 'aloo',
+  'پیاز': 'pyaz', 'ٹماٹر': 'tamatar', 'کیلے': 'kele', 'سیب': 'seb', 'آم': 'aam', 'مکھن': 'makhan',
+  'ڈاؤ': 'dow', 'ڈاو': 'dow', 'چغتائی': 'chughtai', 'ایکسل': 'excel', 'شوکت': 'shaukat', 'خانم': 'khanum',
+  // English words that iOS (ur-PK) writes in Urdu script
+  'ٹی': 'tea', 'گروسری': 'grocery', 'شاپنگ': 'shopping', 'فیول': 'fuel', 'ٹیکسی': 'taxi', 'رینٹ': 'rent',
+  'الیکٹرسٹی': 'electricity', 'انکم': 'income', 'ایکسپنس': 'expense', 'ٹوڈے': 'today', 'یسٹرڈے': 'yesterday',
+  'فار': 'for', 'روپیز': 'rupees', 'ہنڈرڈ': 'hundred', 'تھاؤزنڈ': 'thousand', 'میڈیکل': 'medical', 'سٹور': 'store',
+  'اسٹور': 'store', 'پیناڈول': 'panadol', 'بریڈ': 'bread', 'ملک': 'milk', 'رائس': 'rice', 'اس کے': 'uske', 'اسکے': 'uske',
+  // category / entry commands
+  'کیٹیگری': 'category', 'کیٹگری': 'category', 'کیٹیگریز': 'categories', 'کیٹگریز': 'categories', 'کیٹاگری': 'category',
+  'بناؤ': 'banao', 'بنا': 'bana', 'بنادو': 'banado', 'بنائیں': 'banao', 'نئی': 'nayi', 'نیا': 'naya', 'ہٹا': 'hata',
+  'ہٹادو': 'hatado', 'ہٹائیں': 'hatao', 'ریموو': 'remove', 'نام': 'naam', 'بدل': 'badal', 'بدلو': 'badlo', 'رکھ': 'rakh',
+  'رکھو': 'rakho', 'رکھ دو': 'rakhdo', 'شفٹ': 'shift', 'انٹری': 'entry', 'انٹریز': 'entries', 'اینٹری': 'entry',
+  'سب': 'sab', 'ساری': 'saari', 'سارے': 'saare', 'تمام': 'tamam', 'اندر': 'andar', 'اس': 'is', 'فوڈ': 'food',
+  'ٹرانسپورٹ': 'transport', 'جم': 'gym', 'پمپ': 'pump', 'کڑاہی': 'karahi', 'کڑھائی': 'karahi', 'پلاؤ': 'pulao',
+  'قورمہ': 'qorma', 'نہاری': 'nihari', 'حلیم': 'haleem', 'کباب': 'kabab', 'تکہ': 'tikka',
+  'نائی': 'naai', 'حجام': 'barber', 'کٹنگ': 'cutting', 'ریچارج': 'recharge', 'پیکج': 'package', 'فیسیں': 'fees',
 };
 
 // Character fallback for Urdu script (rough, keeps words recognisable).
@@ -36,6 +70,64 @@ const URDU_CHARS: Record<string, string> = {
 };
 
 const URDU_RE = /[\u0600-\u06FF]/;
+const DEVA_RE = /[\u0900-\u097F]/;
+
+// Devanagari (Hindi): some Android en-IN / hi-IN engines write Roman-Urdu speech this way.
+const DEVA_WORDS: Record<string, string> = {
+  'चाय': 'chai', 'पेट्रोल': 'petrol', 'कल': 'kal', 'आज': 'aaj', 'परसों': 'parson', 'के': 'ke', 'की': 'ki', 'का': 'ka',
+  'को': 'ko', 'से': 'se', 'में': 'mein', 'मैंने': 'maine', 'ने': 'ne', 'और': 'aur', 'रुपये': 'rupay', 'रुपए': 'rupay', 'रूपये': 'rupay',
+  'रुपया': 'rupay', 'हज़ार': 'hazar', 'हजार': 'hazar', 'सौ': 'sau', 'लाख': 'lakh', 'डेढ़': 'dedh', 'ढाई': 'dhai', 'सवा': 'sawa',
+  'साढ़े': 'saadhe', 'पौने': 'paune', 'एक': 'ek', 'दो': 'do', 'तीन': 'teen', 'चार': 'char', 'पांच': 'panch', 'पाँच': 'panch',
+  'दस': 'das', 'बीस': 'bees', 'पचास': 'pachas', 'दिन': 'din', 'पहले': 'pehle', 'पिछले': 'pichle', 'हफ्ते': 'hafte',
+  'हफ़्ते': 'hafte', 'महीने': 'mahine', 'दूध': 'doodh', 'सब्ज़ी': 'sabzi', 'सब्जी': 'sabzi', 'आटा': 'aata', 'चीनी': 'cheeni',
+  'खाना': 'khana', 'किराया': 'kiraya', 'बिजली': 'bijli', 'बिल': 'bill', 'दवाई': 'dawai', 'दवा': 'dawa', 'समोसा': 'samosa',
+  'समोसे': 'samose', 'ऐड': 'add', 'एड': 'add', 'कर': 'kar', 'करो': 'karo', 'दें': 'dein', 'लिया': 'liya', 'ली': 'li',
+  'लिए': 'liye', 'दिए': 'diye', 'दिये': 'diye', 'थी': 'thi', 'था': 'tha', 'थे': 'the', 'जो': 'jo', 'उधार': 'udhaar',
+  'वापस': 'wapas', 'तनख्वाह': 'tankhwah', 'सैलरी': 'salary', 'लैब': 'lab', 'टेस्ट': 'test', 'डॉक्टर': 'doctor',
+  'डाक्टर': 'doctor', 'फीस': 'fees', 'स्कूल': 'school', 'रिक्शा': 'rickshaw', 'गोश्त': 'gosht', 'मुर्गी': 'murgi',
+  'चिकन': 'chicken', 'अंडे': 'anday', 'ख़र्च': 'kharch', 'खर्च': 'kharch', 'खर्चा': 'kharcha', 'मिली': 'mili', 'मिले': 'mile',
+  'लोड': 'load', 'बैंक': 'bank', 'कैश': 'cash', 'टी': 'tea', 'फॉर': 'for', 'उसके': 'uske', 'इसके': 'iske', 'डाओ': 'dow',
+  'बिरयानी': 'biryani', 'पिज़्ज़ा': 'pizza', 'पिज्जा': 'pizza', 'बर्गर': 'burger', 'रोटी': 'roti', 'नान': 'naan', 'दाल': 'daal',
+  'चावल': 'chawal', 'कपड़े': 'kapray', 'जूते': 'joote', 'किताबें': 'kitabein', 'राशन': 'ration', 'गैस': 'gas', 'पानी': 'pani',
+  'नाश्ता': 'nashta', 'दवाइयां': 'dawai', 'ट्यूशन': 'tuition', 'बस': 'bus', 'ऑटो': 'auto', 'टैक्सी': 'taxi', 'फल': 'phal',
+  'कैटेगरी': 'category', 'कैटिगरी': 'category', 'केटेगरी': 'category', 'बनाओ': 'banao', 'बना': 'bana', 'नई': 'nayi',
+  'हटा': 'hata', 'हटाओ': 'hatao', 'नाम': 'naam', 'बदल': 'badal', 'रख': 'rakh', 'शिफ्ट': 'shift', 'एंट्री': 'entry',
+  'एंट्रीज': 'entries', 'सब': 'sab', 'सारी': 'saari', 'फूड': 'food', 'इस': 'is', 'डाल': 'daal', 'डालो': 'daalo',
+  'वाली': 'wali', 'वाला': 'wala', 'वाले': 'wale', 'पर': 'par', 'पे': 'pe', 'कड़ाही': 'karahi', 'कराही': 'karahi', 'पुलाव': 'pulao', 'कबाब': 'kabab', 'टिक्का': 'tikka', 'निहारी': 'nihari',
+};
+const DEVA_CONS: Record<string, string> = {
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n', 'ट': 't',
+  'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n', 'प': 'p', 'फ': 'ph',
+  'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'w', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+};
+const DEVA_NUKTA: Record<string, string> = { k: 'q', g: 'gh', j: 'z', ph: 'f', d: 'r', dh: 'rh' };
+const DEVA_VOWELS: Record<string, string> = {
+  'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o', 'ऋ': 'ri',
+};
+const DEVA_MATRA: Record<string, string> = {
+  'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ृ': 'ri',
+};
+
+function transliterateDeva(word: string): string {
+  if (DEVA_WORDS[word]) return DEVA_WORDS[word];
+  const chars = [...word];
+  let out = '';
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (DEVA_VOWELS[ch]) { out += DEVA_VOWELS[ch]; continue; }
+    if (ch === '\u0902' || ch === '\u0901') { out += 'n'; continue; } // anusvara / chandrabindu
+    let c = DEVA_CONS[ch];
+    if (!c) { if (!DEVA_RE.test(ch)) out += ch; continue; }
+    let j = i + 1;
+    if (chars[j] === '\u093C') { c = DEVA_NUKTA[c] ?? c; j++; }
+    const nx = chars[j];
+    if (nx && DEVA_MATRA[nx]) { out += c + DEVA_MATRA[nx]; i = j; continue; }
+    if (nx === '\u094D') { out += c; i = j; continue; } // virama: no vowel
+    out += c + (nx && DEVA_CONS[nx] ? 'a' : ''); // inherent "a", dropped at the end of a word
+    i = j - 1;
+  }
+  return out;
+}
 
 function transliterateUrdu(word: string): string {
   if (URDU_WORDS[word]) return URDU_WORDS[word];
@@ -46,6 +138,63 @@ function transliterateUrdu(word: string): string {
 
 /** Tokens that must not be split at the digit/letter boundary. */
 const KEEP_ALNUM = new Set(['4g', '3g', '5g', '2g', 'k2', 'h2o']);
+const MONEY_PREFIX = /^(rs|re|pkr|rp|rupay|rupees?|ka|ki|ke|ko|pe|se|me|k)\d/;
+const SPLIT_SUFFIX = /\d(k|ka|ki|ke|ko|rs|rupay|rupees?|pkr|kg|kgs|kilo|g|gm|gms|ltr|l|ml|lakh|hazar|sau|din|th|st|nd|rd|wala|wali|wale|pe|se|mein|tak)$/;
+
+/** Alphanumeric names that are ONE word, never "name + amount": HbA1c, B12, D3, T4, NS1, PS5, covid19. */
+function isAlnumName(t: string): boolean {
+  if (MONEY_PREFIX.test(t)) return false;
+  if (/^[a-z]+\d+[a-z]+$/.test(t)) return !SPLIT_SUFFIX.test(t.replace(/^[a-z]+/, ''));
+  return /^[a-z]{1,3}\d{1,2}$/.test(t) || /^covid\d{2}$/.test(t);
+}
+
+/**
+ * Speech engines (iOS Safari especially) can hand back the same sentence twice, or every growing
+ * prefix of it ("add tea" "add tea for 150"). Collapse those repeats in a token list.
+ */
+export function dedupeRepeats(tokens: string[]): string[] {
+  let out = tokens;
+  for (let guard = 0; guard < 8; guard++) {
+    const n = out.length;
+    let changed = false;
+    // cumulative prefix: P + (P ...) -> (P ...)
+    for (let k = Math.floor(n / 2); k >= 1; k--) {
+      if (k === 1 && (n < 3 || /\d/.test(out[0]))) break; // "add add tea ..." yes, "50 50" no
+      let same = true;
+      for (let j = 0; j < k && same; j++) same = out[j] === out[k + j];
+      if (same) { out = out.slice(k); changed = true; break; }
+    }
+    if (!changed) {
+      // repeated tail: (... P) + P where P is long enough to be a sentence
+      for (let k = Math.floor(n / 2); k >= 3; k--) {
+        let same = true;
+        for (let j = 0; j < k && same; j++) same = out[n - 2 * k + j] === out[n - k + j];
+        if (same) { out = out.slice(0, n - k); changed = true; break; }
+      }
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
+/** Join recogniser result segments, dropping ones that a later segment repeats or extends. */
+export function joinSegments(committed: string, parts: string[]): string {
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const kept: string[] = [];
+  const clean = parts.map((p) => p.trim()).filter(Boolean);
+  for (let i = 0; i < clean.length; i++) {
+    const a = norm(clean[i]);
+    const next = clean[i + 1] ? norm(clean[i + 1]) : '';
+    if (a && next && (next === a || next.startsWith(a + ' '))) continue; // a later segment repeats / extends it
+    kept.push(clean[i]);
+  }
+  let tail = kept.join(' ');
+  const c = norm(committed);
+  const tn = norm(tail);
+  if (c && tn && (tn === c || tn.startsWith(c + ' '))) return tail.replace(/\s+/g, ' ').trim(); // restart repeated the old text
+  if (c && tn && c.endsWith(' ' + tn)) tail = '';
+  return `${committed} ${tail}`.replace(/\s+/g, ' ').trim();
+}
 
 /**
  * Normalise a transcript into tokens. Keeps "," as its own token (item separator),
@@ -55,6 +204,13 @@ export function tokenize(input: string): string[] {
   let s = (input || '').normalize('NFKC');
   s = s.replace(/[۰-۹٠-٩]/g, (d) => URDU_DIGITS[d] ?? d);
   s = s.replace(/[\u064B-\u065F\u0670]/g, ''); // Urdu diacritics
+  s = s.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+  if (DEVA_RE.test(s)) {
+    s = s
+      .split(/(\s+)/)
+      .map((w) => (DEVA_RE.test(w) ? transliterateDeva(w.replace(/[।॥]/g, '')) : w))
+      .join('');
+  }
   if (URDU_RE.test(s)) {
     s = s
       .split(/(\s+)/)
@@ -62,6 +218,9 @@ export function tokenize(input: string): string[] {
       .join('');
   }
   s = s.toLowerCase();
+  s = s.replace(/\b(yesterday|today|tomorrow|night)['’]s\b/g, '$1');
+  s = s.replace(/\bx[\s-]*rays?\b/g, 'xray').replace(/\bk[\s-]+electric\b/g, 'kelectric');
+  s = s.replace(/\bhb\s*a\s*1\s*c\b/g, 'hba1c').replace(/\b(vitamin|vit)\s+(b|d)\s*(12|3)\b/g, '$1 $2$3');
   s = s.replace(/[₨₹]/g, ' rs ').replace(/\/-/g, ' rs ').replace(/\$/g, ' dollar ').replace(/€/g, ' euro ').replace(/£/g, ' pound ');
   s = s.replace(/\brs\./g, 'rs ').replace(/\bp\.?k\.?r\b/g, 'pkr');
   // thousands separators: 1,50,000 / 150,000 / 2,500
@@ -78,7 +237,7 @@ export function tokenize(input: string): string[] {
   const raw = s.split(/\s+/).filter(Boolean);
   const out: string[] = [];
   for (const t of raw) {
-    if (KEEP_ALNUM.has(t) || !/\d/.test(t) || /^\d+(\.\d+)?$/.test(t)) {
+    if (KEEP_ALNUM.has(t) || !/\d/.test(t) || /^\d+(\.\d+)?$/.test(t) || isAlnumName(t)) {
       out.push(t);
       continue;
     }

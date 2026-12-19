@@ -37,10 +37,10 @@ const MONTHS: Record<string, number> = {
 
 const PAST_REF = wordSet('pichle last guzishta previous pichhle gaye gya gaya pichhla');
 const NEXT_REF = wordSet('agle agla next aglay agli coming aane');
-const WEEK = wordSet('hafta week haftah');
+const WEEK = wordSet('hafta week haftah weeks');
 const MONTH = wordSet('mahina month mahine');
 const YEAR = wordSet('saal year sal baras');
-const AGO = wordSet('pehle pahle ago pehlay pehley qabal qabl before phele pehele');
+const AGO = wordSet('pehle pahle ago pehlay pehley qabal qabl before phele pehele back');
 const DAY_UNIT = wordSet('din days day dinon roz');
 const TARIKH = wordSet('tarikh tareekh tarik tareek tarekh date taarikh');
 const ORDINAL = wordSet('th st nd rd');
@@ -123,6 +123,13 @@ export function findDates(tokens: string[], today: string, future: boolean): Dat
       continue;
     }
     if (t === 'yesterday') { push(i + 1, addDays(today, -1), 'kal'); continue; }
+    if ((t === 'last' || t === 'pichli' || t === 'kal') && (nx === 'night' || nx === 'raat')) { push(i + 2, addDays(today, -1), 'kal raat'); continue; }
+    // "a week ago", "ek din pehle", "one day back"
+    if ((t === 'a' || t === 'one' || t === 'ek' || t === 'aik') && AGO.has(tokens[i + 2] ?? '') && (DAY_UNIT.has(nx) || WEEK.has(nx) || MONTH.has(nx))) {
+      const days = DAY_UNIT.has(nx) ? 1 : WEEK.has(nx) ? 7 : 0;
+      push(i + 3, days ? addDays(today, -days) : monthShift(today, -1), days === 1 ? 'kal' : days ? '1 hafta pehle' : '1 mahina pehle');
+      continue;
+    }
     if (t === 'tomorrow') { push(i + 1, addDays(today, 1), 'kal (aane wala)'); continue; }
     if (t === 'kal') {
       if (nx === 'se') continue; // "kal se" (since) is not an entry date

@@ -27,24 +27,27 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
   const createdCats: number[] = [];
   const restoreTx: Transaction[] = []; // previous rows of edited or deleted transactions
   const restoreDebts: DebtRecord[] = [];
+  const restoreCats: Category[] = []; // previous rows of renamed / hidden categories
   const added: string[] = [];
   const done: string[] = [];
   const skipped: string[] = [];
 
   await db.transaction('rw', db.transactions, db.categories, db.debts, async () => {
     const catCache = new Map<string, number>();
-    const ensureCategory = async (nc: NonNullable<DraftEntry['newCategory']>): Promise<number | undefined> => {
+    const ensureCategory = async (nc: NonNullable<DraftEntry['newCategory']>, parentId?: number): Promise<number | undefined> => {
       const name = nc.name.trim();
       if (!name) return undefined;
-      const key = `${nc.type}:${name.toLowerCase()}`;
+      const key = `${nc.type}:${parentId ?? ''}:${name.toLowerCase()}`;
       if (catCache.has(key)) return catCache.get(key);
-      const existing = (await db.categories.where('name').equalsIgnoreCase(name).toArray()).find((c) => c.type === nc.type);
+      const existing = (await db.categories.where('name').equalsIgnoreCase(name).toArray()).find(
+        (c) => c.type === nc.type && !c.hidden && (parentId == null || c.parentId === parentId)
+      );
       if (existing?.id != null) {
         catCache.set(key, existing.id);
         return existing.id;
       }
       const count = await db.categories.count();
-      const cat: Omit<Category, 'id'> = { name, type: nc.type, icon: nc.icon || 'Tag', color: PALETTE[count % PALETTE.length] };
+      const cat: Omit<Category, 'id'> = { name, type: nc.type, icon: nc.icon || 'Tag', color: PALETTE[count % PALETTE.length], ...(parentId != null ? { parentId } : {}) };
       const id = (await db.categories.add(cat as Category)) as number;
       createdCats.push(id);
       catCache.set(key, id);
@@ -171,6 +174,64 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
           done.push(`${row.title} update ho gayi`);
           break;
         }
+        case 'cat-create': {
+          if (intent.existingId != null) {
+            skipped.push(`${intent.name} (pehle se hai)`);
+            break;
+          }
+          const before = createdCats.length;
+          const id = await ensureCategory({ name: intent.name, type: intent.type, icon: intent.icon }, intent.parentId);
+          if (id == null) skipped.push('category ka naam nahi');
+          else done.push(createdCats.length > before ? `Nayi category: ${intent.name}` : `${intent.name} pehle se hai`);
+          break;
+        }
+        case 'cat-rename': {
+          const cat = intent.categoryId != null ? await db.categories.get(intent.categoryId) : undefined;
+          const to = intent.to.trim();
+          if (!cat?.id || !to) {
+            skipped.push(intent.description);
+            break;
+          }
+          restoreCats.push({ ...cat });
+          await db.categories.update(cat.id, { name: to, ...(cat.key ? { customName: true } : {}) });
+          done.push(`${cat.name} ka naam ab ${to}`);
+          break;
+        }
+        case 'cat-delete': {
+          // only built-ins are handled here (hidden, entries untouched). The user's own categories go through
+          // lib/ui/delete-actions deleteCategorySafely in the UI, which asks where to move the entries first.
+          const cat = intent.categoryId != null ? await db.categories.get(intent.categoryId) : undefined;
+          if (!cat?.id || !cat.key) {
+            skipped.push(intent.description);
+            break;
+          }
+          const kids = await db.categories.where('parentId').equals(cat.id).toArray();
+          for (const c of [cat, ...kids]) {
+            if (c.id == null || c.hidden) continue;
+            restoreCats.push({ ...c });
+            await db.categories.update(c.id, { hidden: true });
+          }
+          done.push(`${cat.name} chhupa di (entries wahi hain)`);
+          break;
+        }
+        case 'move': {
+          let to = intent.toCategoryId;
+          if (intent.newCategory) to = (await ensureCategory(intent.newCategory)) ?? to;
+          if (to == null || !intent.txIds.length) {
+            skipped.push(intent.description);
+            break;
+          }
+          let n = 0;
+          for (const id of intent.txIds) {
+            const row = await db.transactions.get(id);
+            if (!row || row.type === 'transfer' || row.categoryId === to) continue;
+            restoreTx.push({ ...row });
+            await db.transactions.update(id, { categoryId: to });
+            n++;
+          }
+          done.push(`${n} ${n === 1 ? 'entry' : 'entries'} ${intent.toName} mein`);
+          break;
+        }
         default:
           break;
       }
@@ -192,6 +253,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
       if (createdDebts.length) await db.debts.bulkDelete(createdDebts);
       if (restoreTx.length) await db.transactions.bulkPut(restoreTx.slice().reverse()); // earliest snapshot wins
       if (restoreDebts.length) await db.debts.bulkPut(restoreDebts.slice().reverse());
+      if (restoreCats.length) await db.categories.bulkPut(restoreCats.slice().reverse());
       for (const id of createdCats) {
         const inUse = await db.transactions.where('categoryId').equals(id).count();
         if (!inUse) await db.categories.delete(id);
