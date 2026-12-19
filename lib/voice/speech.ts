@@ -14,7 +14,7 @@ export type SpeechErrorCode =
 
 export interface ListenOptions {
   lang?: string; // 'en-IN' (default) | 'ur-PK' | any BCP-47
-  silenceMs?: number; // auto-stop after this much silence once something was heard (default 1800)
+  silenceMs?: number; // auto-stop after this much silence once something was heard (default 2500)
   noSpeechMs?: number; // give up if nothing heard (default 7000)
   maxMs?: number; // hard cap (default 30000)
   onStart?: () => void;
@@ -98,7 +98,7 @@ function mapError(err: string): SpeechErrorCode {
 /** Start listening. Returns a handle; callbacks deliver interim text, final text, and clean error codes. */
 export function startListening(opts: ListenOptions = {}): ListenHandle {
   const Ctor = getCtor();
-  const silenceMs = opts.silenceMs ?? 1800;
+  const silenceMs = opts.silenceMs ?? 2500;
   const noSpeechMs = opts.noSpeechMs ?? 7000;
   const maxMs = opts.maxMs ?? 30000;
   let ended = false;
@@ -132,6 +132,14 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
   rec.maxAlternatives = 3;
 
   let text = '';
+  // Browsers (Android Chrome above all) end recognition at the first short pause. While the user is
+  // still inside the silence window we restart and keep what was said, so a long multi-entry
+  // sentence is heard in full.
+  let committed = '';
+  let stopping = false;
+  let lastHeardAt = 0;
+  let restarts = 0;
+  const startedAt = Date.now();
   let alternatives: string[] = [];
   let heard = false;
   let dropped = false;
@@ -142,10 +150,12 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
     silenceTimer = setTimeout(() => safeStop(), silenceMs);
   };
   const safeStop = () => {
+    stopping = true;
     try { rec.stop(); } catch { /* already stopped */ }
   };
 
   rec.onstart = () => {
+    if (restarts > 0) return; // a silent restart: timers are already running
     opts.onStart?.();
     noSpeechTimer = setTimeout(() => {
       if (!heard) {
@@ -162,10 +172,11 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
     // rebuild from all results: robust against duplicated / revised segments
     const parts: string[] = [];
     for (let i = 0; i < e.results.length; i++) parts.push(e.results[i][0]?.transcript ?? '');
-    text = parts.join(' ').replace(/\s+/g, ' ').trim();
+    lastHeardAt = Date.now();
+    text = `${committed} ${parts.join(' ')}`.replace(/\s+/g, ' ').trim();
     const last = e.results[e.results.length - 1];
     if (last && last.length > 1) {
-      const head = parts.slice(0, -1).join(' ');
+      const head = `${committed} ${parts.slice(0, -1).join(' ')}`;
       alternatives = [];
       for (let k = 1; k < last.length; k++) alternatives.push(`${head} ${last[k].transcript}`.replace(/\s+/g, ' ').trim());
     }
@@ -174,12 +185,28 @@ export function startListening(opts: ListenOptions = {}): ListenHandle {
   };
   rec.onerror = (e) => {
     const code = mapError(e.error);
+    if (code === 'no-speech' && restarts > 0) return; // pause after a restart: onend decides
     if (code === 'aborted' && (dropped || errored)) return;
     if (code === 'no-speech' && text) return; // we still have text; deliver it
     errored = true;
     opts.onError?.(code, speechErrorMessage(code));
   };
   rec.onend = () => {
+    const keepGoing =
+      !stopping && !dropped && !errored && heard &&
+      Date.now() - lastHeardAt < silenceMs &&
+      Date.now() - startedAt < maxMs &&
+      restarts < 20;
+    if (keepGoing) {
+      committed = text;
+      restarts++;
+      try {
+        rec.start();
+        return;
+      } catch {
+        /* could not restart: deliver what we have */
+      }
+    }
     if (!dropped && !errored && text) opts.onFinal?.(text, alternatives);
     else if (!dropped && !errored && !text) opts.onError?.('no-speech', speechErrorMessage('no-speech'));
     finish();

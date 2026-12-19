@@ -1,10 +1,11 @@
 'use client';
 
-// One entry row: tap = edit, long-press = select, swipe left = delete, swipe right = duplicate to today.
+// One entry row: tap = edit, long-press = select, swipe left = reveal Edit + Delete (row stays open),
+// swipe right = duplicate to today.
 // Gestures use pointer events with touch-action: pan-y so vertical scrolling stays native.
 
-import React, { memo, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, Copy, Paperclip, Trash2 } from 'lucide-react';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { ArrowLeftRight, Check, Copy, Paperclip, Pencil, Trash2 } from 'lucide-react';
 import { DynamicIcon } from '@/lib/icons';
 import type { Account, Category, Transaction } from '@/lib/types';
 import { Amount } from './helpers';
@@ -12,6 +13,9 @@ import { displayName } from '@/lib/categories';
 
 const LONG_PRESS_MS = 450;
 const SWIPE_TRIGGER = 88;
+const ACTIONS_W = 152; // width of the revealed Edit + Delete buttons
+const OPEN_AT = 56; // drag this far left and the row stays open
+const OPEN_EVENT = 'hf:row-open'; // only one row open at a time
 
 export interface TxRowProps {
   tx: Transaction;
@@ -26,7 +30,7 @@ export interface TxRowProps {
   onToggle: (tx: Transaction) => void;
   onSwipeDelete: (tx: Transaction) => void;
   onSwipeDuplicate: (tx: Transaction) => void;
-  labels: { delete: string; duplicate: string; transfer: string; rowHint: string };
+  labels: { delete: string; duplicate: string; transfer: string; rowHint: string; edit?: string };
 }
 
 function TxRowImpl({
@@ -50,6 +54,31 @@ function TxRowImpl({
   const mode = useRef<'none' | 'h' | 'v'>('none');
   const timer = useRef<number | null>(null);
   const suppressClick = useRef(false);
+  const [open, setOpen] = useState(false);
+  const base = open ? -ACTIONS_W : 0;
+
+  const close = () => {
+    setAnimating(true);
+    setDx(0);
+    setOpen(false);
+  };
+
+  // close this row when another row opens, or on any tap outside it
+  useEffect(() => {
+    if (!open) return;
+    const onOther = (e: Event) => {
+      if ((e as CustomEvent).detail !== tx.id) close();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element)?.closest?.(`[data-tx-row="${tx.id}"]`)) close();
+    };
+    window.addEventListener(OPEN_EVENT, onOther);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener(OPEN_EVENT, onOther);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [open, tx.id]);
 
   const clearTimer = () => {
     if (timer.current != null) {
@@ -101,7 +130,7 @@ function TxRowImpl({
     }
     if (mode.current === 'h') {
       setAnimating(false);
-      setDx(Math.max(-140, Math.min(140, mx)));
+      setDx(Math.max(-ACTIONS_W - 24, Math.min(140, base + mx)));
     }
   };
 
@@ -114,14 +143,27 @@ function TxRowImpl({
     suppressClick.current = true;
     const d = dx;
     setAnimating(true);
+    if (d <= -OPEN_AT) {
+      // stay open, showing Edit + Delete
+      setDx(-ACTIONS_W);
+      if (!open) {
+        setOpen(true);
+        window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: tx.id }));
+      }
+      return;
+    }
     setDx(0);
-    if (d <= -SWIPE_TRIGGER) onSwipeDelete(tx);
-    else if (d >= SWIPE_TRIGGER) onSwipeDuplicate(tx);
+    setOpen(false);
+    if (!open && d >= SWIPE_TRIGGER) onSwipeDuplicate(tx);
   };
 
   const onClick = () => {
     if (suppressClick.current) {
       suppressClick.current = false;
+      return;
+    }
+    if (open) {
+      close();
       return;
     }
     if (selecting) onToggle(tx);
@@ -141,13 +183,40 @@ function TxRowImpl({
   const isTransfer = tx.type === 'transfer';
   const sub = isTransfer
     ? `${account?.name ?? ''} → ${toAccount?.name ?? ''}`
-    : [category?.name, account?.name].filter(Boolean).join(' · ');
+    : [category ? displayName(category) : '', account?.name].filter(Boolean).join(' · ');
   const color = isTransfer ? '#64748b' : category?.color || '#64748b';
 
   return (
-    <div className="relative overflow-hidden" data-tx-row>
-      {/* swipe backgrounds (physical sides on purpose: left = delete, right = duplicate) */}
-      {dx !== 0 && (
+    <div className="relative overflow-hidden" data-tx-row={tx.id}>
+      {/* left swipe: Edit + Delete buttons sit behind the row's right edge */}
+      {dx < 0 && (
+        <div className="absolute inset-y-0 right-0 flex" style={{ width: ACTIONS_W }}>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onTap(tx);
+            }}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 bg-slate-600 text-white text-[12px] font-semibold active:bg-slate-700"
+          >
+            <Pencil className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+            {labels.edit ?? 'Edit'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onSwipeDelete(tx);
+            }}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 bg-rose-600 text-white text-[12px] font-semibold active:bg-rose-700"
+          >
+            <Trash2 className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+            {labels.delete}
+          </button>
+        </div>
+      )}
+      {/* right swipe: duplicate */}
+      {dx > 0 && (
         <div className="absolute inset-0 flex items-center justify-between px-5 text-white text-sm font-semibold" aria-hidden="true">
           <span
             className={`flex items-center gap-2 h-full ${dx > 0 ? 'opacity-100' : 'opacity-0'}`}
@@ -155,12 +224,7 @@ function TxRowImpl({
           >
             <Copy className="w-5 h-5" strokeWidth={1.75} /> {labels.duplicate}
           </span>
-          <span
-            className={`flex items-center justify-end gap-2 h-full ${dx < 0 ? 'opacity-100' : 'opacity-0'}`}
-            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, background: '#e11d48', paddingRight: 20 }}
-          >
-            {labels.delete} <Trash2 className="w-5 h-5" strokeWidth={1.75} />
-          </span>
+
         </div>
       )}
       <div

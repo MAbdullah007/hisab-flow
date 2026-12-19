@@ -4,7 +4,7 @@
 // (never deleted, so old entries keep their category); the user's own categories can be deleted safely.
 
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, CornerDownRight, EyeOff, Plus } from 'lucide-react';
+import { ChevronRight, CircleMinus, CirclePlus, CornerDownRight, EyeOff, Plus } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { childrenOf, displayName, rootsOf, sortCategories } from '@/lib/categories';
 import { db } from '@/lib/db';
@@ -38,11 +38,27 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
     return roots.map((r) => ({ root: r, subs: childrenOf(r.id, data.categories, true) }));
   }, [data.categories, type]);
 
+  // one-tap remove (−) / bring back (+) right on the list: built-ins are hidden, the user's own are deleted
+  const quickRemove = async (c: Category) => {
+    if (c.key) {
+      const hidden = !c.hidden;
+      const ok = await tryWrite(() => db.categories.update(c.id!, { hidden }), t('common.saveFailed'));
+      if (ok) toast(t(hidden ? 'more.catHiddenToast' : 'more.catShownToast', { name: displayName(c, lang) }), { kind: 'success' });
+      return;
+    }
+    if (childrenOf(c.id, data.categories, true).length) {
+      toastError(t('more.catHasSubs'));
+      return;
+    }
+    await deleteCategorySafely(c, data.categories);
+  };
+
   const row = (c: Category, sub: boolean, n: number) => (
+    <div className="flex items-center gap-1">
     <button
       type="button"
       onClick={() => setEdit(c)}
-      className={`flex w-full items-center gap-3 text-start ${sub ? 'min-h-11 py-1 ps-6' : 'min-h-14 py-2'} ${c.hidden ? 'opacity-55' : ''}`}
+      className={`flex min-w-0 flex-1 items-center gap-3 text-start ${sub ? 'min-h-11 py-1 ps-6' : 'min-h-14 py-2'} ${c.hidden ? 'opacity-55' : ''}`}
     >
       {sub ? (
         <CornerDownRight className="h-4 w-4 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={1.75} aria-hidden="true" />
@@ -61,6 +77,17 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
       <span className={`${smallCls} ${mutedCls}`}>{t('more.entriesCount', { n })}</span>
       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={1.75} aria-hidden="true" />
     </button>
+      <button
+        type="button"
+        onClick={() => void quickRemove(c)}
+        aria-label={`${c.hidden ? t('more.catUnhide') : c.key ? t('more.catHide') : t('common.delete')}: ${displayName(c, lang)}`}
+        className={`grid h-11 w-11 shrink-0 place-items-center rounded-full active:scale-95 ${
+          c.hidden ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'
+        }`}
+      >
+        {c.hidden ? <CirclePlus className="h-6 w-6" strokeWidth={1.75} /> : <CircleMinus className="h-6 w-6" strokeWidth={1.75} />}
+      </button>
+    </div>
   );
 
   return (

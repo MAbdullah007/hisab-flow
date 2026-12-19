@@ -98,6 +98,7 @@ export function DayList({
       duplicate: t('home.duplicate'),
       transfer: t('common.transfer'),
       rowHint: t('home.rowHint'),
+      edit: t('common.edit'),
     }),
     [t]
   );

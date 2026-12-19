@@ -76,22 +76,25 @@ export function HeroCard({ data, preview, month }: { data: AppData; preview: Hom
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-slate-600 dark:text-slate-300">
-        {current && (
-          <>
-            <span>
-              {t('common.thisMonth')} <Amount className="font-semibold text-slate-900 dark:text-white">{m.money(stats.expense)}</Amount>{' '}
-              {t('home.spentWord')}
-            </span>
-            {stats.income > 0 && <span aria-hidden="true">·</span>}
-          </>
-        )}
-        {stats.income > 0 && (
-          <span>
-            <Amount className="font-semibold text-emerald-600 dark:text-emerald-400">{m.money(stats.income)}</Amount>{' '}
-            {t('home.earnedWord')}
-          </span>
-        )}
+      {/* Income · Expense · Balance for the month, always side by side */}
+      <div className="mt-4 grid grid-cols-3 gap-2" aria-label={t('common.thisMonth')}>
+        {[
+          { k: 'income', v: stats.income, c: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40' },
+          { k: 'expense', v: stats.expense, c: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50 dark:bg-rose-950/40' },
+          {
+            k: 'balance',
+            v: stats.income - stats.expense,
+            c: stats.income - stats.expense < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white',
+            bg: 'bg-slate-50 dark:bg-slate-800/60',
+          },
+        ].map((x) => (
+          <div key={x.k} className={`min-w-0 rounded-2xl px-2.5 py-2 ${x.bg}`}>
+            <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">{t(`common.${x.k}`)}</div>
+            <Amount className={`block truncate text-[15px] font-bold ${x.c}`}>
+              {Math.abs(x.v) >= 1e6 ? m.compact(x.v) : m.money(x.v)}
+            </Amount>
+          </div>
+        ))}
       </div>
 
       {current && budget > 0 && data.ready && (
