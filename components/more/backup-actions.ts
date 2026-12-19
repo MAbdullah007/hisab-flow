@@ -1,0 +1,185 @@
+// Backup / export / restore / reset flows (UI-C). Reuses lib/excel.ts (core agent) and keeps its
+// confirm + safety-backup-before-restore behaviour. Every flow catches errors and toasts.
+
+import { db } from '@/lib/db';
+import {
+  buildFullJsonBackup,
+  exportFullJsonBackup,
+  exportToCSV,
+  exportToExcel,
+  importFromSpreadsheet,
+  readBackupFile,
+  restoreFullJsonBackup,
+} from '@/lib/excel';
+import { translate } from '@/lib/i18n';
+import type { AppSettings } from '@/lib/types';
+import { confirmSheet } from '@/lib/ui/confirm';
+import { clearLocalState } from '@/lib/ui/snapshot';
+import { toast, toastError } from '@/lib/ui/toast';
+
+const tr = (k: string, v?: Record<string, string | number>) => translate(k, v);
+
+async function markBackedUp(settings: AppSettings) {
+  try {
+    const id = settings.id ?? (await db.settings.toCollection().first())?.id;
+    if (id != null) await db.settings.update(id, { lastBackupAt: Date.now(), entriesSinceBackup: 0 });
+  } catch (err) {
+    console.warn('[HisabFlow] could not store backup time', err);
+  }
+}
+
+export function canShareFiles(): boolean {
+  try {
+    if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function' || typeof File === 'undefined') return false;
+    const probe = new File(['{}'], 'x.json', { type: 'application/json' });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+/** JSON backup: Web Share (WhatsApp / Drive / Gmail) when possible, else download. Returns true on success. */
+export async function takeBackup(settings: AppSettings, mode: 'auto' | 'download' = 'auto'): Promise<boolean> {
+  try {
+    if (mode === 'auto' && canShareFiles()) {
+      const { blob, filename } = await buildFullJsonBackup();
+      const file = new File([blob], filename, { type: 'application/json' });
+      try {
+        await navigator.share({ files: [file], title: 'HisabFlow backup' });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return false; // user closed the share sheet
+        await exportFullJsonBackup();
+      }
+    } else {
+      await exportFullJsonBackup();
+    }
+    await markBackedUp(settings);
+    toast(tr('more.backupDone'), { kind: 'success' });
+    return true;
+  } catch (err) {
+    console.warn('[HisabFlow] backup failed', err);
+    toastError(tr('more.backupFailed'));
+    return false;
+  }
+}
+
+export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv'): Promise<void> {
+  try {
+    if (kind === 'xlsx') await exportToExcel(settings.currency || 'Rs');
+    else await exportToCSV();
+    toast(tr('more.exportDone'), { kind: 'success' });
+  } catch (err) {
+    console.warn('[HisabFlow] export failed', err);
+    toastError(tr('more.exportFailed'));
+  }
+}
+
+export async function runImport(file: File): Promise<void> {
+  try {
+    const res = await importFromSpreadsheet(file);
+    toast(tr('more.importDone', { n: res.imported, skipped: res.skipped }), { kind: 'success', duration: 4500 });
+  } catch (err) {
+    console.warn('[HisabFlow] import failed', err);
+    toastError(tr('more.importFailed'));
+  }
+}
+
+export async function runRestore(file: File): Promise<void> {
+  let backup;
+  try {
+    backup = await readBackupFile(file);
+  } catch (err) {
+    toastError(err instanceof Error ? err.message : tr('more.restoreBadFile'));
+    return;
+  }
+  const d = backup.data;
+  let when = '';
+  try {
+    when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString() : '';
+  } catch {
+    when = backup.exportedAt;
+  }
+  const ok = await confirmSheet({
+    title: tr('more.restoreConfirmTitle'),
+    message: tr('more.restoreConfirmBody', {
+      entries: d.transactions.length,
+      accounts: d.accounts.length,
+      cats: d.categories.length,
+      when: when || '—',
+    }),
+    confirmLabel: tr('more.restore'),
+    cancelLabel: tr('common.cancel'),
+    tone: 'danger',
+  });
+  if (!ok) return;
+  try {
+    await exportFullJsonBackup('hisabflow-safety-before-restore');
+  } catch {
+    toastError(tr('more.safetyFailed'));
+    return;
+  }
+  try {
+    const res = await restoreFullJsonBackup(backup);
+    toast(tr('more.restoreDone', { n: res.imported }), { kind: 'success', duration: 5000 });
+  } catch (err) {
+    console.warn('[HisabFlow] restore failed', err);
+    toastError(tr('more.restoreFailed'));
+  }
+}
+
+/** Reset app: type-to-confirm, safety backup, wipe every table + local state, reload. */
+export async function resetApp(): Promise<void> {
+  const word = tr('more.resetWord');
+  const ok = await confirmSheet({
+    title: tr('more.resetConfirmTitle'),
+    message: tr('more.resetConfirmBody', { word }),
+    confirmLabel: tr('more.resetApp'),
+    cancelLabel: tr('common.cancel'),
+    tone: 'danger',
+    typeToConfirm: word,
+  });
+  if (!ok) return;
+  try {
+    await exportFullJsonBackup('hisabflow-before-reset');
+  } catch {
+    toastError(tr('more.safetyFailed'));
+    return;
+  }
+  try {
+    await db.transaction('rw', db.tables, async () => {
+      await Promise.all(db.tables.map((tb) => tb.clear()));
+    });
+    clearLocalState();
+    try {
+      // tips "seen" flags etc.; keep the chosen language
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('hf:') && k !== 'hf:lang') keys.push(k);
+      }
+      keys.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* storage blocked: nothing to clear */
+    }
+    toast(tr('more.resetDone'), { kind: 'success' });
+    window.setTimeout(() => window.location.reload(), 600);
+  } catch (err) {
+    console.warn('[HisabFlow] reset failed', err);
+    toastError(tr('more.resetFailed'));
+  }
+}
+
+/** "3 din pehle" style label. */
+export function agoLabel(ts: number | undefined): string {
+  if (!ts) return tr('more.neverBackedUp');
+  const days = Math.floor((Date.now() - ts) / 86_400_000);
+  if (days <= 0) return tr('more.backupToday');
+  if (days === 1) return tr('more.backupYesterday');
+  return tr('more.backupDaysAgo', { n: days });
+}
+
+/** Backup due: never taken, older than 14 days, or 50+ new entries. */
+export function isBackupStale(settings: AppSettings): boolean {
+  const since = settings.entriesSinceBackup ?? 0;
+  return !settings.lastBackupAt || Date.now() - settings.lastBackupAt > 14 * 86_400_000 || since >= 50;
+}

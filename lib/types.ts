@@ -42,6 +42,8 @@ export interface Budget {
   id?: number;
   categoryId: number | null; // null = overall monthly budget
   amount: number;
+  /** v3 (additive): carry last month's unspent (or overspent) amount into this month */
+  rollover?: boolean;
 }
 
 export interface DebtRecord {
@@ -53,6 +55,8 @@ export interface DebtRecord {
   note: string;
   date: string;
   settled: boolean;
+  /** v3 (additive): dated repayments for the chat-style ledger. Sum may be < paidAmount for old records. */
+  payments?: { amount: number; date: string }[];
 }
 
 export interface RecurringRule {

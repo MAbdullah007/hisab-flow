@@ -4,8 +4,10 @@ import { localDate } from './date';
 import type {
   Account,
   AppSettings,
+  Bill,
   Budget,
   Category,
+  Committee,
   DebtRecord,
   ReceiptRecord,
   RecurringRule,
@@ -370,6 +372,9 @@ export interface BackupData {
   recurring: RecurringRule[];
   settings?: AppSettings[];
   receipts?: ReceiptRecord[];
+  /** v3 (optional so older backups still load) */
+  bills?: Bill[];
+  committees?: Committee[];
 }
 
 export interface BackupFile {
@@ -378,9 +383,11 @@ export interface BackupFile {
   data: BackupData;
 }
 
-/** Download a full JSON backup. `filenamePrefix` lets the restore flow save a safety copy. */
-export async function exportFullJsonBackup(filenamePrefix = 'hisabflow-backup'): Promise<void> {
-  const [transactions, categories, accounts, budgets, debts, recurring, settings, receipts] =
+/** Build the full JSON backup in memory (used by download and by Web Share). */
+export async function buildFullJsonBackup(
+  filenamePrefix = 'hisabflow-backup'
+): Promise<{ blob: Blob; filename: string; count: number }> {
+  const [transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees] =
     await Promise.all([
       db.transactions.toArray(),
       db.categories.toArray(),
@@ -390,18 +397,27 @@ export async function exportFullJsonBackup(filenamePrefix = 'hisabflow-backup'):
       db.recurring.toArray(),
       db.settings.toArray(),
       db.receipts.toArray(),
+      db.bills.toArray(),
+      db.committees.toArray(),
     ]);
 
   const payload: BackupFile = {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
-    data: { transactions, categories, accounts, budgets, debts, recurring, settings, receipts },
+    data: { transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees },
   };
   const blob = new Blob([JSON.stringify(payload)], {
     type: 'application/json',
   });
   const stamp = `${localDate()}-${String(Date.now()).slice(-6)}`;
-  downloadBlob(blob, `${typeof filenamePrefix === 'string' ? filenamePrefix : 'hisabflow-backup'}-${stamp}.json`);
+  const prefix = typeof filenamePrefix === 'string' ? filenamePrefix : 'hisabflow-backup';
+  return { blob, filename: `${prefix}-${stamp}.json`, count: transactions.length };
+}
+
+/** Download a full JSON backup. `filenamePrefix` lets the restore flow save a safety copy. */
+export async function exportFullJsonBackup(filenamePrefix = 'hisabflow-backup'): Promise<void> {
+  const { blob, filename } = await buildFullJsonBackup(filenamePrefix);
+  downloadBlob(blob, filename);
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
@@ -456,6 +472,9 @@ export async function readBackupFile(file: File): Promise<BackupFile> {
       debts: arr(d.debts) as DebtRecord[],
       recurring: arr(d.recurring) as RecurringRule[],
       receipts: arr(d.receipts) as ReceiptRecord[],
+      // only present in v3+ backups; undefined = keep this phone's bills/committees
+      bills: Array.isArray(d.bills) ? (d.bills as Bill[]) : undefined,
+      committees: Array.isArray(d.committees) ? (d.committees as Committee[]) : undefined,
     },
   };
 }
@@ -477,8 +496,16 @@ export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ impor
 
   await db.transaction(
     'rw',
-    [db.transactions, db.categories, db.accounts, db.budgets, db.debts, db.recurring, db.receipts],
+    [db.transactions, db.categories, db.accounts, db.budgets, db.debts, db.recurring, db.receipts, db.bills, db.committees],
     async () => {
+      if (d.bills) {
+        await db.bills.clear();
+        if (d.bills.length) await db.bills.bulkAdd(d.bills);
+      }
+      if (d.committees) {
+        await db.committees.clear();
+        if (d.committees.length) await db.committees.bulkAdd(d.committees);
+      }
       await Promise.all([
         db.transactions.clear(),
         db.categories.clear(),

@@ -1,0 +1,242 @@
+'use client';
+
+// More hub (UI-C): grid of tiles, each with a live number + one-line subtitle, and the sub-pages.
+// Contract: export function MoreView(p: { data: AppData; initialPage?: MorePage }); export type MorePage.
+
+import React, { useMemo, useState } from 'react';
+import {
+  CalendarClock,
+  ChevronRight,
+  DatabaseBackup,
+  HandCoins,
+  Landmark,
+  LifeBuoy,
+  QrCode,
+  Receipt,
+  Settings,
+  Target,
+  Users,
+} from 'lucide-react';
+import type { AppData } from '@/lib/app-data';
+import { localMonth } from '@/lib/date';
+import { useT } from '@/lib/i18n';
+import { AccountsPage, netWorth } from './AccountsPage';
+import { BackupPage } from './BackupPage';
+import { BillsPage, billStatus } from './BillsPage';
+import { BudgetsPage, computeBudgets } from './BudgetsPage';
+import { CommitteePage, committeeInfo } from './CommitteePage';
+import { RegularPage } from './RegularPage';
+import { UdhaarPage, udhaarTotals } from './UdhaarPage';
+import { agoLabel, isBackupStale } from './backup-actions';
+import { Card, money, mutedCls, smallCls } from './ui';
+import { HelpPage } from '@/components/help/HelpPage';
+import { LanguagePicker, SettingsPage } from '@/components/settings/SettingsPage';
+
+export type MorePage = 'hub' | 'budgets' | 'accounts' | 'udhaar' | 'bills' | 'committee' | 'regular' | 'backup' | 'settings' | 'help';
+
+interface Tile {
+  id: Exclude<MorePage, 'hub'>;
+  icon: React.ReactNode;
+  title: string;
+  value: string;
+  sub: string;
+  tone?: 'alert' | 'good';
+}
+
+export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initialPage?: MorePage }) {
+  const t = useT();
+  const [page, setPage] = useState<MorePage>(initialPage);
+  const [helpFocus, setHelpFocus] = useState<'share' | undefined>(undefined);
+  // follow the shell when it deep-links into a page (smart cards), without an effect
+  const [lastInitial, setLastInitial] = useState(initialPage);
+  if (initialPage !== lastInitial) {
+    setLastInitial(initialPage);
+    setPage(initialPage);
+  }
+
+  const go = (p: MorePage) => {
+    setPage(p);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+  };
+  const back = () => {
+    setHelpFocus(undefined);
+    go('hub');
+  };
+
+  const tiles = useMemo<Tile[]>(() => {
+    const s = data.settings;
+    const month = localMonth();
+    const m = (n: number) => money(s, n, { compact: true });
+
+    const budgets = computeBudgets(data, month);
+    const overall = budgets.find((b) => b.budget.categoryId == null);
+    const over = budgets.filter((b) => b.pct > 1).length;
+
+    const ud = udhaarTotals(data.debts);
+    const activeBills = data.bills.filter((b) => b.active !== false);
+    const st = activeBills.map((b) => billStatus(b, month));
+    const overdue = st.filter((x) => x.kind === 'overdue').length;
+    const due = st.filter((x) => x.kind !== 'paid').length;
+
+    const comms = data.committees.filter((c) => c.active !== false);
+    const commDue = comms.filter((c) => committeeInfo(c, month).dueThisMonth).length;
+    const nextTurn = comms
+      .map((c) => committeeInfo(c, month).payoutIn)
+      .filter((n): n is number => n != null && n >= 0)
+      .sort((a, b) => a - b)[0];
+
+    const autoCount = data.recurring.filter((r) => r.autoAdd === true).length;
+    const since = s.entriesSinceBackup ?? 0;
+    const backupStale = data.transactions.length > 0 && isBackupStale(s);
+
+    return [
+      {
+        id: 'budgets',
+        icon: <Target className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.budgetsTitle'),
+        value: overall ? t('more.pctUsed', { pct: Math.round(overall.pct * 100) }) : budgets.length ? t('more.nLimits', { n: budgets.length }) : t('more.setIt'),
+        sub: over ? t('more.overCount', { n: over }) : t('more.budgetsTileSub'),
+        tone: over ? 'alert' : undefined,
+      },
+      {
+        id: 'accounts',
+        icon: <Landmark className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.accountsTitle'),
+        value: m(netWorth(data)),
+        sub: t('more.accountsTileSub', { n: data.accounts.length }),
+      },
+      {
+        id: 'udhaar',
+        icon: <HandCoins className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.udhaarTitle'),
+        value: ud.lena || ud.dena ? `${t('more.lena')} ${m(ud.lena)}` : t('more.barabar'),
+        sub: ud.dena ? `${t('more.dena')} ${m(ud.dena)}` : t('more.udhaarTileSub'),
+        tone: ud.lena ? 'good' : undefined,
+      },
+      {
+        id: 'bills',
+        icon: <Receipt className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.billsTitle'),
+        value: activeBills.length ? (due ? t('more.nDue', { n: due }) : t('more.allPaid')) : t('more.addIt'),
+        sub: overdue ? t('more.nOverdue', { n: overdue }) : t('more.billsTileSub'),
+        tone: overdue ? 'alert' : undefined,
+      },
+      {
+        id: 'committee',
+        icon: <Users className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.committeeTitle'),
+        value: comms.length ? (commDue ? t('more.nDue', { n: commDue }) : t('more.nActive', { n: comms.length })) : t('more.addIt'),
+        sub: nextTurn === 0 ? t('more.turnThisMonth') : nextTurn != null ? t('more.turnInN', { n: nextTurn }) : t('more.committeeTileSub'),
+        tone: nextTurn === 0 ? 'good' : undefined,
+      },
+      {
+        id: 'regular',
+        icon: <CalendarClock className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.regularTitle'),
+        value: data.recurring.length ? t('more.nRules', { n: data.recurring.length }) : t('more.addIt'),
+        sub: autoCount ? t('more.nAuto', { n: autoCount }) : t('more.regularTileSub'),
+      },
+      {
+        id: 'backup',
+        icon: <DatabaseBackup className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.backupTitle'),
+        value: agoLabel(s.lastBackupAt),
+        sub: since ? t('more.newSinceBackup', { n: since }) : t('more.backupTileSub'),
+        tone: backupStale ? 'alert' : undefined,
+      },
+      {
+        id: 'settings',
+        icon: <Settings className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.settingsTitle'),
+        value: s.pinHash ? t('more.pinIsOnShort') : t('more.pinIsOffShort'),
+        sub: t('more.settingsTileSub'),
+      },
+      {
+        id: 'help',
+        icon: <LifeBuoy className="h-5 w-5" strokeWidth={1.75} />,
+        title: t('more.helpTitle'),
+        value: t('more.helpTileValue'),
+        sub: t('more.helpTileSub'),
+      },
+    ];
+  }, [data, t]);
+
+  switch (page) {
+    case 'budgets':
+      return <BudgetsPage data={data} onBack={back} />;
+    case 'accounts':
+      return <AccountsPage data={data} onBack={back} />;
+    case 'udhaar':
+      return <UdhaarPage data={data} onBack={back} />;
+    case 'bills':
+      return <BillsPage data={data} onBack={back} />;
+    case 'committee':
+      return <CommitteePage data={data} onBack={back} />;
+    case 'regular':
+      return <RegularPage data={data} onBack={back} />;
+    case 'backup':
+      return <BackupPage data={data} onBack={back} />;
+    case 'settings':
+      return <SettingsPage data={data} onBack={back} />;
+    case 'help':
+      return <HelpPage onBack={back} focus={helpFocus} />;
+  }
+
+  return (
+    <div>
+      <div className="pb-3">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t('more.hubTitle')}</h1>
+        <p className={`${smallCls} ${mutedCls}`}>{t('more.hubSub')}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {tiles.map((tile) => (
+          <button
+            key={tile.id}
+            type="button"
+            onClick={() => go(tile.id)}
+            className="flex min-h-[8.5rem] flex-col rounded-[22px] border border-slate-200 bg-white p-4 text-start transition active:scale-[0.98] hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+          >
+            <span className="flex items-center justify-between">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">{tile.icon}</span>
+              {tile.tone === 'alert' && <span className="h-2.5 w-2.5 rounded-full bg-red-600" aria-hidden="true" />}
+            </span>
+            <span className="mt-3 block text-sm font-medium text-slate-700 dark:text-slate-300">{tile.title}</span>
+            <span
+              dir="auto"
+              className={`block truncate text-[1.0625rem] font-semibold tabular-nums ${
+                tile.tone === 'good' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'
+              }`}
+            >
+              {tile.value}
+            </span>
+            <span className={`mt-0.5 line-clamp-2 block ${smallCls} ${tile.tone === 'alert' ? 'font-medium text-red-700 dark:text-red-400' : mutedCls}`}>{tile.sub}</span>
+          </button>
+        ))}
+      </div>
+
+      <Card className="mt-4 p-4">
+        <div className="mb-2.5 text-sm font-medium text-slate-800 dark:text-slate-200">{t('more.language')}</div>
+        <LanguagePicker />
+      </Card>
+
+      <button
+        type="button"
+        onClick={() => {
+          setHelpFocus('share');
+          go('help');
+        }}
+        className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-[22px] border border-slate-200 bg-white px-4 py-3 text-start dark:border-slate-800 dark:bg-slate-900"
+      >
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <QrCode className="h-5 w-5" strokeWidth={1.75} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{t('more.shareTitle')}</span>
+          <span className={`block ${smallCls} ${mutedCls}`}>{t('more.shareSub')}</span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-slate-500 rtl:-scale-x-100" strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      <p className={`px-1 pb-4 pt-4 text-center ${smallCls} ${mutedCls}`}>{t('common.offlineReady')}</p>
+    </div>
+  );
+}
