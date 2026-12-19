@@ -636,7 +636,25 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       open
       onClose={onClose}
       ariaLabel={sheetLabel}
-      footer={<Keypad onKey={onKey} onSubmit={() => void submit()} submitLabel={isEdit ? t('add.update') : t('common.saveEntry')} busy={busy} />}
+      footer={
+        <>
+          {/* switch to voice right above the keypad, where the thumb already is */}
+          {!isEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                haptic('tap');
+                setView('voice');
+              }}
+              className="mb-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
+            >
+              <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+              {t('add.speak')}
+            </button>
+          )}
+          <Keypad onKey={onKey} onSubmit={() => void submit()} submitLabel={isEdit ? t('add.update') : t('common.saveEntry')} busy={busy} />
+        </>
+      }
     >
       {/* edit actions (edit mode only) */}
       {isEdit && (
@@ -681,17 +699,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             <span className={bigSize}>{bigText}</span>
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            haptic('tap');
-            setView('voice');
-          }}
-          aria-label={t('add.speak')}
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700 active:scale-95 active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
-        >
-          <Mic className="h-6 w-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </button>
         {!isEdit && (
         <button
           type="button"

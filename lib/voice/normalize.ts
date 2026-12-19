@@ -57,6 +57,12 @@ const URDU_WORDS: Record<string, string> = {
   'سب': 'sab', 'ساری': 'saari', 'سارے': 'saare', 'تمام': 'tamam', 'اندر': 'andar', 'اس': 'is', 'فوڈ': 'food',
   'ٹرانسپورٹ': 'transport', 'جم': 'gym', 'پمپ': 'pump', 'کڑاہی': 'karahi', 'کڑھائی': 'karahi', 'پلاؤ': 'pulao',
   'قورمہ': 'qorma', 'نہاری': 'nihari', 'حلیم': 'haleem', 'کباب': 'kabab', 'تکہ': 'tikka',
+  // price / amount talk
+  'قیمت': 'kimat', 'کیمت': 'kimat', 'قیمتیں': 'kimat', 'ریٹ': 'rate', 'پرائس': 'price', 'ٹوٹل': 'total', 'کل رقم': 'total',
+  'رقم': 'raqam', 'اتنی': 'itni', 'اتنا': 'itna', 'اتنے': 'itne', 'تقریباً': 'takreeban', 'تقریبا': 'takreeban',
+  'لگے': 'lage', 'لگا': 'laga', 'لگی': 'lagi', 'ہوا': 'hua', 'ہوئی': 'hui', 'ہوئے': 'hue', 'آیا': 'aaya', 'صرف': 'sirf',
+  'ڈلوایا': 'dalwaya', 'ڈلوائے': 'dalwaye', 'ڈلوائی': 'dalwai', 'ڈالا': 'dala', 'ڈالے': 'dale', 'بھروایا': 'bharwaya',
+  'سنو': 'suno', 'بس': 'bas', 'یار': 'yaar', 'بھائی': 'bhai', 'اچھا': 'acha', 'ہاں': 'haan', 'مطلب': 'matlab', 'خرچہ': 'kharcha',
   'نائی': 'naai', 'حجام': 'barber', 'کٹنگ': 'cutting', 'ریچارج': 'recharge', 'پیکج': 'package', 'فیسیں': 'fees',
 };
 
@@ -93,7 +99,10 @@ const DEVA_WORDS: Record<string, string> = {
   'कैटेगरी': 'category', 'कैटिगरी': 'category', 'केटेगरी': 'category', 'बनाओ': 'banao', 'बना': 'bana', 'नई': 'nayi',
   'हटा': 'hata', 'हटाओ': 'hatao', 'नाम': 'naam', 'बदल': 'badal', 'रख': 'rakh', 'शिफ्ट': 'shift', 'एंट्री': 'entry',
   'एंट्रीज': 'entries', 'सब': 'sab', 'सारी': 'saari', 'फूड': 'food', 'इस': 'is', 'डाल': 'daal', 'डालो': 'daalo',
-  'वाली': 'wali', 'वाला': 'wala', 'वाले': 'wale', 'पर': 'par', 'पे': 'pe', 'कड़ाही': 'karahi', 'कराही': 'karahi', 'पुलाव': 'pulao', 'कबाब': 'kabab', 'टिक्का': 'tikka', 'निहारी': 'nihari',
+  'कीमत': 'kimat', 'क़ीमत': 'kimat', 'रेट': 'rate', 'प्राइस': 'price', 'टोटल': 'total', 'इतनी': 'itni', 'इतना': 'itna',
+  'इतने': 'itne', 'लगभग': 'lagbhag', 'तकरीबन': 'takreeban', 'लगे': 'lage', 'लगा': 'laga', 'हुआ': 'hua', 'आया': 'aaya',
+  'डलवाया': 'dalwaya', 'डलवाए': 'dalwaye', 'डलवाई': 'dalwai', 'डाला': 'dala', 'भरवाया': 'bharwaya', 'सुनो': 'suno',
+  'सिर्फ': 'sirf', 'यार': 'yaar', 'भाई': 'bhai', 'मतलब': 'matlab', 'वाली': 'wali', 'वाला': 'wala', 'वाले': 'wale', 'पर': 'par', 'पे': 'pe', 'कड़ाही': 'karahi', 'कराही': 'karahi', 'पुलाव': 'pulao', 'कबाब': 'kabab', 'टिक्का': 'tikka', 'निहारी': 'nihari',
 };
 const DEVA_CONS: Record<string, string> = {
   'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n', 'ट': 't',
@@ -351,4 +360,21 @@ export function sameWord(a: string, b: string): boolean {
 
 export function capitalize(s: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+/**
+ * Systematic Roman Urdu spelling variants of a word: ee/i, oo/u, aa/a, k/q, final a/ah, ai/ay/ae, w/v.
+ * Used to widen filler lists ("kimat" -> keemat, qimat, qeemat, kimath ...). Callers filter out real item words.
+ */
+export function spellingVariants(word: string): string[] {
+  const out = new Set<string>([word]);
+  const rules: Array<[RegExp, string]> = [
+    [/ee/g, 'i'], [/i/g, 'ee'], [/oo/g, 'u'], [/u/g, 'oo'], [/aa/g, 'a'], [/k(?!h)/g, 'q'], [/q/g, 'k'],
+    [/a$/, 'ah'], [/ah$/, 'a'], [/ai/g, 'ay'], [/ay/g, 'ai'], [/ae/g, 'ai'], [/ai/g, 'ae'], [/w/g, 'v'], [/v/g, 'w'],
+    [/e$/, 'ay'], [/ay$/, 'e'], [/i$/, 'ee'], [/t$/, 'th'],
+  ];
+  for (let pass = 0; pass < 2; pass++) {
+    for (const v of [...out]) for (const [re, to] of rules) out.add(v.replace(re, to));
+  }
+  return [...out].filter((v) => v.length >= 2);
 }

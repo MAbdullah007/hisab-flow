@@ -5,7 +5,8 @@ import { dateLabel, findDates, isFutureSentence, pickDate, type DateHit } from '
 import { getLearned, titleKey, titleTokens, type Learned } from './learn.ts';
 import { defaultIcon, exactLookup, keysForTerm, mergePlaces, placeOf, properCase } from './lexicon.ts';
 import { categoryByName, categoryWords, findAccounts, lexWord, nameMatch, resolveCategoryName, type AccountHit, type Kind } from './match.ts';
-import { canon, capitalize, dedupeRepeats, phoneticKey, sameWord, tokenize, wordSet } from './normalize.ts';
+import { canon, capitalize, dedupeRepeats, phoneticKey, sameWord, spellingVariants, tokenize, wordSet } from './normalize.ts';
+import { STOP_SRC } from './stoplists.ts';
 import { countWord, CURRENCY_WORDS, findNumbers, UNIT_WORDS, type NumberSpan } from './numbers.ts';
 import { parseCommand } from './commands.ts';
 import { answerQuestion, HELP, langOf, looksLikeQuestion, money } from './question.ts';
@@ -34,6 +35,30 @@ const FILLER = wordSet('kharcha kharch kiye kiya kar kara kari kare karo kardo k
   ' karein krdein kardein kardena kardain kijiye kijye pls plz kindly lekin magar another dobara again' +
   ' uske iske iska iski unka unki unke inka inki inke its' +
   ' hum humlog log wahan wahaan wahan_pe yahan yahaan udhar idhar went go going gye gaye lage lagay lagey there we our hisaab hisab hesab each fi');
+// price / amount talk: "chai ki kimat itni thi 50", "petrol ka rate 280", "sabzi ka total 450" -> never in a title.
+// Spelling variants (ee/i, k/q, aa/a, final h, ai/ay, w/v) come from spellingVariants().
+const PRICE_BASE = 'kimat keemat qeemat qimat kimaat price prices pricing rate rates total totl amount amt raqam rakam ' +
+  'itna itni itne itnay utna utni utne utnay jitna jitni jitne takreeban taqreeban takriban lagbhag approx approximately ' +
+  'about around almost kareeb qareeb kam_o_besh sirf bas only just matlab yaani acha achha accha haan han yaar yar ' +
+  'lagay lage laga lagi lagey hua hue hui huwa huye tha thi the thay worth charges charged charge ' +
+  // talk openers: "acha suno", "dekho yaar", "umm", "so basically"
+  'suno sunain sunen sunna dekho dekhen listen umm um uh uhh hmm so basically actually';
+const PRICE = new Set<string>();
+for (const w of PRICE_BASE.split(' ')) for (const v of spellingVariants(w)) PRICE.add(v);
+for (const w of ['bas', 'han', 'the', 'just', 'only', 'about', 'around']) PRICE.add(w);
+// variants that are real words elsewhere stay out ("rait", "thee" are harmless; "kam" is "less"/"work" and stays out)
+for (const w of ['kam', 'bus', 'tota', 'hoo']) PRICE.delete(w);
+for (const w of PRICE) FILLER.add(w);
+// open stopword lists (see stoplists.ts header), minus anything the lexicon or places know
+let STOP: Set<string> | null = null;
+const STOP_PROTECT = wordSet('computer fire ghar home help interest mill page pages team system research index line card gift game ' +
+  'class school doctor dawai petrol chai doodh bill cab bus rent naam name love dil phone mobile book books cake show tickets ticket');
+function isStop(w: string): boolean {
+  if (!STOP) STOP = new Set(STOP_SRC.split(' '));
+  if (FILLER.has(w) && !CONNECTORS.has(w)) return true;
+  if (!STOP.has(w) || STOP_PROTECT.has(w) || ALNUM.test(w)) return false;
+  return !(exactLookup(w) || placeOf(w) || properCase(w));
+}
 // "750 uske" / "iske 200": an amount for the item just named
 const BACK_REF = wordSet('uske iske uska iska uski iski its it that us_ka');
 // vocative fillers that are only dropped when they open the title ("bhai aaj chai 50"), never inside a name ("Zain bhai")
@@ -452,6 +477,11 @@ function isIncome(a: Analysis, s: number, e: number): boolean {
   if (t.some((w) => WEAK_INCOME.has(w))) {
     // English "got" ("got my CBC done", "got petrol") is not income when a real expense item is named
     if (t.includes('got') && !t.some((w) => WEAK_INCOME.has(w) && w !== 'got') && t.some((w) => exactLookup(w)?.kind === 'expense' && exactLookup(w)!.w >= 2)) return false;
+    // "doodh 200 ka aaya", "bijli ka bill aaya 8000": a bought item "came for" a price, not money received
+    const strongExp = t.some((w) => w === 'bill' || (exactLookup(w)?.kind === 'expense' && exactLookup(w)!.w >= 2));
+    const incItem = t.some((w) => exactLookup(w)?.kind === 'income' && exactLookup(w)!.w >= 2);
+    const came = t.some((w) => /^(aaya|aayi|aaye|aya|ayi|aye|aai|aae|aagaya|aagayi|aagaye)$/.test(w));
+    if (came && strongExp && !incItem && (t.includes('bill') || t.some((w) => CONNECTORS.has(w)))) return false;
     return !t.some((w) => EXPENSE_CUES.has(w));
   }
   // only income-type items ("dukaan ki sale 15000") and no spending verb
@@ -617,6 +647,7 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   words = words.filter((x) => x.qty || x.w.length > 2 || SHORT_OK.has(x.w) || properCase(x.w) != null || CONNECTORS.has(x.w) || ALNUM.test(x.w));
   while (words.length && (LEAD_FILLER.has(words[0].w) || CONNECTORS.has(words[0].w))) words.shift();
   while (words.length && CONNECTORS.has(words[words.length - 1].w)) words.pop();
+  words = titleSanity(words, cat.categoryId != null ? a.ctx.categories.find((c) => c.id === cat.categoryId)?.name : undefined);
   let title = titleCase(words.map((x) => x.w));
   const catObj = cat.categoryId != null ? a.ctx.categories.find((c) => c.id === cat.categoryId) : undefined;
   if (!title) title = cat.newCategory?.name ?? catObj?.name ?? (type === 'income' ? 'Income' : 'Expense');
@@ -661,6 +692,31 @@ function buildEntry(a: Analysis, s: number, e: number, shared: { date: DateHit |
   if (qty) entry.quantity = qty;
   if (qty && unitPrice != null) entry.unitPrice = unitPrice;
   return entry;
+}
+
+/**
+ * Last pass over title words: drop price talk and open-list stopwords the lexicon does not know, keep item words.
+ * "bill" is kept only for a utility bill ("Bijli bill"), moved to the end; "chai ka bill" -> "Chai".
+ * Never leaves only fillers: if nothing real is left the caller falls back to the category name.
+ */
+function titleSanity<T extends { w: string; qty: boolean }>(words: T[], catName: string | undefined): T[] {
+  const real = (x: T) => x.qty || !(isStop(x.w) || CONNECTORS.has(x.w));
+  let out = words.filter((x) => x.qty || CONNECTORS.has(x.w) || !isStop(x.w));
+  const bi = out.findIndex((x) => x.w === 'bill' || x.w === 'bil');
+  if (bi >= 0 && out.some((x, i) => i !== bi && real(x))) {
+    const bill = out[bi];
+    out = out.filter((_, i) => i !== bi);
+    if (catName && /bill|utilit/i.test(catName)) {
+      out = out.filter((x) => !CONNECTORS.has(x.w));
+      out.push(bill);
+    }
+  }
+  // tidy connectors left dangling or doubled by the drops
+  out = out.filter((x, i) => !CONNECTORS.has(x.w) || (i > 0 && i < out.length - 1 && !CONNECTORS.has(out[i - 1].w) && !CONNECTORS.has(out[i + 1].w) && !out[i + 1].qty));
+  while (out.length && CONNECTORS.has(out[0].w)) out.shift();
+  while (out.length && CONNECTORS.has(out[out.length - 1].w)) out.pop();
+  if (!out.some(real)) return [];
+  return out;
 }
 
 function hasContentBetween(a: Analysis, s: number, e: number): boolean {
