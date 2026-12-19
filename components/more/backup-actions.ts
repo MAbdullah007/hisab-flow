@@ -5,11 +5,13 @@ import { db } from '@/lib/db';
 import {
   buildFullJsonBackup,
   exportFullJsonBackup,
+  exportPrintReport,
   exportToCSV,
   exportToExcel,
   importFromSpreadsheet,
   readBackupFile,
   restoreFullJsonBackup,
+  type DateRange,
 } from '@/lib/excel';
 import { translate } from '@/lib/i18n';
 import type { AppSettings } from '@/lib/types';
@@ -63,10 +65,11 @@ export async function takeBackup(settings: AppSettings, mode: 'auto' | 'download
   }
 }
 
-export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv'): Promise<void> {
+export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv' | 'pdf', range?: DateRange): Promise<void> {
   try {
-    if (kind === 'xlsx') await exportToExcel(settings.currency || 'Rs');
-    else await exportToCSV();
+    if (kind === 'xlsx') await exportToExcel(settings.currency || 'Rs', range);
+    else if (kind === 'csv') await exportToCSV(range);
+    else await exportPrintReport(settings.currency || 'Rs', range);
     toast(tr('more.exportDone'), { kind: 'success' });
   } catch (err) {
     console.warn('[HisabFlow] export failed', err);
@@ -74,9 +77,9 @@ export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv'): Pro
   }
 }
 
-export async function runImport(file: File): Promise<void> {
+export async function runImport(file: File, range?: DateRange): Promise<void> {
   try {
-    const res = await importFromSpreadsheet(file);
+    const res = await importFromSpreadsheet(file, range);
     toast(tr('more.importDone', { n: res.imported, skipped: res.skipped }), { kind: 'success', duration: 4500 });
   } catch (err) {
     console.warn('[HisabFlow] import failed', err);
