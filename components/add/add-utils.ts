@@ -1,5 +1,6 @@
 // Pure helpers for the Add sheet, Voice sheet and Bulk add (no React, no DB writes).
 
+import { rootIdOf, rootsOf } from '@/lib/categories';
 import { addDays, parseLocalDate } from '@/lib/date';
 import { formatNumber, type NumberFormat } from '@/lib/format';
 import type { Lang } from '@/lib/i18n';
@@ -98,7 +99,10 @@ export function formatExpression(expr: string, fmt: NumberFormat): string {
 
 // ------------------------------------------------------------------ categories
 
-/** Categories of one kind ranked by use (recent use counts more). Ties keep the original order. */
+/**
+ * Top-level categories of one kind ranked by use (recent use counts more). Entries under a sub-category
+ * count for its parent. Ties keep the default order (built-ins first, then the user's own).
+ */
 export function rankCategories(
   categories: Category[],
   transactions: Transaction[],
@@ -106,13 +110,16 @@ export function rankCategories(
   today: string
 ): Category[] {
   const recentFrom = addDays(today, -90);
+  const byId = new Map<number, Category>();
+  for (const c of categories) if (c.id != null) byId.set(c.id, c);
   const score = new Map<number, number>();
   for (const tx of transactions) {
     if (tx.categoryId == null || tx.type === 'transfer' || kindOf(tx.type) !== kind) continue;
+    const id = rootIdOf(tx.categoryId, byId) ?? tx.categoryId;
     const w = tx.date >= recentFrom ? 1 : 0.25;
-    score.set(tx.categoryId, (score.get(tx.categoryId) ?? 0) + w);
+    score.set(id, (score.get(id) ?? 0) + w);
   }
-  const list = categories.filter((c) => c.type === kind && c.id != null);
+  const list = rootsOf(categories, kind).filter((c) => c.id != null);
   const order = new Map(list.map((c, i) => [c.id as number, i]));
   return list.sort(
     (a, b) =>
@@ -121,10 +128,14 @@ export function rankCategories(
   );
 }
 
-/** "Other Expense" / "Other Income" style fallback, else the first of that kind. */
+/** "Other Expense" / "Other Income" style fallback (top-level), else the first of that kind. */
 export function fallbackCategory(categories: Category[], kind: CatKind): Category | undefined {
-  const ofKind = categories.filter((c) => c.type === kind);
-  return ofKind.find((c) => /^other|^misc|^dosr|^aur\b/i.test(c.name)) ?? ofKind[0];
+  const ofKind = rootsOf(categories, kind);
+  return (
+    ofKind.find((c) => c.key === (kind === 'income' ? 'other_inc' : 'other_exp')) ??
+    ofKind.find((c) => /^other|^misc|^dosr|^aur\b/i.test(c.name)) ??
+    ofKind[0]
+  );
 }
 
 export function normalizeName(s: string): string {

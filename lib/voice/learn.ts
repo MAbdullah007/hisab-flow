@@ -79,7 +79,8 @@ export function getLearned(transactions: Transaction[], categories: Category[]):
 
   const customCats = new Map<string, number>();
   for (const c of categories) {
-    if (c.id == null || DEFAULT_NAMES.has(c.name.toLowerCase())) continue;
+    // built-ins (keyed, not renamed by the user) are not "your" words; lexicon + keys cover them
+    if (c.id == null || (c.key && !c.customName) || DEFAULT_NAMES.has(c.name.toLowerCase())) continue;
     const toks = tokenize(c.name).map(canon).filter((t) => t.length >= 3 && t !== 'and');
     for (const t of toks) if (!customCats.has(t)) customCats.set(t, c.id);
     const joined = toks.join('_');

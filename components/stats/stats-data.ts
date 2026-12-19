@@ -60,7 +60,7 @@ export function inRange(txs: Transaction[], kind: Kind, r: Range): Transaction[]
 }
 
 export interface CatSlice {
-  key: string; // category id as string, or 'others' / 'none'
+  key: string; // top-level category id as string, or 'others' / 'none' (subs: sub id, or '<root>:self')
   categoryId?: number;
   name: string;
   color: string;
@@ -69,26 +69,80 @@ export interface CatSlice {
   count: number;
   pct: number;
   members?: CatSlice[]; // for "others"
+  subs?: CatSlice[]; // breakdown inside a parent (only when it has sub-category entries)
 }
 
-export function byCategory(txs: Transaction[], categories: Category[], noneLabel: string): CatSlice[] {
-  const cats = new Map(categories.map((c) => [c.id, c]));
+export interface ByCategoryOpts {
+  label?: (c: Category) => string; // shown name (translated built-ins)
+  selfLabel?: (parentName: string) => string; // entries saved on the parent itself, e.g. "Food (no sub)"
+}
+
+/** Slice key of a transaction: its top-level category (subs roll up into the parent), or 'none'. */
+export function sliceKeyOf(tx: Transaction, cats: Map<number | undefined, Category>): string {
+  const c = tx.categoryId != null ? cats.get(tx.categoryId) : undefined;
+  if (c?.id == null) return 'none';
+  const root = c.parentId != null ? cats.get(c.parentId) ?? c : c;
+  return String(root.id);
+}
+
+/** Sub key of a transaction inside its parent slice: sub id, or '<root>:self'. */
+export function subKeyOf(tx: Transaction, cats: Map<number | undefined, Category>): string {
+  const c = tx.categoryId != null ? cats.get(tx.categoryId) : undefined;
+  if (c?.id == null) return 'none';
+  return c.parentId != null && cats.has(c.parentId) ? String(c.id) : `${c.id}:self`;
+}
+
+/** Totals per top-level category; sub-categories roll up into their parent (with a `subs` breakdown). */
+export function byCategory(txs: Transaction[], categories: Category[], noneLabel: string, opts: ByCategoryOpts = {}): CatSlice[] {
+  const label = opts.label ?? ((c: Category) => c.name);
+  const cats = new Map<number | undefined, Category>(categories.map((c) => [c.id, c]));
   const map = new Map<string, CatSlice>();
+  const subMaps = new Map<string, Map<string, CatSlice>>();
   let sum = 0;
   for (const t of txs) {
-    const c = t.categoryId != null ? cats.get(t.categoryId) : undefined;
-    const key = c?.id != null ? String(c.id) : 'none';
+    const key = sliceKeyOf(t, cats);
+    const root = key === 'none' ? undefined : cats.get(Number(key));
     let s = map.get(key);
     if (!s) {
-      s = { key, categoryId: c?.id, name: c?.name ?? noneLabel, color: c?.color ?? '#94a3b8', icon: c?.icon ?? 'Tag', total: 0, count: 0, pct: 0 };
+      s = { key, categoryId: root?.id, name: root ? label(root) : noneLabel, color: root?.color ?? '#94a3b8', icon: root?.icon ?? 'Tag', total: 0, count: 0, pct: 0 };
       map.set(key, s);
     }
     s.total += t.amount;
     s.count += 1;
     sum += t.amount;
+    if (root) {
+      const sk = subKeyOf(t, cats);
+      let sm = subMaps.get(key);
+      if (!sm) subMaps.set(key, (sm = new Map()));
+      let ss = sm.get(sk);
+      if (!ss) {
+        const sub = sk.endsWith(':self') ? undefined : cats.get(Number(sk));
+        ss = {
+          key: sk,
+          categoryId: sub?.id ?? root.id,
+          name: sub ? label(sub) : opts.selfLabel ? opts.selfLabel(label(root)) : label(root),
+          color: root.color,
+          icon: sub?.icon ?? root.icon,
+          total: 0,
+          count: 0,
+          pct: 0,
+        };
+        sm.set(sk, ss);
+      }
+      ss.total += t.amount;
+      ss.count += 1;
+    }
   }
   const list = [...map.values()].sort((a, b) => b.total - a.total);
-  for (const s of list) s.pct = sum > 0 ? s.total / sum : 0;
+  for (const s of list) {
+    s.pct = sum > 0 ? s.total / sum : 0;
+    const sm = subMaps.get(s.key);
+    // only worth a breakdown when at least one entry sits in a real sub-category
+    if (sm && [...sm.keys()].some((k) => !k.endsWith(':self'))) {
+      s.subs = [...sm.values()].sort((a, b) => b.total - a.total);
+      for (const x of s.subs) x.pct = s.total > 0 ? x.total / s.total : 0;
+    }
+  }
   return list;
 }
 

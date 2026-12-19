@@ -12,6 +12,8 @@ export interface VoiceContext {
   debts: DebtRecord[];
   today: string; // YYYY-MM-DD local (lib/date.ts localDate())
   currency: string;
+  /** app language for answers / help text (default 'roman') */
+  lang?: 'en' | 'roman' | 'ur';
 }
 
 /** One money entry the user described. Every field the UI shows is editable. */

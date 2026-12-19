@@ -6,9 +6,10 @@ import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, PieChart, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { addDays, localDate } from '@/lib/date';
+import { displayName } from '@/lib/categories';
 import { DynamicIcon } from '@/lib/icons';
 import { useLang, useT } from '@/lib/i18n';
-import type { Transaction } from '@/lib/types';
+import type { Category, Transaction } from '@/lib/types';
 import { Card, EmptyState, Money, Segmented, dayLabel, inputCls, money, monthLabel, mutedCls, smallCls } from '@/components/more/ui';
 import { ChartCard, CompareBars, DataTable, Donut, TrendBars } from './charts';
 import {
@@ -19,6 +20,8 @@ import {
   inRange,
   previousRange,
   rangeFor,
+  sliceKeyOf,
+  subKeyOf,
   trendBuckets,
   type Kind,
   type Period,
@@ -44,8 +47,10 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   const prevRange = useMemo(() => previousRange(eff, offset, range, custom), [eff, offset, range, custom]);
   const scope = `${kind}|${eff}|${range.from}|${range.to}`;
   const selected = sel && sel.scope === scope ? sel.key : null;
+  const [subSel, setSubSel] = useState<string | null>(null); // sub filter inside the selected parent
   const select = (key: string | null) => {
     setSel(key ? { scope, key } : null);
+    setSubSel(null);
     setLimit(PAGE);
   };
 
@@ -53,8 +58,14 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   const otherLabel = t('more.others');
   const txs = useMemo(() => inRange(data.transactions, kind, range), [data.transactions, kind, range]);
   const prevTxs = useMemo(() => inRange(data.transactions, kind, prevRange), [data.transactions, kind, prevRange]);
-  const cats = useMemo(() => byCategory(txs, data.categories, noneLabel), [txs, data.categories, noneLabel]);
-  const prevCats = useMemo(() => byCategory(prevTxs, data.categories, noneLabel), [prevTxs, data.categories, noneLabel]);
+  const catOpts = useMemo(
+    () => ({ label: (c: Category) => displayName(c, lang), selfLabel: (name: string) => t('more.onlyParent', { name }) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t changes with lang
+    [lang]
+  );
+  const catMap = useMemo(() => new Map<number | undefined, Category>(data.categories.map((c) => [c.id, c])), [data.categories]);
+  const cats = useMemo(() => byCategory(txs, data.categories, noneLabel, catOpts), [txs, data.categories, noneLabel, catOpts]);
+  const prevCats = useMemo(() => byCategory(prevTxs, data.categories, noneLabel, catOpts), [prevTxs, data.categories, noneLabel, catOpts]);
   const slices = useMemo(() => donutSlices(cats, otherLabel), [cats, otherLabel]);
   const total = cats.reduce((a, c) => a + c.total, 0);
   const prevTotal = prevCats.reduce((a, c) => a + c.total, 0);
@@ -70,9 +81,11 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   // selected category entries
   const selSlice = slices.find((x) => x.key === selected) ?? cats.find((x) => x.key === selected);
   const selKeys = selSlice ? new Set(selSlice.members ? selSlice.members.map((m) => m.key) : [selSlice.key]) : null;
+  const subSlices = selSlice && !selSlice.members ? selSlice.subs : undefined;
+  const subPick = subSlices?.find((x) => x.key === subSel) ?? null;
   const selTxs = selKeys
     ? txs
-        .filter((tx) => selKeys.has(tx.categoryId != null && data.categories.some((c) => c.id === tx.categoryId) ? String(tx.categoryId) : 'none'))
+        .filter((tx) => selKeys.has(sliceKeyOf(tx, catMap)) && (!subPick || subKeyOf(tx, catMap) === subPick.key))
         .sort((a, b) => (a.date === b.date ? (b.time || '').localeCompare(a.time || '') : a.date < b.date ? 1 : -1))
     : [];
 
@@ -214,9 +227,48 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
                   <X className="h-5 w-5" strokeWidth={1.75} />
                 </button>
               </div>
+              {subSlices && (
+                <div className="mb-3" role="group" aria-label={t('more.subBreakdown', { name: selSlice.name })}>
+                  <p className={`mb-1.5 ${smallCls} font-medium ${mutedCls}`}>{t('more.subBreakdown', { name: selSlice.name })}</p>
+                  <ul className="space-y-1">
+                    {subSlices.map((x) => {
+                      const on = x.key === subSel;
+                      return (
+                        <li key={x.key}>
+                          <button
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => {
+                              setSubSel(on ? null : x.key);
+                              setLimit(PAGE);
+                            }}
+                            className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-start ${on ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}`}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-baseline justify-between gap-2">
+                                <span className="truncate text-[14px] font-medium">{x.name}</span>
+                                <Money settings={s} value={x.total} className="shrink-0 text-[14px] font-semibold" />
+                              </span>
+                              <span className="mt-1 flex items-center gap-2">
+                                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                  <span className="block h-full rounded-full" style={{ width: `${Math.max(2, x.pct * 100)}%`, background: x.color, opacity: on || !subSel ? 1 : 0.45 }} />
+                                </span>
+                                <span className={`w-10 shrink-0 text-end ${smallCls} ${mutedCls}`} dir="ltr">
+                                  {Math.round(x.pct * 100)}%
+                                </span>
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {selTxs.slice(0, limit).map((tx) => {
-                  const c = data.categories.find((x) => x.id === tx.categoryId);
+                  const c = tx.categoryId != null ? catMap.get(tx.categoryId) : undefined;
+                  const sub = c?.parentId != null && catMap.has(c.parentId) ? c : undefined;
                   return (
                     <li key={tx.id}>
                       <button type="button" onClick={() => onEditTx(tx)} className="flex min-h-14 w-full items-center gap-3 py-2 text-start">
@@ -224,8 +276,12 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
                           <DynamicIcon name={c?.icon ?? 'Tag'} className="h-4.5 w-4.5" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{tx.title || c?.name}</span>
-                          <span className={`block ${smallCls} ${mutedCls}`}>{dayLabel(tx.date, lang)}{selSlice.members && c ? ` · ${c.name}` : ''}</span>
+                          <span className="block truncate font-medium">{tx.title || displayName(c, lang)}</span>
+                          <span className={`block ${smallCls} ${mutedCls}`}>
+                            {dayLabel(tx.date, lang)}
+                            {selSlice.members && c ? ` · ${displayName(c.parentId != null ? catMap.get(c.parentId) ?? c : c, lang)}` : ''}
+                            {sub && !subPick ? ` · ${displayName(sub, lang)}` : ''}
+                          </span>
                         </span>
                         <Money settings={s} value={tx.amount} className={`font-semibold ${kind === 'income' ? 'text-emerald-700 dark:text-emerald-400' : ''}`} />
                       </button>

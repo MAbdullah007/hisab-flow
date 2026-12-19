@@ -24,6 +24,17 @@ export interface Category {
   type: 'expense' | 'income';
   icon: string;
   color: string;
+  // ---- v4 (sub-categories, additive; old rows simply lack these) ----
+  /** set = this is a sub-category of that parent (same type as the parent) */
+  parentId?: number;
+  /** stable id of a built-in ('food', 'food.lunch'); display name comes from strings/categories.ts */
+  key?: string;
+  /** default sort position (built-ins); user categories have none and sort after */
+  order?: number;
+  /** hidden from pickers (built-ins are hidden instead of deleted) */
+  hidden?: boolean;
+  /** true once the user renamed a built-in: show `name` instead of the translated label */
+  customName?: boolean;
 }
 
 export type AccountType = 'cash' | 'bank' | 'wallet' | 'card' | 'savings';

@@ -11,6 +11,13 @@ import type {
   RecurringRule,
   Transaction,
 } from './types';
+import { mergeBuiltIns, type CategoryTableLike } from './default-categories';
+
+const catTable = (t: Table<Category, number>): CategoryTableLike => ({
+  toArray: () => t.toArray(),
+  update: (id, changes) => t.update(id, changes),
+  bulkAdd: (items) => t.bulkAdd(items, { allKeys: true }),
+});
 
 export class MoneyTrackerDB extends Dexie {
   transactions!: Table<Transaction, number>;
@@ -67,6 +74,13 @@ export class MoneyTrackerDB extends Dexie {
       bills: '++id, dueDay, active',
       committees: '++id, active',
     });
+    // v4: sub-categories + stable keys for built-ins. Old default categories get their key (by name),
+    // missing built-in parents/subs are added. Never deletes/renames anything, transactions untouched.
+    this.version(4)
+      .stores({ categories: '++id, name, type, parentId, key' })
+      .upgrade(async (trans) => {
+        await mergeBuiltIns(catTable(trans.table<Category, number>('categories')));
+      });
   }
 }
 
@@ -94,30 +108,6 @@ export async function deleteReceipt(txId: number): Promise<void> {
   });
 }
 
-const DEFAULT_CATEGORIES: Omit<Category, 'id'>[] = [
-  { name: 'Food & Dining', type: 'expense', icon: 'Utensils', color: '#f59e0b' },
-  { name: 'Tea & Snacks', type: 'expense', icon: 'Coffee', color: '#f97316' },
-  { name: 'Groceries', type: 'expense', icon: 'ShoppingCart', color: '#10b981' },
-  { name: 'Home & Rent', type: 'expense', icon: 'Home', color: '#3b82f6' },
-  { name: 'Bills & Utilities', type: 'expense', icon: 'Zap', color: '#eab308' },
-  { name: 'Transport', type: 'expense', icon: 'Car', color: '#06b6d4' },
-  { name: 'Fuel', type: 'expense', icon: 'Fuel', color: '#6366f1' },
-  { name: 'Health & Meds', type: 'expense', icon: 'HeartPulse', color: '#ef4444' },
-  { name: 'Shopping', type: 'expense', icon: 'ShoppingBag', color: '#ec4899' },
-  { name: 'Mobile & Net', type: 'expense', icon: 'Smartphone', color: '#8b5cf6' },
-  { name: 'Family & Kids', type: 'expense', icon: 'Baby', color: '#14b8a6' },
-  { name: 'Gifts & Charity', type: 'expense', icon: 'Gift', color: '#f43f5e' },
-  { name: 'Education', type: 'expense', icon: 'BookOpen', color: '#0ea5e9' },
-  { name: 'Fitness & Gym', type: 'expense', icon: 'Dumbbell', color: '#84cc16' },
-  { name: 'Other Expense', type: 'expense', icon: 'Tag', color: '#64748b' },
-
-  { name: 'Salary', type: 'income', icon: 'Briefcase', color: '#10b981' },
-  { name: 'Freelance', type: 'income', icon: 'Laptop', color: '#3b82f6' },
-  { name: 'Business', type: 'income', icon: 'TrendingUp', color: '#8b5cf6' },
-  { name: 'Bonus', type: 'income', icon: 'Award', color: '#f59e0b' },
-  { name: 'Other Income', type: 'income', icon: 'Coins', color: '#14b8a6' },
-];
-
 const DEFAULT_ACCOUNTS: Omit<Account, 'id'>[] = [
   {
     name: 'Cash',
@@ -143,14 +133,17 @@ export async function ensureSeeded(): Promise<void> {
   if (typeof window === 'undefined') return;
   if (!seedPromise) {
     seedPromise = (async () => {
-      const [catCount, accCount, setCount] = await Promise.all([
-        db.categories.count(),
+      const [accCount, setCount] = await Promise.all([
         db.accounts.count(),
         db.settings.count(),
       ]);
 
-      if (catCount === 0) {
-        await db.categories.bulkAdd(DEFAULT_CATEGORIES);
+      // New install: full built-in set. Existing install: adds only built-ins that are still missing
+      // (e.g. after restoring an old backup). Matched by key, so it never duplicates.
+      try {
+        await db.transaction('rw', db.categories, () => mergeBuiltIns(catTable(db.categories)));
+      } catch (err) {
+        console.warn('[HisabFlow] category seed failed', err);
       }
       if (accCount === 0) {
         await db.accounts.bulkAdd(DEFAULT_ACCOUNTS);

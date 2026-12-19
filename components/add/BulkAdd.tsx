@@ -8,7 +8,8 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Check, ListPlus, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { localDate } from '@/lib/date';
-import { useT } from '@/lib/i18n';
+import { categoryLabel, childrenOf, displayName, rootsOf } from '@/lib/categories';
+import { useLang, useT } from '@/lib/i18n';
 import { haptic } from '@/lib/ui/haptics';
 import { showUndo, toast, toastError } from '@/lib/ui/toast';
 import type { Category, TransactionType } from '@/lib/types';
@@ -260,13 +261,16 @@ export function BulkAdd({
     void runParse(initialText);
   }, [initialText, runParse]);
 
-  const catOptions = useMemo(
-    () => ({
-      expense: data.categories.filter((c) => c.type === 'expense'),
-      income: data.categories.filter((c) => c.type === 'income'),
-    }),
-    [data.categories]
-  );
+  const lang = useLang();
+  // parents in default order, each followed by its subs ("Food › Lunch"); hidden ones left out
+  const catOptions = useMemo(() => {
+    const flat = (kind: CatKind): Category[] =>
+      rootsOf(data.categories, kind).flatMap((r) => [
+        { ...r, name: displayName(r, lang) },
+        ...childrenOf(r.id, data.categories).map((c) => ({ ...c, name: categoryLabel(c, data.categories, lang) })),
+      ]);
+    return { expense: flat('expense'), income: flat('income') };
+  }, [data.categories, lang]);
 
   const onChange = useCallback((key: number, patch: Partial<Row>) => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -330,7 +334,7 @@ export function BulkAdd({
         return {
           type: r.type,
           amount: toAmount(r.amountText),
-          title: r.title.trim() || data.categories.find((c) => c.id === categoryId)?.name || newCategory?.name || 'Entry',
+          title: r.title.trim() || displayName(data.categories.find((c) => c.id === categoryId), lang) || newCategory?.name || 'Entry',
           categoryId,
           newCategory,
           accountId: r.accountId ?? defaultAccount,

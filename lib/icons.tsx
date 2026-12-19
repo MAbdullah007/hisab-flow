@@ -32,6 +32,12 @@ import {
   Wrench,
   Music,
   ShieldCheck,
+  Clapperboard,
+  PartyPopper,
+  BriefcaseBusiness,
+  CalendarClock,
+  Clock,
+  KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -68,6 +74,12 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   Wrench,
   Music,
   ShieldCheck,
+  Clapperboard,
+  PartyPopper,
+  BriefcaseBusiness,
+  CalendarClock,
+  Clock,
+  KeyRound,
 };
 
 export const ICON_GROUPS: Array<{ label: string; icons: string[] }> = [
@@ -81,15 +93,15 @@ export const ICON_GROUPS: Array<{ label: string; icons: string[] }> = [
   },
   {
     label: 'Home, Bills & Tech',
-    icons: ['Home', 'Zap', 'Smartphone', 'Laptop', 'Receipt'],
+    icons: ['Home', 'KeyRound', 'Zap', 'Smartphone', 'Laptop', 'Receipt'],
   },
   {
     label: 'Health & Lifestyle',
-    icons: ['HeartPulse', 'Dumbbell', 'Scissors', 'Baby', 'BookOpen', 'Music', 'Users'],
+    icons: ['HeartPulse', 'Dumbbell', 'Scissors', 'Baby', 'BookOpen', 'Music', 'Clapperboard', 'PartyPopper', 'Users'],
   },
   {
     label: 'Money & Work',
-    icons: ['Briefcase', 'Wallet', 'Landmark', 'CreditCard', 'PiggyBank', 'Coins', 'HandCoins', 'TrendingUp', 'Award', 'ShieldCheck', 'Tag'],
+    icons: ['Briefcase', 'BriefcaseBusiness', 'Clock', 'CalendarClock', 'Wallet', 'Landmark', 'CreditCard', 'PiggyBank', 'Coins', 'HandCoins', 'TrendingUp', 'Award', 'ShieldCheck', 'Tag'],
   },
 ];
 

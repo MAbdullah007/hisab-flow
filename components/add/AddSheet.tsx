@@ -21,7 +21,8 @@ import { VoicePanel } from '@/components/voice/VoicePanel';
 import { prefetchVoice } from '@/components/voice/engine';
 import { AccountPicker, TransferCards } from './AccountViews';
 import { BulkAdd } from './BulkAdd';
-import { CategoryGrid, CategoryPicker, NewCategoryForm } from './CategoryViews';
+import { CategoryGrid, CategoryPicker, NewCategoryForm, SubChips } from './CategoryViews';
+import { childrenOf, displayName, rootOf } from '@/lib/categories';
 import { Keypad } from './Keypad';
 import {
   dateWord,
@@ -143,6 +144,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [bulkText, setBulkText] = useState('');
   const [pasteText, setPasteText] = useState('');
   const [newCatName, setNewCatName] = useState('');
+  const [newCatParent, setNewCatParent] = useState<number | undefined>(undefined);
   const [created, setCreated] = useState<Category[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -188,11 +190,14 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   }, [data.categories, created]);
   const ranked = useMemo(() => rankCategories(categories, data.transactions, kind, today), [categories, data.transactions, kind, today]);
   const selectedCat = categories.find((c) => c.id === categoryId && c.type === kind);
+  // the grid shows parents only; a selected sub highlights its parent and shows the sub chips
+  const selectedRoot = rootOf(selectedCat, categories);
+  const subs = useMemo(() => childrenOf(selectedRoot?.id, categories), [selectedRoot?.id, categories]);
   const top = useMemo(() => {
     const list = ranked.slice(0, 8);
-    if (selectedCat && !list.some((c) => c.id === selectedCat.id)) list[list.length - 1] = selectedCat;
+    if (selectedRoot && !list.some((c) => c.id === selectedRoot.id)) list[list.length - 1] = selectedRoot;
     return list;
-  }, [ranked, selectedCat]);
+  }, [ranked, selectedRoot]);
 
   const amount = evaluateExpression(expr);
   const accountsById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
@@ -305,7 +310,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
     const cat =
       mode === 'transfer' ? undefined : catOverride ?? selectedCat ?? fallbackCategory(categories, kind);
-    const finalTitle = title.trim() || cat?.name || t('common.transfer');
+    const finalTitle = title.trim() || (cat ? displayName(cat, lang) : '') || t('common.transfer');
     const row: Omit<Transaction, 'id'> = {
       type: mode as TransactionType,
       amount: amt,
@@ -404,6 +409,17 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     haptic('select');
     setCategoryId(c.id);
     if (view !== 'main') setView('main');
+    if (!isEdit && amount > 0) void submit(c);
+  };
+
+  /** Sub chip: amount > 0 saves under the sub; tapping the selected sub again goes back to the parent. */
+  const pickSub = (c: Category) => {
+    haptic('select');
+    if (c.id === categoryId && !(amount > 0 && !isEdit)) {
+      setCategoryId(selectedRoot?.id);
+      return;
+    }
+    setCategoryId(c.id);
     if (!isEdit && amount > 0) void submit(c);
   };
 
@@ -516,6 +532,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         onBack={backToMain}
         onNew={(name) => {
           setNewCatName(name);
+          setNewCatParent(undefined);
           setView('newCat');
         }}
       />
@@ -526,6 +543,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         kind={kind}
         categories={categories}
         initialName={newCatName}
+        initialParentId={newCatParent}
         onBack={backToMain}
         onCreated={(c) => {
           setCreated((list) => [...list, c]);
@@ -914,9 +932,23 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               onMore={() => setView('allCats')}
               onNew={() => {
                 setNewCatName('');
+                setNewCatParent(undefined);
                 setView('newCat');
               }}
             />
+            {selectedRoot && subs.length > 0 && (
+              <SubChips
+                parent={selectedRoot}
+                subs={subs}
+                selectedId={selectedCat?.id}
+                onPick={pickSub}
+                onNew={() => {
+                  setNewCatName('');
+                  setNewCatParent(selectedRoot.id);
+                  setView('newCat');
+                }}
+              />
+            )}
           </div>
         </>
       )}

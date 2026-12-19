@@ -3,11 +3,11 @@ import type { Category, DebtRecord, Transaction, TransactionType } from '../type
 import type { DraftEntry, VoiceContext, VoiceIntent, VoicePlan } from './types';
 import { dateLabel, findDates, isFutureSentence, pickDate, type DateHit } from './dates.ts';
 import { getLearned, titleKey, titleTokens, type Learned } from './learn.ts';
-import { defaultIcon, exactLookup, PROPER_CASE } from './lexicon.ts';
-import { categoryByName, categoryWords, findAccounts, lexWord, resolveCategoryName, type AccountHit, type Kind } from './match.ts';
+import { defaultIcon, exactLookup, keysForTerm, PROPER_CASE } from './lexicon.ts';
+import { categoryByName, categoryWords, findAccounts, lexWord, nameMatch, resolveCategoryName, type AccountHit, type Kind } from './match.ts';
 import { canon, capitalize, phoneticKey, sameWord, tokenize, wordSet } from './normalize.ts';
 import { CURRENCY_WORDS, findNumbers, UNIT_WORDS, type NumberSpan } from './numbers.ts';
-import { answerQuestion, looksLikeQuestion, money } from './question.ts';
+import { answerQuestion, HELP, langOf, looksLikeQuestion, money } from './question.ts';
 
 // ---------------------------------------------------------------- word sets
 
@@ -177,7 +177,7 @@ function explicitCategory(a: Analysis, s: number, e: number, kind: Kind): CatRes
     for (const k of idxs) used.add(k);
     if (t[i + 1] === 'mein') used.add(i + 1);
     const words = idxs.map((k) => t[k]);
-    const cat = categoryByName(words, kind, a.ctx.categories);
+    const cat = categoryByName(words, kind, a.ctx.categories, { subs: true });
     if (cat) return { categoryId: cat.id, strength: 3, why: `"${words.join(' ')}" category`, used };
     const name = titleCase(idxs.map((k) => a.tk.raw[k].toLowerCase()));
     const lex = words.map((w) => lexWord(w)).find((x) => x && x.kind === kind);
@@ -196,7 +196,7 @@ function explicitCategory(a: Analysis, s: number, e: number, kind: Kind): CatRes
       if (from < s) continue;
       const idxs = Array.from({ length: len }, (_, j) => from + j);
       if (idxs.some((k) => inSpans(k, a.nums) || inSpans(k, a.dates) || FILLER.has(t[k]))) continue;
-      const cat = categoryByName(idxs.map((k) => t[k]), kind, a.ctx.categories);
+      const cat = categoryByName(idxs.map((k) => t[k]), kind, a.ctx.categories, { subs: true });
       if (cat) {
         const used2 = new Set<number>([...idxs, i]);
         return { categoryId: cat.id, strength: 3, why: `"${idxs.map((k) => t[k]).join(' ')} mein"`, used: used2 };
@@ -204,6 +204,58 @@ function explicitCategory(a: Analysis, s: number, e: number, kind: Kind): CatRes
     }
   }
   return null;
+}
+
+// ---- sub-categories (DB v4): item words point at a built-in key; the user's own sub names count too
+const KEY_INDEX = new WeakMap<Category[], Map<string, Category>>();
+function keyIndex(cats: Category[]): Map<string, Category> {
+  let m = KEY_INDEX.get(cats);
+  if (!m) {
+    m = new Map();
+    for (const c of cats) if (c.key && !c.hidden && !m.has(c.key)) m.set(c.key, c);
+    KEY_INDEX.set(cats, m);
+  }
+  return m;
+}
+
+/** "petrol" -> { root: Fuel, sub: Petrol } when the user has those built-ins (by key). */
+function keyedCategory(term: string, kind: Kind, cats: Category[]): { rootId: number; subId?: number; label: string } | undefined {
+  const keys = keysForTerm(term);
+  if (!keys) return undefined;
+  const idx = keyIndex(cats);
+  if (!idx.size) return undefined;
+  for (const key of keys) {
+    const c = idx.get(key);
+    if (c?.id != null && c.type === kind) {
+      const parent = c.parentId != null ? cats.find((p) => p.id === c.parentId) : undefined;
+      if (parent?.id != null) return { rootId: parent.id, subId: c.id, label: `${parent.name} › ${c.name}` };
+      return { rootId: c.id, label: c.name };
+    }
+    const dot = key.indexOf('.');
+    const p = dot > 0 ? idx.get(key.slice(0, dot)) : undefined;
+    if (p?.id != null && p.type === kind && p.parentId == null) return { rootId: p.id, label: p.name };
+  }
+  return undefined;
+}
+
+/** A sub of `rootId` whose name is one of the spoken words (custom subs like "Biryani" under Food). */
+function subByName(rootId: number, words: string[], kind: Kind, cats: Category[]): number | undefined {
+  const kids = cats.filter((c) => c.parentId === rootId && c.type === kind && !c.hidden && c.id != null);
+  if (!kids.length || !words.length) return undefined;
+  for (let i = words.length - 1; i >= 0; i--) {
+    const w = canon(words[i]);
+    if (w.length < 3) continue;
+    for (const k of kids) {
+      const cw = categoryWords(k.name);
+      if (cw.length === 1 && nameMatch(w, cw[0])) return k.id;
+    }
+  }
+  const ws = words.map(canon);
+  for (const k of kids) {
+    const cw = categoryWords(k.name).filter((x) => x.length > 2);
+    if (cw.length > 1 && cw.every((x) => ws.some((w) => nameMatch(w, x)))) return k.id;
+  }
+  return undefined;
 }
 
 function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: number[]): CatResult {
@@ -230,6 +282,13 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
     if (!whyOf.has(key)) whyOf.set(key, why);
   };
   let learnedBest: { id: number; last: number; w: string } | null = null;
+  const learnedIds = new Set<number>(); // learned history wins: never refine these into a sub
+  const subHint = new Map<number, number>(); // root id -> sub id named by an item word ("petrol" -> Fuel › Petrol)
+  const keyed = (term: string) => {
+    const h = keyedCategory(term, kind, cats);
+    if (h?.subId != null) subHint.set(h.rootId, h.subId);
+    return h;
+  };
   // a known brand/service ("careem bike") outranks a generic custom-category word next to it
   const hasBrand = content.some((k) => BRANDS.has(t[k]));
   for (const k of content) {
@@ -242,9 +301,15 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
     const lw = a.learned.words.get(w);
     if (lw && valid(lw.categoryId) && (!learnedBest || lw.last > learnedBest.last)) learnedBest = { id: lw.categoryId!, last: lw.last, w };
     const cc = a.learned.customCats.get(w);
-    if (cc != null && valid(cc)) add(`id:${cc}`, 3.5, `"${w}" aapki category`);
+    if (cc != null && valid(cc)) {
+      add(`id:${cc}`, 3.5, `"${w}" aapki category`);
+      learnedIds.add(cc);
+    }
   }
-  if (learnedBest) add(`id:${learnedBest.id}`, 2.5, `"${learnedBest.w}" pehle jaisa (learned)`);
+  if (learnedBest) {
+    add(`id:${learnedBest.id}`, 2.5, `"${learnedBest.w}" pehle jaisa (learned)`);
+    learnedIds.add(learnedBest.id);
+  }
 
   // lexicon: trigrams, bigrams, unigrams
   const covered = new Set<number>();
@@ -255,7 +320,11 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
       if (idxs[n - 1] - idxs[0] > n) continue; // allow one skipped connector
       const phrase = idxs.map((k) => t[k]).join('_');
       const e1 = exactLookup(phrase);
-      if (e1 && e1.kind === kind) {
+      const kh = keyed(phrase);
+      if (kh) {
+        add(`id:${kh.rootId}`, (e1 && e1.kind === kind ? e1.w : 2) + 1, `${phrase.replace(/_/g, ' ')} -> ${kh.label}`);
+        idxs.forEach((k) => covered.add(k));
+      } else if (e1 && e1.kind === kind) {
         add(`name:${e1.cat}`, e1.w + 1, `${phrase.replace(/_/g, ' ')} -> ${e1.cat}`);
         idxs.forEach((k) => covered.add(k));
       }
@@ -272,9 +341,12 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
     if (byName && (!e1 || isNameWord)) {
       add(`id:${byName.id}`, e1 && e1.w < 2 ? 1 : 3, `"${w}" category`);
       if (isNameWord) nameUse.set(k, byName.id!);
+      keyed(w); // "gym" names Fitness & Gym and also hints its sub "Gym fees"
       continue;
     }
-    if (e1 && e1.kind === kind) add(`name:${e1.cat}`, e1.w, `${w} -> ${e1.cat}`);
+    const kh = keyed(w);
+    if (kh) add(`id:${kh.rootId}`, e1 && e1.kind === kind ? e1.w : 2, `${w} -> ${kh.label}`);
+    else if (e1 && e1.kind === kind) add(`name:${e1.cat}`, e1.w, `${w} -> ${e1.cat}`);
   }
 
   // resolve "name:" keys to ids and merge
@@ -294,6 +366,10 @@ function detectCategory(a: Analysis, s: number, e: number, kind: Kind, content: 
   if (best != null) {
     // strip category-name words only when they name the winning category ("rickshaw 300 transport")
     for (const [k, id] of nameUse) if (id === best) used.add(k);
+    if (!learnedIds.has(best)) {
+      const sub = subHint.get(best) ?? subByName(best, words, kind, cats);
+      if (sub != null) best = sub;
+    }
     return { categoryId: best, strength: bestW >= 3 ? 3 : bestW >= 2 ? 2 : 1, why: finalWhy.get(best) ?? '', used };
   }
   const other = resolveCategoryName(kind === 'income' ? 'Other Income' : 'Other Expense', kind, cats);
@@ -715,7 +791,10 @@ function findTarget(a: Analysis, s: number, e: number): TargetSearch {
   if (!found && words.length) {
     // a category NAMED by the words ("food wali entry")
     const cat = categoryByName(words, null, ctx.categories);
-    if (cat?.id != null) found = txs.find((x) => base(x) && x.categoryId === cat.id);
+    if (cat?.id != null) {
+      const subIds = new Set(ctx.categories.filter((c) => c.parentId === cat.id).map((c) => c.id));
+      found = txs.find((x) => base(x) && (x.categoryId === cat.id || subIds.has(x.categoryId)));
+    }
   }
   const pool = found ? [found] : [];
   const tx = pool[0] ?? null;
@@ -767,7 +846,7 @@ function parseEdit(a: Analysis): VoiceIntent | null {
   }
   const valueWords = valueIdx.filter((k) => !inSpans(k, a.nums) && !inSpans(k, a.dates) && !inSpans(k, a.accounts)).map((k) => t[k]);
   const setCategory = (words: string[], rawIdx: number[]) => {
-    const cat = categoryByName(words, kind, ctx.categories);
+    const cat = categoryByName(words, kind, ctx.categories, { subs: true });
     if (cat) { patch.categoryId = cat.id; return; }
     const lex = words.map((w) => lexWord(w)).find((x) => x && x.kind === kind);
     if (lex && field !== 'categoryId') {
@@ -811,12 +890,11 @@ function parseEdit(a: Analysis): VoiceIntent | null {
 
 // ---------------------------------------------------------------- main
 
-const HELP = 'Samajh nahi aaya. Aise bolein: "chai 50", "kal petrol 3000 ka", "sabzi 250 aur doodh 180", "Ahmed ko 5000 udhaar diye", "pichli entry hatao", "is mahine kitna kharcha hua?"';
 
 export function parseVoice(transcript: string, ctx: VoiceContext): VoicePlan {
   const plan: VoicePlan = { transcript, intents: [] };
   if (!transcript || !transcript.trim()) {
-    plan.intents.push({ kind: 'unknown', message: 'Kuch sunai nahi diya. Dobara bolein, jaise "chai 50".' });
+    plan.intents.push({ kind: 'unknown', message: HELP[langOf(ctx)].empty });
     return plan;
   }
   const a = analyse(transcript, ctx);
@@ -866,7 +944,7 @@ export function parseVoice(transcript: string, ctx: VoiceContext): VoicePlan {
   if (add.kind === 'add') {
     const useful = add.entries.filter((e) => e.amount != null || e.foreignAmount || (e.categoryId != null && e.confidence >= 0.5) || e.newCategory);
     if (!useful.length) {
-      plan.intents.push({ kind: 'unknown', message: HELP });
+      plan.intents.push({ kind: 'unknown', message: HELP[langOf(ctx)].help });
       return plan;
     }
     plan.intents.push({ kind: 'add', entries: useful });

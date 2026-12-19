@@ -1,28 +1,67 @@
 'use client';
 
+// Settings > Categories: parents with their subs indented. Built-ins can be renamed / recoloured / hidden
+// (never deleted, so old entries keep their category); the user's own categories can be deleted safely.
+
 import React, { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronRight, CornerDownRight, EyeOff, Plus } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
+import { childrenOf, displayName, rootsOf, sortCategories } from '@/lib/categories';
 import { db } from '@/lib/db';
 import { COLOR_PALETTE, DynamicIcon, ICON_GROUPS } from '@/lib/icons';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import type { Category } from '@/lib/types';
 import { Sheet } from '@/components/ui/Sheet';
 import { deleteCategorySafely } from '@/lib/ui/delete-actions';
-import { toastError, tryWrite } from '@/lib/ui/toast';
+import { toast, toastError, tryWrite } from '@/lib/ui/toast';
 import { Btn, Field, Segmented, inputCls, mutedCls, smallCls } from '@/components/more/ui';
 import { ColorRow } from '@/components/more/AccountsPage';
 
+type Edit = Category | { isNew: true; parentId?: number } | null;
+const isNewEdit = (e: Edit): e is { isNew: true; parentId?: number } => !!e && 'isNew' in e;
+
 export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: boolean; onClose: () => void }) {
   const t = useT();
+  const lang = useLang();
   const [type, setType] = useState<'expense' | 'income'>('expense');
-  const [edit, setEdit] = useState<Category | 'new' | null>(null);
+  const [edit, setEdit] = useState<Edit>(null);
   const counts = useMemo(() => {
     const m = new Map<number, number>();
     for (const tx of data.transactions) if (tx.categoryId != null) m.set(tx.categoryId, (m.get(tx.categoryId) ?? 0) + 1);
     return m;
   }, [data.transactions]);
-  const list = data.categories.filter((c) => c.type === type);
+  // hidden ones stay listed (dimmed) so they can be shown again
+  const groups = useMemo(() => {
+    const all = data.categories.filter((c) => c.type === type);
+    const ids = new Set(data.categories.map((c) => c.id));
+    const roots = sortCategories(all.filter((c) => c.parentId == null || !ids.has(c.parentId)));
+    return roots.map((r) => ({ root: r, subs: childrenOf(r.id, data.categories, true) }));
+  }, [data.categories, type]);
+
+  const row = (c: Category, sub: boolean, n: number) => (
+    <button
+      type="button"
+      onClick={() => setEdit(c)}
+      className={`flex w-full items-center gap-3 text-start ${sub ? 'min-h-11 py-1 ps-6' : 'min-h-14 py-2'} ${c.hidden ? 'opacity-55' : ''}`}
+    >
+      {sub ? (
+        <CornerDownRight className="h-4 w-4 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={1.75} aria-hidden="true" />
+      ) : (
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: `${c.color}22`, color: c.color }}>
+          <DynamicIcon name={c.icon} className="h-5 w-5" />
+        </span>
+      )}
+      <span className={`min-w-0 flex-1 truncate ${sub ? 'text-[15px]' : 'font-medium'}`}>{displayName(c, lang)}</span>
+      {c.hidden && (
+        <span className={`inline-flex items-center gap-1 ${smallCls} ${mutedCls}`}>
+          <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          {t('more.catHidden')}
+        </span>
+      )}
+      <span className={`${smallCls} ${mutedCls}`}>{t('more.entriesCount', { n })}</span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
 
   return (
     <>
@@ -32,7 +71,7 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
         size="full"
         title={t('more.categoriesTitle')}
         footer={
-          <Btn className="w-full" onClick={() => setEdit('new')}>
+          <Btn className="w-full" onClick={() => setEdit({ isNew: true })}>
             <Plus className="h-5 w-5" strokeWidth={1.75} /> {t('common.newCategory')}
           </Btn>
         }
@@ -48,67 +87,127 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
             ]}
           />
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {list.map((c) => (
-              <li key={c.id}>
-                <button type="button" onClick={() => setEdit(c)} className="flex min-h-14 w-full items-center gap-3 py-2 text-start">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: `${c.color}22`, color: c.color }}>
-                    <DynamicIcon name={c.icon} className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-                  <span className={`${smallCls} ${mutedCls}`}>{t('more.entriesCount', { n: counts.get(c.id ?? -1) ?? 0 })}</span>
-                </button>
+            {groups.map(({ root, subs }) => (
+              <li key={root.id}>
+                {row(root, false, counts.get(root.id ?? -1) ?? 0)}
+                {subs.length > 0 && (
+                  <ul className="pb-2">
+                    {subs.map((c) => (
+                      <li key={c.id}>{row(c, true, counts.get(c.id ?? -1) ?? 0)}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
         </div>
       </Sheet>
-      <CategoryEditSheet data={data} edit={edit} type={type} onClose={() => setEdit(null)} />
+      <CategoryEditSheet data={data} edit={edit} type={type} onClose={() => setEdit(null)} onAddSub={(p) => setEdit({ isNew: true, parentId: p })} />
     </>
   );
 }
 
-function CategoryEditSheet({ data, edit, type, onClose }: { data: AppData; edit: Category | 'new' | null; type: 'expense' | 'income'; onClose: () => void }) {
+function CategoryEditSheet({
+  data,
+  edit,
+  type,
+  onClose,
+  onAddSub,
+}: {
+  data: AppData;
+  edit: Edit;
+  type: 'expense' | 'income';
+  onClose: () => void;
+  onAddSub: (parentId: number) => void;
+}) {
   const t = useT();
-  const [prev, setPrev] = useState<Category | 'new' | null>(null);
+  const lang = useLang();
+  const [prev, setPrev] = useState<Edit>(null);
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('Tag');
   const [color, setColor] = useState(COLOR_PALETTE[0]);
+  const [parentId, setParentId] = useState<number | undefined>(undefined);
   if (edit !== prev) {
     setPrev(edit);
-    if (edit === 'new') {
+    if (isNewEdit(edit)) {
+      const p = edit.parentId != null ? data.categories.find((c) => c.id === edit.parentId) : undefined;
       setName('');
-      setIcon('Tag');
-      setColor(COLOR_PALETTE[0]);
+      setIcon(p?.icon ?? 'Tag');
+      setColor(p?.color ?? COLOR_PALETTE[0]);
+      setParentId(p?.id);
     } else if (edit) {
-      setName(edit.name);
+      setName(displayName(edit, lang));
       setIcon(edit.icon);
       setColor(edit.color);
+      setParentId(edit.parentId);
     }
   }
   if (!edit) return null;
-  const isNew = edit === 'new';
+  const isNew = isNewEdit(edit);
+  const cat = isNew ? null : edit;
+  const ty = cat ? cat.type : type;
+  const builtIn = !!cat?.key;
+  const kids = cat?.id != null ? data.categories.filter((c) => c.parentId === cat.id) : [];
+  // a user category without subs may move under a parent; built-ins keep their place
+  const canMove = !builtIn && kids.length === 0;
+  const parents = rootsOf(data.categories, ty).filter((r) => r.id !== cat?.id);
+  const isRootCat = !cat || cat.parentId == null || !data.categories.some((c) => c.id === cat.parentId);
 
   const save = async () => {
-    const n = name.trim();
+    const n = name.trim().replace(/\s+/g, ' ');
     if (!n) {
       toastError(t('more.enterName'));
       return;
     }
-    const ty = isNew ? type : edit.type;
-    const dup = data.categories.some((c) => c.type === ty && c.name.trim().toLowerCase() === n.toLowerCase() && (isNew || c.id !== edit.id));
+    const pid = canMove ? parentId : cat?.parentId;
+    const lower = n.toLowerCase();
+    const dup = data.categories.some(
+      (c) =>
+        c.type === ty &&
+        (c.parentId ?? undefined) === (pid ?? undefined) &&
+        c.id !== cat?.id &&
+        (c.name.trim().toLowerCase() === lower || displayName(c, lang).toLowerCase() === lower)
+    );
     if (dup) {
       toastError(t('more.catExists'));
       return;
     }
     const ok = await tryWrite(async () => {
-      if (isNew) await db.categories.add({ name: n, type: ty, icon, color });
-      else if (edit.id != null) await db.categories.update(edit.id, { name: n, icon, color });
+      if (!cat) {
+        const row: Category = { name: n, type: ty, icon, color };
+        if (pid != null) row.parentId = pid;
+        await db.categories.add(row);
+      } else if (cat.id != null) {
+        const changes: Partial<Category> = { icon, color };
+        // a built-in keeps its translated label until the user really types a new name
+        if (n !== displayName(cat, lang)) {
+          changes.name = n;
+          if (cat.key) changes.customName = true;
+        }
+        if (canMove) changes.parentId = pid;
+        await db.categories.update(cat.id, changes);
+      }
     }, t('common.saveFailed'));
     if (ok) onClose();
   };
+
+  const toggleHidden = async () => {
+    if (cat?.id == null) return;
+    const hidden = !cat.hidden;
+    const ok = await tryWrite(() => db.categories.update(cat.id!, { hidden }), t('common.saveFailed'));
+    if (ok) {
+      toast(t(hidden ? 'more.catHiddenToast' : 'more.catShownToast', { name: displayName(cat, lang) }), { kind: 'success' });
+      onClose();
+    }
+  };
+
   const remove = async () => {
-    if (isNew) return;
-    if (await deleteCategorySafely(edit, data.categories)) onClose();
+    if (!cat) return;
+    if (kids.length) {
+      toastError(t('more.catHasSubs'));
+      return;
+    }
+    if (await deleteCategorySafely(cat, data.categories)) onClose();
   };
 
   return (
@@ -119,8 +218,19 @@ function CategoryEditSheet({ data, edit, type, onClose }: { data: AppData; edit:
       title={isNew ? t('common.newCategory') : t('more.editCategory')}
       footer={
         <div className="flex gap-2">
-          {!isNew && <Btn variant="danger" onClick={remove}>{t('common.delete')}</Btn>}
-          <Btn className="flex-1" onClick={save}>{t('common.save')}</Btn>
+          {cat && builtIn && (
+            <Btn variant="secondary" onClick={toggleHidden}>
+              {cat.hidden ? t('more.catUnhide') : t('more.catHide')}
+            </Btn>
+          )}
+          {cat && !builtIn && (
+            <Btn variant="danger" onClick={remove}>
+              {t('common.delete')}
+            </Btn>
+          )}
+          <Btn className="flex-1" onClick={save}>
+            {t('common.save')}
+          </Btn>
         </div>
       }
     >
@@ -135,6 +245,40 @@ function CategoryEditSheet({ data, edit, type, onClose }: { data: AppData; edit:
             </Field>
           </div>
         </div>
+        {builtIn && <p className={`${smallCls} ${mutedCls}`}>{t('more.catBuiltInNote')}</p>}
+
+        {(isNew || canMove) && parents.length > 0 && (
+          <div>
+            <span className={`mb-1.5 block ${smallCls} font-medium ${mutedCls}`}>{t('more.catParent')}</span>
+            <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label={t('more.catParent')}>
+              {[undefined, ...parents].map((p) => {
+                const on = (p?.id ?? undefined) === (parentId ?? undefined);
+                return (
+                  <button
+                    key={p?.id ?? 'none'}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setParentId(p?.id)}
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium ${
+                      on ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60' : 'border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {p && <DynamicIcon name={p.icon} className="h-4 w-4" style={{ color: p.color }} />}
+                    {p ? displayName(p, lang) : t('more.catParentNone')}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {cat?.id != null && isRootCat && (
+          <Btn variant="secondary" className="w-full" onClick={() => onAddSub(cat.id!)}>
+            <Plus className="h-5 w-5" strokeWidth={1.75} /> {t('more.catAddSub')}
+          </Btn>
+        )}
+
         {ICON_GROUPS.map((g) => (
           <div key={g.label}>
             <span className={`mb-1.5 block ${smallCls} font-medium ${mutedCls}`}>{t(`more.iconGroup${ICON_GROUPS.indexOf(g)}`)}</span>

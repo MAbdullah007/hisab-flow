@@ -119,3 +119,7 @@ console.log(`\n${pass}/${total} passed (${((pass / total) * 100).toFixed(1)}%)`)
 console.log(`lexicon terms: ${lexiconSize()}`);
 console.log(`perf (5,000 tx): first call ${firstMs.toFixed(1)} ms (builds learned maps), then avg ${avg.toFixed(2)} ms per parse`);
 if (pass / total < 0.95 || avg >= 5) process.exitCode = 1;
+
+// sub-categories (DB v4 built-in set)
+await import('./sub-cases.ts');
+await import('./lang-cases.ts');

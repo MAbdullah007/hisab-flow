@@ -12,16 +12,31 @@ export function resolveCategoryName(name: string, kind: Kind, categories: Catego
   while (cur && !seen.has(cur)) {
     seen.add(cur);
     const lower = cur.toLowerCase();
-    const exact = categories.find((c) => c.type === kind && c.name.toLowerCase() === lower);
+    // top-level first: a built-in sub ("Petrol") must not shadow a parent with the same name
+    const exact =
+      categories.find((c) => c.type === kind && isRoot(c, categories) && c.name.toLowerCase() === lower) ??
+      categories.find((c) => c.type === kind && c.name.toLowerCase() === lower);
     if (exact) return exact;
     const aliases = CATEGORY_ALIASES[cur] ?? [];
     for (const a of aliases) {
-      const hit = categories.find((c) => c.type === kind && categoryWords(c.name).includes(a));
+      const hit = categories.find((c) => c.type === kind && isRoot(c, categories) && categoryWords(c.name).includes(a));
       if (hit) return hit;
     }
     cur = CATEGORY_FALLBACK[cur];
   }
   return undefined;
+}
+
+/** Top-level (not a sub, or a sub whose parent is gone). */
+const ID_SETS = new WeakMap<Category[], Set<number | undefined>>();
+export function isRoot(c: Category, categories: Category[]): boolean {
+  if (c.parentId == null) return true;
+  let ids = ID_SETS.get(categories);
+  if (!ids) {
+    ids = new Set(categories.map((x) => x.id));
+    ID_SETS.set(categories, ids);
+  }
+  return !ids.has(c.parentId);
 }
 
 const NAME_WORDS = new Map<string, string[]>();
@@ -50,15 +65,23 @@ const GENERIC_NAME_WORDS = wordSet('other expense income my mera meri and the kh
  * Match words that NAME a category (e.g. "food", "snacks", "transport", "Tea & Snacks", a custom "Petrol Bike").
  * Returns the category or undefined. Only the user's category names and default aliases count, not items.
  */
-export function categoryByName(words: string[], kind: Kind | null, categories: Category[]): Category | undefined {
+export function categoryByName(
+  words: string[],
+  kind: Kind | null,
+  categories: Category[],
+  opts: { subs?: boolean } = {}
+): Category | undefined {
   const ws = words.map(canon).filter((w) => w && w !== 'and');
   if (!ws.length) return undefined;
-  const pool = kind ? categories.filter((c) => c.type === kind) : categories;
+  const typed = kind ? categories.filter((c) => c.type === kind && !c.hidden) : categories.filter((c) => !c.hidden);
+  // sub-categories only when the user NAMES one ("category lunch", "lunch mein"); item words refine later
+  const roots = typed.filter((c) => isRoot(c, categories));
+  const pool = opts.subs ? [...roots, ...typed.filter((c) => !isRoot(c, categories))] : roots;
   const joined = ws.join(' ');
   // 1. full name
   for (const c of pool) if (categoryWords(c.name).join(' ') === joined) return c;
-  // 2. every spoken word is a word of the name (e.g. "snacks" -> Tea & Snacks)
-  for (const c of pool) {
+  // 2. every spoken word is a word of the name (e.g. "snacks" -> Tea & Snacks) - top-level only
+  for (const c of roots) {
     const cw = categoryWords(c.name);
     if (ws.every((w) => !GENERIC_NAME_WORDS.has(w) && cw.some((x) => nameMatch(w, x)))) return c;
   }

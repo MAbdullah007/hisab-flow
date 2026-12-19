@@ -422,3 +422,125 @@ export const PROPER_CASE: Record<string, string> = {
   ksa: 'KSA', usd: 'USD', youtube: 'YouTube', spotify: 'Spotify', chatgpt: 'ChatGPT', pubg: 'PUBG', uc: 'UC', hbl: 'HBL', ubl: 'UBL', mcb: 'MCB', edhi: 'Edhi',
   saylani: 'Saylani', khaadi: 'Khaadi', bata: 'Bata', olpers: "Olper's", tapal: 'Tapal', lipton: 'Lipton', '4g': '4G',
 };
+
+// ---------------- built-in keys (DB v4 sub-categories) ----------------
+// Word -> built-in category key (lib/default-categories.ts). Used only when the user HAS that key
+// (old category lists without keys keep the name-based lexicon above). A sub key ("fuel.petrol") points the
+// entry at its parent for scoring and then at the sub itself; a root key ("committee") just picks the root.
+const KEY_TERMS: Record<string, string> = {
+  'food.breakfast': 'breakfast nashta nashtah halwa_puri paratha parathay parathe anda_paratha omelette omelet',
+  'food.lunch': 'lunch lunch_box tiffin',
+  'food.dinner': 'dinner',
+  'food.fastfood': `burger burgers zinger zinger_burger pizza pizzas shawarma shwarma broast broasted kfc mcdonalds mcdonald mcd
+macdonalds burger_king hardees subway dominos domino pizza_hut pizzahut fries french_fries nuggets cheezious optp fast_food`,
+  'food.delivery': 'foodpanda food_panda cheetay careem_food home_delivery talabat',
+  'food.restaurant': 'restaurant resturant restaurent hotel_khana dine_out eatout',
+  'food.sweets': 'mithai mithaai gulab_jamun ras_malai rasmalai barfi laddu ladoo jalebi jalebiyan sweets',
+  'tea.chai': 'chai tea doodh_patti doodhpatti kashmiri_chai pink_chai karak karak_chai dhaba_chai qehwa kahwa kehwa green_tea coffee cappuccino latte',
+  'tea.samosa': 'samosa samose samosay samosey samoosa pakora pakore pakoray pakode pakoda bhajia',
+  'tea.drinks': 'cold_drink colddrink coke pepsi sprite fanta 7up dew mountain_dew sting juice juices jus shake milkshake lassi sharbat',
+  'tea.bakery': 'bakery biscuit biscuits rusk rusks cake pastry pastries patties puff croissant donut donuts muffin',
+  'groceries.atta': 'aata atta flour maida chawal chaawal rice basmati sella',
+  'groceries.milk': 'doodh milk dahi yogurt yoghurt',
+  'groceries.sabzi': 'sabzi sabzee subzi aloo pyaz piyaz tamatar tomato tomatoes',
+  'groceries.fruits': 'fruit fruits phal kela kele bananas apple seb aam mango',
+  'groceries.meat': 'gosht meat chicken murgi murghi mutton beef qeema keema',
+  'groceries.kiryana': 'kiryana kiryana_store karyana',
+  'groceries.oil': 'ghee ghi oil tel cooking_oil dalda',
+  'home.rent': 'kiraya rent house_rent ghar_kiraya flat_rent',
+  'home.repairs': 'plumber electrician mistri mistry carpenter tarkhan painter marammat',
+  'home.furniture': 'furniture sofa bed mattress',
+  'home.maid': 'maid masi maasi kaam_wali kaamwali naukrani',
+  'home.cleaning': 'cleaning safai pest_control',
+  'bills.electricity': `bijli electricity electric_bill bijli_bill light_bill wapda lesco kelectric k_electric ke_bill iesco mepco fesco
+gepco pesco hesco sepco qesco bijli_ka_bill electricity_bill`,
+  'bills.gas': 'gas sui_gas gas_bill sngpl ssgc gas_ka_bill',
+  'bills.water': 'water_bill wasa kwsb pani_ka_bill water_board',
+  'bills.internet': 'wifi wi_fi broadband nayatel stormfiber storm_fiber internet_bill',
+  'bills.landline': 'ptcl ptcl_bill landline',
+  'bills.cable': 'cable cable_bill dish',
+  'transport.rickshaw': 'rickshaw riksha rikshaw rickshah auto chingchi qingqi chingchee ching_chi taxi',
+  'transport.ride': `careem uber indrive in_drive indriver yango bykea bykea_ride careem_bike careem_go careem_mini uber_go uber_mini
+uber_moto bykea_bike yango_bike indrive_bike`,
+  'transport.bus': 'bus bas metro metro_bus orange_line green_line brt daewoo coaster wagon',
+  'transport.parking': 'parking toll toll_tax motorway_toll',
+  'transport.service': 'car_service bike_service gari_service gaari_service oil_change tyre tire puncture panchar mechanic workshop',
+  'fuel.petrol': 'petrol patrol petrool petroll pertol super_petrol octane hi_octane high_octane',
+  'fuel.diesel': 'diesel deisel dizel disel',
+  'fuel.cng': 'cng c_n_g',
+  'health.doctor': 'doctor dr daktar daaktar clinic doctor_fees consultation checkup check_up dentist',
+  'health.medicines': 'dawai dawa medicine medicines meds tablet tablets goli goliyan syrup panadol pharmacy chemist medical_store',
+  'health.lab': 'lab lab_test blood_test ultrasound x_ray xray mri ct_scan chughtai chughtai_lab',
+  'health.hospital': 'hospital haspatal aspatal operation surgery',
+  'health.hakeem': 'hakeem hakim homeopathic homeo dawakhana',
+  'shopping.clothes': 'kapre kapray kapde clothes dress suit suits shalwar qameez kameez kurta kurti shirt shirts jeans jacket sweater dupatta',
+  'shopping.shoes': 'shoes shoe joote joota jootay jooti chappal chappals sandal sandals sneakers slippers',
+  'shopping.electronics': 'electronics headphones earphones airpods handsfree charger power_bank speaker led_tv television',
+  'shopping.online': 'daraz daraz_pk amazon aliexpress temu shein online_order online_shopping',
+  'shopping.cosmetics': 'makeup cosmetics lipstick perfume nail_polish',
+  'mobile.load': 'load easyload easy_load recharge balance_load mobile_load card_load',
+  'mobile.packages': 'package packages bundle internet_package data_package call_package monthly_package weekly_package',
+  'mobile.device': 'mobile_phone sim sim_card',
+  'family.kids': 'toys toy khilona khilone',
+  'family.pocket': 'pocket_money jeb_kharch jeb_kharcha',
+  'family.baby': 'pampers diapers diaper molfix huggies formula cerelac lactogen nido',
+  'family.parents': 'ammi abbu ami abu amma abba walida walid',
+  'family.spouse': 'biwi wife begum shohar husband',
+  'education.fees': 'school_fees admission admission_fees exam_fees van_fees',
+  'education.tuition': 'tuition tution tuition_fees academy coaching tutor',
+  'education.books': 'kitab kitaab kitabein kitaben books book notebook copy copies stationery stationary pen pencil',
+  'education.uniform': 'uniform school_uniform',
+  'education.courses': 'course courses online_course udemy coursera ielts',
+  'gifts.zakat': 'zakat zakaat zakaath',
+  'gifts.sadqa': 'sadqa sadqah sadaqah sadaka khairat khairaat charity donation fitrana',
+  'gifts.eidi': 'eidi eidee',
+  'gifts.salami': 'salami salaami shagun nyota lifafa',
+  'gifts.qurbani': 'qurbani qurbaani bakra',
+  'gifts.masjid': 'masjid mosque chanda',
+  'personal.barber': 'barber naai haircut hair_cut shave',
+  'personal.salon': 'salon parlour parlor beauty_parlour facial spa waxing threading',
+  'personal.toiletries': 'shampoo sabun soap toothpaste toiletries',
+  'entertainment.movies': 'cinema movie movies film',
+  'entertainment.games': 'game games pubg pubg_uc uc free_fire_diamonds playstation xbox steam',
+  'entertainment.subscriptions': 'netflix youtube_premium spotify amazon_prime prime_video subscription subscriptions disney',
+  'entertainment.outing': 'picnic outing ghoomna',
+  'friends.hangout': 'hangout bethak gup_shup',
+  'office.lunch': 'office_lunch',
+  'office.travel': 'work_travel office_travel',
+  'office.supplies': 'office_supplies',
+  committee: 'committee kameti bc bc_committee committee_kist committee_dena',
+  installments: 'kist qist installment instalment emi lease car_kist',
+  'installments.bike': 'bike_kist bike_qist',
+  'installments.mobile': 'mobile_kist mobile_qist',
+  'installments.loan': 'loan_kist loan_emi',
+  'travel.tickets': 'flight air_ticket airline pia airblue serene_air fly_jinnah airsial bus_ticket ticket_train train',
+  'travel.hotel': 'hotel_stay booking_hotel',
+  'travel.umrah': 'umrah umra hajj',
+  'fitness.gym': 'gym jim gym_fees',
+  'fitness.supplements': 'protein whey supplements creatine',
+  'fitness.sports': 'cricket football futsal badminton tennis squash',
+  parttime: 'part_time parttime',
+  investment: 'dividend dividends shares_profit trading_profit profit_bank munafa_bank',
+  rent_in: 'rent_received kiraya_mila',
+  gifts_in: 'gift_mila tohfa_mila',
+  'gifts_in.eidi': 'eidi_mili eidi eidee',
+  'gifts_in.salami': 'salami_mili salami salaami',
+  committee_payout: 'committee_mili bc_mili',
+};
+
+let KEY_MAP: Map<string, string[]> | null = null;
+/** Built-in keys for a lexicon term ("petrol" -> ["fuel.petrol"]; "eidi" -> expense + income keys). */
+export function keysForTerm(term: string): string[] | undefined {
+  if (!KEY_MAP) {
+    KEY_MAP = new Map();
+    for (const [key, list] of Object.entries(KEY_TERMS)) {
+      for (const t of list.split(/\s+/)) {
+        if (!t) continue;
+        const arr = KEY_MAP.get(t);
+        if (!arr) KEY_MAP.set(t, [key]);
+        else if (!arr.includes(key)) arr.push(key);
+      }
+    }
+  }
+  return KEY_MAP.get(term) ?? (term.length > 3 && term.endsWith('s') ? KEY_MAP.get(term.slice(0, -1)) : undefined);
+}

@@ -14,6 +14,7 @@ import { useLang, useT } from '@/lib/i18n';
 import type { Account, Category, Transaction } from '@/lib/types';
 import { deleteOne, duplicateToToday } from './tx-actions';
 import type { useSelection } from './BulkBar';
+import { categoryLabel } from '@/lib/categories';
 
 type Selection = ReturnType<typeof useSelection>;
 
@@ -41,10 +42,13 @@ export function DayList({
   const today = localDate();
 
   const catMap = useMemo(() => {
+    const raw = new Map<number, Category>();
+    for (const c of data.categories) if (c.id != null) raw.set(c.id, c);
+    // row label: translated name, "Food › Lunch" for sub-categories (stable objects, rows stay memoised)
     const map = new Map<number, Category>();
-    for (const c of data.categories) if (c.id != null) map.set(c.id, c);
+    for (const [id, c] of raw) map.set(id, { ...c, name: categoryLabel(c, raw, lang) });
     return map;
-  }, [data.categories]);
+  }, [data.categories, lang]);
   const accMap = useMemo(() => {
     const map = new Map<number, Account>();
     for (const a of data.accounts) if (a.id != null) map.set(a.id, a);
