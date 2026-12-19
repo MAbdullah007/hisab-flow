@@ -1,0 +1,174 @@
+'use client';
+
+// Day-grouped entry list with sticky day headers + day subtotals. Shared by Home and History.
+
+import React, { useCallback, useMemo } from 'react';
+import { CheckCheck } from 'lucide-react';
+import { useShell } from '@/components/shell/shell-context';
+import { Tip } from '@/components/ui/Tip';
+import { Amount, dayTitle, haptic, useMoney, type DayGroup } from '@/components/home/helpers';
+import { TxRow } from '@/components/home/TxRow';
+import type { AppData } from '@/lib/app-data';
+import { localDate } from '@/lib/date';
+import { useLang, useT } from '@/lib/i18n';
+import type { Account, Category, Transaction } from '@/lib/types';
+import { deleteOne, duplicateToToday } from './tx-actions';
+import type { useSelection } from './BulkBar';
+
+type Selection = ReturnType<typeof useSelection>;
+
+export function DayList({
+  groups,
+  data,
+  selection,
+  stickyTop = '0px',
+  tipId,
+  tipText,
+}: {
+  groups: DayGroup[];
+  data: AppData;
+  selection: Selection;
+  /** CSS length for the sticky day header offset */
+  stickyTop?: string;
+  /** optional one-time tip shown on the first row */
+  tipId?: string;
+  tipText?: string;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const shell = useShell();
+  const m = useMoney(data.settings);
+  const today = localDate();
+
+  const catMap = useMemo(() => {
+    const map = new Map<number, Category>();
+    for (const c of data.categories) if (c.id != null) map.set(c.id, c);
+    return map;
+  }, [data.categories]);
+  const accMap = useMemo(() => {
+    const map = new Map<number, Account>();
+    for (const a of data.accounts) if (a.id != null) map.set(a.id, a);
+    return map;
+  }, [data.accounts]);
+
+  const { start, toggle, setMany, selecting, ids } = selection;
+  const settings = data.settings;
+  const ready = data.ready;
+  const { openAdd } = shell;
+
+  const onTap = useCallback(
+    (tx: Transaction) => {
+      if (!ready) return;
+      openAdd({ editingTx: tx });
+    },
+    [openAdd, ready]
+  );
+  const onLongPress = useCallback(
+    (tx: Transaction) => {
+      if (!ready) return;
+      haptic(settings, 15);
+      if (selecting) toggle(tx);
+      else start(tx);
+    },
+    [ready, settings, selecting, toggle, start]
+  );
+  const onSwipeDelete = useCallback(
+    (tx: Transaction) => {
+      if (!ready) return;
+      haptic(settings, 10);
+      void deleteOne(tx);
+    },
+    [ready, settings]
+  );
+  const onSwipeDuplicate = useCallback(
+    (tx: Transaction) => {
+      if (!ready) return;
+      haptic(settings, 10);
+      void duplicateToToday(tx);
+    },
+    [ready, settings]
+  );
+  const labels = useMemo(
+    () => ({
+      delete: t('common.delete'),
+      duplicate: t('home.duplicate'),
+      transfer: t('common.transfer'),
+      rowHint: t('home.rowHint'),
+    }),
+    [t]
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      {groups.map((g, gi) => {
+        const allOn = selecting && g.items.every((x) => x.id != null && ids.has(x.id));
+        return (
+          <section
+            key={g.date}
+            className="rounded-[22px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            aria-label={dayTitle(g.date, lang, t, today)}
+          >
+            <div
+              className="sticky z-10 flex items-center gap-2 px-4 h-10 rounded-t-[22px] bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800"
+              style={{ top: stickyTop }}
+            >
+              <h3 className="flex-1 text-[13px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                {dayTitle(g.date, lang, t, today)}
+              </h3>
+              {selecting ? (
+                <button
+                  type="button"
+                  onClick={() => setMany(g.items, !allOn)}
+                  className="h-8 px-2.5 -me-2 rounded-xl inline-flex items-center gap-1 text-[13px] font-semibold text-emerald-700 dark:text-emerald-400"
+                >
+                  <CheckCheck className="w-4 h-4" strokeWidth={1.75} />
+                  {allOn ? t('home.selectNone') : t('home.selectDay')}
+                </button>
+              ) : (
+                <span className="text-[13px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                  {g.income > 0 && (
+                    <Amount className="text-emerald-600 dark:text-emerald-400 font-medium">+{m.money(g.income)}</Amount>
+                  )}
+                  {g.expense > 0 && <Amount className="font-semibold text-slate-700 dark:text-slate-200">{m.money(g.expense)}</Amount>}
+                </span>
+              )}
+              {gi === 0 && tipId && tipText && (
+                <Tip
+                  id={tipId}
+                  text={tipText}
+                  side="bottom"
+                  align="center"
+                  enabled={shell.tipsEnabled && ready && !selecting}
+                  delay={1400}
+                />
+              )}
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-b-[22px] overflow-hidden">
+              {g.items.map((tx) => {
+                return (
+                  <div key={tx.id ?? `${tx.createdAt}-${tx.title}`}>
+                    <TxRow
+                      tx={tx}
+                      category={tx.categoryId != null ? catMap.get(tx.categoryId) : undefined}
+                      account={accMap.get(tx.accountId)}
+                      toAccount={tx.toAccountId != null ? accMap.get(tx.toAccountId) : undefined}
+                      amountText={m.money(tx.amount)}
+                      selecting={selecting}
+                      selected={tx.id != null && ids.has(tx.id)}
+                      onTap={onTap}
+                      onLongPress={onLongPress}
+                      onToggle={toggle}
+                      onSwipeDelete={onSwipeDelete}
+                      onSwipeDuplicate={onSwipeDuplicate}
+                      labels={labels}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

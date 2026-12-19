@@ -2,7 +2,7 @@
 // rendered synchronously on the next open (no "Rs 0" flash), then replaced by live Dexie data.
 
 import { computeAccountBalances } from '@/lib/db';
-import { localMonth } from '@/lib/date';
+import { localDate, localMonth } from '@/lib/date';
 import type { Account, AppSettings, Category, Transaction } from '@/lib/types';
 
 export const SNAPSHOT_KEY = 'hisabflow:snapshot:v1';
@@ -22,6 +22,10 @@ export interface HomeSnapshot {
   /** When true no money data is stored (lock screen comes first). */
   hasPin: boolean;
   totals: { income: number; expense: number; balance: number };
+  /** v7 (optional, additive): expense total of `day` */
+  todayExpense?: number;
+  /** YYYY-MM-DD todayExpense belongs to */
+  day?: string;
   /** account id -> current balance */
   balances: Record<number, number>;
   accounts: Account[];
@@ -62,8 +66,11 @@ export function buildSnapshot(input: {
 
   let income = 0;
   let expense = 0;
+  let todayExpense = 0;
+  const day = localDate();
   for (const t of transactions) {
     if (!t.date.startsWith(month)) continue;
+    if (t.type === 'expense' && t.date === day) todayExpense += t.amount;
     if (t.type === 'income') income += t.amount;
     else if (t.type === 'expense') expense += t.amount;
   }
@@ -83,6 +90,8 @@ export function buildSnapshot(input: {
   return {
     ...base,
     totals: { income, expense, balance: income - expense },
+    todayExpense,
+    day,
     balances,
     accounts,
     categories: categories.filter((c) => usedCats.has(c.id)),
@@ -101,7 +110,9 @@ export function readSnapshot(): HomeSnapshot | null {
     cached = parsed && parsed.v === 1 ? parsed : null;
     // Different month: totals are stale, keep prefs only.
     if (cached && cached.month !== localMonth()) {
-      cached = { ...cached, totals: { income: 0, expense: 0, balance: 0 } };
+      cached = { ...cached, totals: { income: 0, expense: 0, balance: 0 }, todayExpense: 0 };
+    } else if (cached && cached.day && cached.day !== localDate()) {
+      cached = { ...cached, todayExpense: 0 };
     }
   } catch {
     cached = null;

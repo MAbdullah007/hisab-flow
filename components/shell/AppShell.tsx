@@ -1,0 +1,472 @@
+'use client';
+
+// App shell: PIN gate, onboarding gate, instant first paint from the snapshot, bottom nav with centre FAB
+// (tap = Add, hold = Voice), desktop top bar, lazy tabs with idle preload, ?action=add|voice,
+// auto-add of regular payments/bills once per open, per-tab error boundaries, no-storage banner.
+
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
+import { ChartPie, DatabaseZap, History as HistoryIcon, House, LayoutGrid, Mic, Plus } from 'lucide-react';
+import { PinLockScreen } from '@/components/PinLockScreen';
+import { HomeView } from '@/components/home/HomeView';
+import { haptic } from '@/components/home/helpers';
+import { ConfirmHost } from '@/components/ui/ConfirmSheet';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { Toaster } from '@/components/ui/Toaster';
+import { resetTipScreen } from '@/components/ui/Tip';
+import { db } from '@/lib/db';
+import { applyDocumentLang, useLang, useT } from '@/lib/i18n';
+import { RELOCK_AFTER_MS } from '@/lib/pin';
+import { savePrefs } from '@/lib/ui/snapshot';
+import { registerServiceWorker } from '@/lib/ui/sw-register';
+import { showUndo } from '@/lib/ui/toast';
+import { useAppData } from '@/lib/use-app-data';
+import { AddSheet, MoreView, Onboarding, StatsView, VoiceSheet, preloadExternals, runAutoAdd, undoLastAutoAdd } from './externals';
+import { Fab } from './Fab';
+import type { MorePageId } from './more-page';
+import { ShellContext, type AddOpts, type HistoryIntent, type ShellApi, type Tab, type VoiceOpts } from './shell-context';
+
+function TabSkeleton() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true">
+      {[96, 64, 220].map((h, i) => (
+        <div
+          key={i}
+          className="rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 motion-safe:animate-pulse"
+          style={{ height: h }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const loadHistory = () => import('@/components/history/HistoryView');
+const HistoryView = dynamic(() => loadHistory().then((m) => m.HistoryView), { loading: TabSkeleton });
+
+function applyThemeColor(dark: boolean) {
+  const color = dark ? '#020617' : '#ffffff';
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
+}
+
+const mdQuery = '(min-width: 768px)';
+function subscribeMd(cb: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {};
+  const mq = window.matchMedia(mdQuery);
+  mq.addEventListener?.('change', cb);
+  return () => mq.removeEventListener?.('change', cb);
+}
+const getMd = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(mdQuery).matches : false);
+
+type AddState = AddOpts & { open: boolean; key: number };
+type VoiceState = VoiceOpts & { open: boolean; key: number };
+
+export function AppShell() {
+  const t = useT();
+  const lang = useLang();
+  const { data, showData, pinOn, dbUnavailable, preview } = useAppData();
+  const { settings } = data;
+
+  const [tab, setTab] = useState<Tab>('home');
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['home']));
+  const [morePage, setMorePage] = useState<MorePageId>('hub');
+  const [moreKey, setMoreKey] = useState(0);
+  const [historyIntent, setHistoryIntent] = useState<HistoryIntent | null>(null);
+  const [add, setAdd] = useState<AddState>({ open: false, key: 0 });
+  const [voice, setVoice] = useState<VoiceState>({ open: false, key: 0 });
+  const [pending, setPending] = useState<null | { kind: 'add'; opts: AddOpts } | { kind: 'voice'; opts: VoiceOpts }>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [onboardingClosed, setOnboardingClosed] = useState(false);
+  const hiddenAt = useRef<number | null>(null);
+  const autoAddRan = useRef(false);
+  const isMd = useSyncExternalStore(subscribeMd, getMd, () => false);
+
+  // Service worker + language on start.
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+  useEffect(() => {
+    applyDocumentLang();
+  }, [lang]);
+
+  // Theme + font size (system theme follows the OS live).
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = settings.theme === 'dark' || (settings.theme !== 'light' && !!mq?.matches);
+      root.classList.toggle('dark', dark);
+      root.style.colorScheme = dark ? 'dark' : 'light';
+      applyThemeColor(dark);
+    };
+    apply();
+    root.style.fontSize = settings.fontSize === 'sm' ? '14px' : settings.fontSize === 'lg' ? '18px' : '16px';
+    savePrefs({ theme: settings.theme, fontSize: settings.fontSize || 'md' });
+    if (settings.theme !== 'system' || !mq) return;
+    mq.addEventListener?.('change', apply);
+    return () => mq.removeEventListener?.('change', apply);
+  }, [settings.theme, settings.fontSize]);
+
+  // Re-lock after > 60 s in the background.
+  useEffect(() => {
+    if (!pinOn) return;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt.current = Date.now();
+      } else if (hiddenAt.current != null) {
+        if (Date.now() - hiddenAt.current > RELOCK_AFTER_MS) {
+          setUnlocked(false);
+          setAdd((a) => ({ ...a, open: false }));
+          setVoice((v) => ({ ...v, open: false }));
+        }
+        hiddenAt.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [pinOn]);
+
+  // Home-screen shortcuts: ?action=add / ?action=voice
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+      if (action !== 'add' && action !== 'voice') return;
+      params.delete('action');
+      const qs = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the launch URL
+      setPending(action === 'voice' ? { kind: 'voice', opts: { autoStart: true } } : { kind: 'add', opts: {} });
+    } catch {
+      // ignore malformed URLs
+    }
+  }, []);
+
+  const locked = pinOn && !unlocked;
+  const needsOnboarding = data.ready && !dbUnavailable && settings.onboardingDone !== true && !onboardingClosed;
+
+  // Open a queued sheet only once live data is in (otherwise the form would reset when data arrives).
+  useEffect(() => {
+    if (!pending || !data.ready || locked || needsOnboarding) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- runs once when a queued open meets loaded data */
+    if (pending.kind === 'add') setAdd((a) => ({ ...pending.opts, open: true, key: a.key + 1 }));
+    else setVoice((v) => ({ ...pending.opts, open: true, key: v.key + 1 }));
+    setPending(null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [pending, data.ready, locked, needsOnboarding]);
+
+  // Regular payments / bills auto-add: once per open, one undo toast.
+  useEffect(() => {
+    if (autoAddRan.current || !data.ready || dbUnavailable || locked || needsOnboarding) return;
+    autoAddRan.current = true;
+    void (async () => {
+      try {
+        const summaries = await runAutoAdd(data);
+        if (!summaries.length) return;
+        const msg = summaries.length === 1 ? summaries[0] : t('home.autoAddedN', { n: summaries.length });
+        showUndo(msg, () => undoLastAutoAdd(), { label: t('common.undo'), duration: 7000 });
+      } catch (err) {
+        console.warn('[HisabFlow] auto-add failed', err);
+      }
+    })();
+  }, [data, dbUnavailable, locked, needsOnboarding, t]);
+
+  // Preload the other screens when the browser is idle after first paint.
+  useEffect(() => {
+    if (!data.ready) return;
+    const run = () => {
+      void loadHistory();
+      preloadExternals();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(run, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const tm = setTimeout(run, 800);
+    return () => clearTimeout(tm);
+  }, [data.ready]);
+
+  const goTab = useCallback((next: Tab) => {
+    setTab((cur) => {
+      if (cur !== next) resetTipScreen();
+      return next;
+    });
+    setVisited((v) => (v.has(next) ? v : new Set(v).add(next)));
+    try {
+      window.scrollTo({ top: 0 });
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // incremented when the FAB is released after a hold -> VoiceSheet stops listening and parses
+  const [voiceStop, setVoiceStop] = useState(0);
+
+  const openAdd = useCallback(
+    (o: AddOpts = {}) => {
+      if (!data.ready) {
+        setPending({ kind: 'add', opts: o });
+        return;
+      }
+      setVoice((v) => ({ ...v, open: false }));
+      setAdd((a) => ({ ...o, open: true, key: a.key + 1 }));
+    },
+    [data.ready]
+  );
+
+  const openVoice = useCallback(
+    (o: VoiceOpts = {}) => {
+      if (!data.ready) {
+        setPending({ kind: 'voice', opts: o });
+        return;
+      }
+      setAdd((a) => ({ ...a, open: false }));
+      setVoice((v) => ({ ...o, open: true, key: v.key + 1 }));
+    },
+    [data.ready]
+  );
+
+  const openMore = useCallback(
+    (page: MorePageId) => {
+      setMorePage(page);
+      setMoreKey((k) => k + 1);
+      goTab('more');
+    },
+    [goTab]
+  );
+
+  const openHistory = useCallback(
+    (intent?: Omit<HistoryIntent, 'nonce'>) => {
+      setHistoryIntent({ ...(intent ?? {}), nonce: Date.now() });
+      goTab('history');
+    },
+    [goTab]
+  );
+
+  const tipsBase = data.ready && !locked && !needsOnboarding && !add.open && !voice.open;
+  const api = useMemo<ShellApi>(
+    () => ({ openAdd, openVoice, openMore, goTab, openHistory, historyIntent, tipsEnabled: tipsBase }),
+    [openAdd, openVoice, openMore, goTab, openHistory, historyIntent, tipsBase]
+  );
+  const tabApi = useCallback((id: Tab): ShellApi => ({ ...api, tipsEnabled: api.tipsEnabled && tab === id }), [api, tab]);
+
+  const hosts = (
+    <>
+      <ConfirmHost />
+      <Toaster />
+    </>
+  );
+
+  if (locked) {
+    return (
+      <>
+        {data.ready ? (
+          <PinLockScreen settings={settings} onUnlock={() => setUnlocked(true)} />
+        ) : (
+          <div className="fixed inset-0 z-50 bg-slate-950" />
+        )}
+        {hosts}
+      </>
+    );
+  }
+
+  const nav: { id: Tab; label: string; Icon: typeof House }[] = [
+    { id: 'home', label: t('common.navHome'), Icon: House },
+    { id: 'history', label: t('common.navHistory'), Icon: HistoryIcon },
+    { id: 'stats', label: t('common.navStats'), Icon: ChartPie },
+    { id: 'more', label: t('common.navMore'), Icon: LayoutGrid },
+  ];
+
+  const navBtn = (item: (typeof nav)[number]) => {
+    const active = tab === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => goTab(item.id)}
+        aria-current={active ? 'page' : undefined}
+        className={`h-full flex flex-col items-center justify-center gap-0.5 text-[12px] font-medium transition-colors
+          ${active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}
+      >
+        <span className={`h-7 w-12 rounded-full flex items-center justify-center transition-colors ${active ? 'bg-emerald-50 dark:bg-emerald-950/60' : ''}`}>
+          <item.Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2 : 1.75} />
+        </span>
+        <span className="leading-none">{item.label}</span>
+      </button>
+    );
+  };
+
+  const panel = (id: Tab, node: React.ReactNode) =>
+    visited.has(id) || tab === id ? (
+      <div key={id} hidden={tab !== id}>
+        <ShellContext.Provider value={tabApi(id)}>
+          <ErrorBoundary resetKey={`${id}-${tab === id}`}>{node}</ErrorBoundary>
+        </ShellContext.Provider>
+      </div>
+    ) : null;
+
+  return (
+    <ShellContext.Provider value={api}>
+      <div
+        className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100
+          [--hf-top:env(safe-area-inset-top)] md:[--hf-top:calc(3.5rem_+_env(safe-area-inset-top))]"
+      >
+        {/* status-bar filler for iOS standalone (viewport-fit=cover) */}
+        <div
+          aria-hidden="true"
+          className="md:hidden fixed top-0 inset-x-0 z-30 bg-slate-50 dark:bg-slate-950"
+          style={{ height: 'env(safe-area-inset-top)' }}
+        />
+
+        {/* Desktop top bar */}
+        <header
+          className="hidden md:block sticky top-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800"
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        >
+          <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-4">
+            <div className="flex items-center gap-2 font-bold tracking-tight">
+              <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-[15px]" aria-hidden="true">
+                H
+              </span>
+              HisabFlow
+            </div>
+            <nav className="flex items-center gap-1 flex-1" aria-label={t('home.mainNav')}>
+              {nav.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => goTab(item.id)}
+                  aria-current={tab === item.id ? 'page' : undefined}
+                  className={`h-9 px-3.5 rounded-xl text-[14px] font-semibold inline-flex items-center gap-1.5 transition
+                    ${tab === item.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900'}`}
+                >
+                  <item.Icon className="w-4 h-4" strokeWidth={1.75} />
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+            <button
+              type="button"
+              onClick={() => openVoice({ autoStart: true })}
+              className="h-9 px-3 rounded-xl inline-flex items-center gap-1.5 text-[14px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+            >
+              <Mic className="w-4 h-4" strokeWidth={1.75} />
+              {t('home.voiceButton')}
+            </button>
+            <button
+              type="button"
+              onClick={() => openAdd()}
+              className="h-9 px-3.5 rounded-xl inline-flex items-center gap-1.5 text-[14px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2} />
+              {t('common.add')}
+            </button>
+          </div>
+        </header>
+
+        {dbUnavailable && (
+          <div role="alert" className="max-w-3xl mx-auto px-4 pt-3">
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 flex gap-3 text-[14px] text-amber-900 dark:text-amber-100">
+              <DatabaseZap className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={1.75} />
+              <div>
+                <div className="font-semibold">{t('home.noStorageTitle')}</div>
+                <div className="mt-0.5 opacity-90">{t('home.noStorageBody')}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <main
+          className="max-w-3xl mx-auto px-4 pt-3 md:pt-5"
+          style={{
+            paddingTop: isMd ? undefined : 'calc(env(safe-area-inset-top) + 8px)',
+            paddingBottom: 'calc(96px + env(safe-area-inset-bottom))',
+          }}
+        >
+          {!showData ? (
+            <TabSkeleton />
+          ) : (
+            <>
+              {panel('home', <HomeView data={data} preview={preview} />)}
+              {panel('history', <HistoryView data={data} />)}
+              {panel('stats', <StatsView data={data} onEditTx={(tx) => openAdd({ editingTx: tx })} />)}
+              {panel('more', <MoreView key={moreKey} data={data} initialPage={morePage} />)}
+            </>
+          )}
+        </main>
+
+        {/* Mobile bottom navigation */}
+        <nav
+          aria-label={t('home.mainNav')}
+          className="md:hidden in-data-[selecting=1]:invisible fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        >
+          <div className="max-w-md mx-auto h-16 grid grid-cols-5 items-center">
+            {nav.slice(0, 2).map(navBtn)}
+            <div className="flex justify-center">
+              <Fab
+                className="-mt-6"
+                onTap={() => {
+                  haptic(settings, 10);
+                  openAdd();
+                }}
+                onHold={() => {
+                  haptic(settings, [15, 40, 15]);
+                  openVoice({ autoStart: true, holdToTalk: true });
+                }}
+                onRelease={() => setVoiceStop((n) => n + 1)}
+                tipsEnabled={tipsBase && !isMd && tab === 'home'}
+              />
+            </div>
+            {nav.slice(2).map(navBtn)}
+          </div>
+        </nav>
+
+        {add.open && (
+          <ErrorBoundary>
+            <AddSheet
+              key={add.key}
+              open
+              onClose={() => setAdd((a) => ({ ...a, open: false }))}
+              data={data}
+              editingTx={add.editingTx ?? null}
+              defaultDate={add.defaultDate}
+              defaultType={add.defaultType}
+              startInBulk={add.startInBulk}
+              prefill={add.prefill}
+            />
+          </ErrorBoundary>
+        )}
+        {voice.open && (
+          <ErrorBoundary>
+            <VoiceSheet
+              key={voice.key}
+              open
+              onClose={() => setVoice((v) => ({ ...v, open: false }))}
+              data={data}
+              autoStart={!!voice.autoStart}
+              initialText={voice.initialText}
+              holdToTalk={!!voice.holdToTalk}
+              stopSignal={voiceStop}
+            />
+          </ErrorBoundary>
+        )}
+        {needsOnboarding && (
+          <ErrorBoundary>
+            <Onboarding
+              open
+              onDone={() => {
+                setOnboardingClosed(true);
+                if (settings.id != null) void db.settings.update(settings.id, { onboardingDone: true }).catch(() => {});
+              }}
+            />
+          </ErrorBoundary>
+        )}
+        {hosts}
+      </div>
+    </ShellContext.Provider>
+  );
+}

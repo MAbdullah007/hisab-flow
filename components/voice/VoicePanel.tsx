@@ -1,0 +1,961 @@
+'use client';
+
+// Voice flow content (used by VoiceSheet and inside the Add sheet's mic key):
+//   listening (live transcript, auto-stop on silence) -> confirm card (tappable chips) -> applyVoicePlan -> Undo toast.
+// The text box ALWAYS works (unsupported / blocked / denied / no speech / offline), with identical parsing.
+// The mic is released on close, tab hide and unmount.
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, Calendar, Check, CircleHelp, ListPlus, Mic, MicOff, Sparkles, Square, Trash2, X } from 'lucide-react';
+import type { AppData } from '@/lib/app-data';
+import { localDate } from '@/lib/date';
+import { DynamicIcon } from '@/lib/icons';
+import { useLang, useT } from '@/lib/i18n';
+import { configureHaptics, haptic } from '@/lib/ui/haptics';
+import { showUndo, toastError } from '@/lib/ui/toast';
+import type { Category, Transaction } from '@/lib/types';
+import type { DraftEntry, ListenHandle, SpeechErrorCode, VoiceContext, VoiceIntent, VoicePlan } from '@/lib/voice';
+import { BulkAdd } from '../add/BulkAdd';
+import { CategoryPicker, NewCategoryForm } from '../add/CategoryViews';
+import { fallbackCategory, isMultiLine, kindOf, shortDate, dateWord } from '../add/add-utils';
+import { ICON_STROKE, Num, Segmented, Toggle, moneyFmt } from '../add/ui';
+import { loadVoice, type VoiceModule } from './engine';
+
+type Phase = 'idle' | 'listening' | 'review' | 'bulk' | 'pickCategory' | 'newCategory';
+
+const USED_KEY = 'hf:voice:used';
+const LOW = 0.6;
+const HIGH = 0.8;
+
+function speechAvailable(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as Record<string, unknown>;
+  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+}
+
+function readUsed(): boolean {
+  try {
+    return window.localStorage.getItem(USED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const ERR_KEY: Record<SpeechErrorCode, string> = {
+  'not-supported': 'add.voiceErrNotSupported',
+  'permission-denied': 'add.voiceErrDenied',
+  blocked: 'add.voiceErrBlocked',
+  network: 'add.voiceErrNetwork',
+  'no-speech': 'add.voiceErrNoSpeech',
+  'audio-capture': 'add.voiceErrNoMic',
+  aborted: 'add.voiceErrAborted',
+  unknown: 'add.voiceErrUnknown',
+};
+
+function autoSaveable(intents: VoiceIntent[]): boolean {
+  return (
+    intents.length > 0 &&
+    intents.every(
+      (it) =>
+        it.kind === 'add' &&
+        it.entries.length > 0 &&
+        it.entries.every(
+          (e) => e.amount != null && e.amount > 0 && !e.foreignAmount && e.confidence >= HIGH && (e.type === 'transfer' || e.categoryId != null || e.newCategory)
+        )
+    )
+  );
+}
+
+function isActionable(it: VoiceIntent): boolean {
+  switch (it.kind) {
+    case 'add':
+      return it.entries.some((e) => e.amount != null && e.amount > 0);
+    case 'debt':
+      return it.amount != null && it.amount > 0 && !!it.person.trim();
+    case 'debt-settle':
+      return !!it.person.trim();
+    case 'delete':
+    case 'edit':
+      return it.targetTxId != null;
+    default:
+      return false;
+  }
+}
+
+// ------------------------------------------------------------------ chips
+
+const chipBase =
+  'relative inline-flex h-10 min-w-0 max-w-full items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors focus-within:ring-2 focus-within:ring-emerald-500 active:scale-[0.98]';
+const chipTone = (low: boolean) =>
+  low
+    ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200'
+    : 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+
+function AmountChip({
+  value,
+  money,
+  low,
+  emptyLabel,
+  ariaLabel,
+  onChange,
+}: {
+  value: number | null;
+  money: (n: number) => string;
+  low?: boolean;
+  emptyLabel: string;
+  ariaLabel: string;
+  onChange: (n: number | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  if (editing) {
+    const commit = () => {
+      const n = parseFloat(draft.replace(/[^0-9.]/g, ''));
+      onChange(Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null);
+      setEditing(false);
+    };
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        inputMode="decimal"
+        enterKeyHint="done"
+        dir="ltr"
+        aria-label={ariaLabel}
+        className="h-10 w-28 rounded-full border border-emerald-500 bg-white px-3 text-end text-[14px] font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:bg-slate-900"
+      />
+    );
+  }
+  const missing = value == null;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setDraft(value != null ? String(value) : '');
+        setEditing(true);
+      }}
+      aria-label={ariaLabel}
+      className={`${chipBase} ${chipTone(missing || !!low)}`}
+    >
+      {missing ? emptyLabel : <Num>{money(value)}</Num>}
+    </button>
+  );
+}
+
+function DateChip({ value, label, ariaLabel, onChange }: { value: string; label: string; ariaLabel: string; onChange: (d: string) => void }) {
+  return (
+    <label className={`${chipBase} ${chipTone(false)} cursor-pointer`}>
+      <Calendar className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={ICON_STROKE} aria-hidden="true" />
+      <span className="truncate">{label}</span>
+      <input
+        type="date"
+        value={value}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+        aria-label={ariaLabel}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      />
+    </label>
+  );
+}
+
+function TxLine({ tx, category, money, lang, strike }: { tx: Transaction; category?: Category; money: (n: number) => string; lang: ReturnType<typeof useLang>; strike?: boolean }) {
+  return (
+    <div className={`flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60 ${strike ? 'opacity-70' : ''}`}>
+      <span
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl"
+        style={{ backgroundColor: `${category?.color ?? '#64748b'}22`, color: category?.color ?? '#64748b' }}
+        aria-hidden="true"
+      >
+        <DynamicIcon name={category?.icon ?? 'Tag'} className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[15px] font-semibold ${strike ? 'line-through' : ''}`}>{tx.title}</span>
+        <span className="block truncate text-[13px] text-slate-600 dark:text-slate-400">
+          {category?.name ?? ''}
+          {category ? ' · ' : ''}
+          {shortDate(tx.date, lang)}
+        </span>
+      </span>
+      <Num className={`shrink-0 text-[15px] font-semibold ${strike ? 'line-through' : ''} ${tx.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+        {money(tx.amount)}
+      </Num>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ panel
+
+export interface VoicePanelProps {
+  data: AppData;
+  autoStart?: boolean;
+  initialText?: string;
+  /** Called after a successful save or when the user is finished. */
+  onDone: () => void;
+  /** Optional header (e.g. back button when embedded in the Add sheet). */
+  header?: React.ReactNode;
+  /** Hold-to-talk (FAB long-press): don't auto-stop on short pauses; the caller stops via stopSignal. */
+  holdToTalk?: boolean;
+  /** Change this number (e.g. increment on pointerup) to stop listening and parse what was heard. */
+  stopSignal?: number;
+}
+
+export function VoicePanel({ data, autoStart = false, initialText = '', onDone, header, holdToTalk = false, stopSignal }: VoicePanelProps) {
+  const t = useT();
+  const lang = useLang();
+  const money = moneyFmt(data);
+  const [today] = useState(() => localDate());
+  const [supported] = useState(speechAvailable);
+  const [used] = useState(readUsed);
+  const [phase, setPhase] = useState<Phase>(() =>
+    initialText.trim() && isMultiLine(initialText) ? 'bulk' : autoStart && !initialText.trim() && speechAvailable() ? 'listening' : 'idle'
+  );
+  const [live, setLive] = useState('');
+  const [text, setText] = useState(initialText);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [plan, setPlan] = useState<VoicePlan | null>(null);
+  const [intents, setIntents] = useState<VoiceIntent[]>([]);
+  const [stash, setStash] = useState<Record<string, NonNullable<DraftEntry['newCategory']>>>({});
+  const [pick, setPick] = useState<{ i: number; j: number; name?: string } | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [pasted, setPasted] = useState(false);
+
+  const handleRef = useRef<ListenHandle | null>(null);
+  const stopPendingRef = useRef(false); // stop arrived before the engine had started
+  const holdRef = useRef(holdToTalk);
+  const lastStopRef = useRef(stopSignal);
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  const aliveRef = useRef(true);
+  const dataRef = useRef(data);
+  useEffect(() => {
+    dataRef.current = data;
+    configureHaptics(data.settings?.haptics);
+  }, [data]);
+
+  const ctx = useCallback((): VoiceContext => {
+    const d = dataRef.current;
+    return {
+      categories: d.categories,
+      accounts: d.accounts,
+      transactions: d.transactions,
+      debts: d.debts,
+      today: localDate(),
+      currency: d.settings?.currency || 'Rs',
+    };
+  }, []);
+
+  const parseWith = useCallback(
+    (v: VoiceModule, src: string) => {
+      const s = src.trim();
+      if (!s) return;
+      if (isMultiLine(s)) {
+        setText(s);
+        setPhase('bulk');
+        return;
+      }
+      let p: VoicePlan;
+      try {
+        p = v.parseVoice(s, ctx());
+      } catch (err) {
+        console.warn('[HisabFlow] parse failed', err);
+        p = { transcript: s, intents: [{ kind: 'unknown', message: '' }] };
+      }
+      setPlan(p);
+      setIntents(p.intents);
+      setStash({});
+      setNotice(null);
+      setPhase('review');
+      setCountdown(autoSaveable(p.intents) ? 3 : null);
+    },
+    [ctx]
+  );
+
+  const parseText = useCallback(
+    async (src: string) => {
+      try {
+        const v = await loadVoice();
+        if (aliveRef.current) parseWith(v, src);
+      } catch {
+        setNotice(t('add.engineFailed'));
+      }
+    },
+    [parseWith, t]
+  );
+
+  const beginListening = useCallback(async () => {
+    let v: VoiceModule;
+    try {
+      v = await loadVoice();
+    } catch {
+      if (!aliveRef.current) return;
+      setNotice(t('add.engineFailed'));
+      setPhase('idle');
+      return;
+    }
+    if (!aliveRef.current) return;
+    handleRef.current?.abort();
+    let gotFinal = false;
+    stopPendingRef.current = false;
+    handleRef.current = v.startListening({
+      lang: dataRef.current.settings?.voiceLang || 'en-IN',
+      ...(holdRef.current ? { silenceMs: 6000, noSpeechMs: 10000 } : {}),
+      onInterim: (s) => setLive(s),
+      onFinal: (s) => {
+        gotFinal = true;
+        setText(s);
+        parseWith(v, s);
+      },
+      onError: (code) => {
+        if (code === 'aborted') return;
+        haptic('error');
+        setNotice(t(ERR_KEY[code] ?? 'add.voiceErrUnknown'));
+        setPhase('idle');
+      },
+      onEnd: () => {
+        handleRef.current = null;
+        if (!gotFinal) setPhase((p) => (p === 'listening' ? 'idle' : p));
+      },
+    });
+    if (stopPendingRef.current) {
+      stopPendingRef.current = false;
+      // released before recognition started: give it a moment to hear, then stop
+      window.setTimeout(() => handleRef.current?.stop(), 700);
+    }
+  }, [parseWith, t]);
+
+  // Hold-to-talk release: the caller bumps stopSignal -> finish listening and parse.
+  useEffect(() => {
+    if (stopSignal === lastStopRef.current) return;
+    lastStopRef.current = stopSignal;
+    if (handleRef.current) handleRef.current.stop();
+    else if (phaseRef.current === 'listening') stopPendingRef.current = true;
+  }, [stopSignal]);
+
+  // Mount: auto start the mic, or parse text handed in. Unmount: release the mic.
+  useEffect(() => {
+    aliveRef.current = true;
+    const kick = window.setTimeout(() => {
+      if (initialText.trim() && !isMultiLine(initialText)) void parseText(initialText);
+      else if (autoStart && !initialText.trim() && speechAvailable()) void beginListening();
+    }, 0);
+    return () => {
+      window.clearTimeout(kick);
+      aliveRef.current = false;
+      handleRef.current?.abort();
+      handleRef.current = null;
+    };
+    // run once per mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Tab hidden / app switched: drop the mic immediately.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden' && handleRef.current) {
+        handleRef.current.abort();
+        handleRef.current = null;
+        setPhase((p) => (p === 'listening' ? 'idle' : p));
+      }
+      if (document.visibilityState === 'hidden') setCountdown(null);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  const startMic = () => {
+    if (!supported) {
+      setNotice(t('add.voiceErrNotSupported'));
+      return;
+    }
+    haptic('tap');
+    setNotice(null);
+    setLive('');
+    setCountdown(null);
+    setPhase('listening');
+    void beginListening();
+  };
+  const stopMic = () => handleRef.current?.stop();
+  const cancelMic = () => {
+    handleRef.current?.abort();
+    handleRef.current = null;
+    setPhase('idle');
+  };
+
+  // ---------------------------------------------------------------- editing
+  const updEntry = (i: number, j: number, patch: Partial<DraftEntry>) => {
+    setCountdown(null);
+    setIntents((list) =>
+      list.map((it, ii) => (ii !== i || it.kind !== 'add' ? it : { ...it, entries: it.entries.map((e, jj) => (jj === j ? { ...e, ...patch } : e)) }))
+    );
+  };
+  const removeEntry = (i: number, j: number) => {
+    setCountdown(null);
+    setIntents((list) =>
+      list
+        .map((it, ii) => (ii !== i || it.kind !== 'add' ? it : { ...it, entries: it.entries.filter((_, jj) => jj !== j) }))
+        .filter((it) => it.kind !== 'add' || it.entries.length > 0)
+    );
+  };
+  const updIntent = (i: number, patch: Partial<VoiceIntent>) => {
+    setCountdown(null);
+    setIntents((list) => list.map((it, ii) => (ii === i ? ({ ...it, ...patch } as VoiceIntent) : it)));
+  };
+  const toggleNewCat = (i: number, j: number, e: DraftEntry, on: boolean) => {
+    const key = `${i}.${j}`;
+    if (!on && e.newCategory) {
+      setStash((s) => ({ ...s, [key]: e.newCategory! }));
+      updEntry(i, j, { newCategory: undefined, categoryId: fallbackCategory(data.categories, kindOf(e.type))?.id });
+    } else if (on && stash[key]) {
+      updEntry(i, j, { newCategory: stash[key], categoryId: undefined });
+    }
+  };
+  const cycleAccount = (current: number | undefined, skip?: number) => {
+    const list = data.accounts.filter((a) => a.id != null && a.id !== skip);
+    if (!list.length) return current;
+    const idx = list.findIndex((a) => a.id === current);
+    return list[(idx + 1) % list.length].id;
+  };
+
+  // ---------------------------------------------------------------- countdown
+  const saveRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (countdown == null) return;
+    const id = window.setTimeout(() => {
+      if (countdown <= 1) {
+        setCountdown(null);
+        void saveRef.current();
+      } else setCountdown(countdown - 1);
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [countdown]);
+
+  const save = async () => {
+    if (saving || !plan) return;
+    setCountdown(null);
+    const todo = intents.filter(isActionable);
+    if (!todo.length) {
+      onDone();
+      return;
+    }
+    setSaving(true);
+    try {
+      const v = await loadVoice();
+      const res = await v.applyVoicePlan({ transcript: plan.transcript, intents: todo });
+      const n = todo.reduce((s, it) => s + (it.kind === 'add' ? it.entries.filter((e) => e.amount != null && e.amount > 0).length : 0), 0);
+      const onlyAdds = todo.every((it) => it.kind === 'add');
+      const msg = onlyAdds ? t('add.voiceSavedN', { n }) : lang === 'roman' ? res.summary : t('add.voiceDone');
+      haptic('save');
+      try {
+        window.localStorage.setItem(USED_KEY, '1');
+      } catch {
+        /* ignore */
+      }
+      showUndo(msg, res.undo, { label: t('common.undo') });
+      onDone();
+    } catch (err) {
+      console.warn('[HisabFlow] voice save failed', err);
+      haptic('error');
+      toastError(t('common.saveFailed'));
+      setSaving(false);
+    }
+  };
+  useEffect(() => {
+    saveRef.current = save;
+  });
+
+  const cancelCountdown = () => {
+    if (countdown != null) setCountdown(null);
+  };
+
+  // ---------------------------------------------------------------- derived
+  const catById = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
+  const accById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
+  const txById = useMemo(() => new Map(data.transactions.map((x) => [x.id, x])), [data.transactions]);
+  const dateLabel = (d: string) => {
+    const w = dateWord(d, today);
+    return w === 'today' ? t('common.today') : w === 'yesterday' ? t('common.yesterday') : shortDate(d, lang);
+  };
+  const actionable = intents.filter(isActionable);
+  const primaryLabel = (() => {
+    if (!actionable.length) return t('add.voiceOk');
+    if (actionable.every((i) => i.kind === 'delete')) return t('add.voiceDoDelete');
+    if (actionable.every((i) => i.kind === 'edit')) return t('add.voiceDoEdit');
+    return t('common.saveEntry');
+  })();
+
+  const examples = [t('add.ex1'), t('add.ex2'), t('add.ex3'), t('add.ex4')];
+
+  // ---------------------------------------------------------------- sub pages
+  if (phase === 'bulk') {
+    return <BulkAdd data={data} initialText={text} onDone={onDone} onCancel={() => setPhase('idle')} />;
+  }
+  if ((phase === 'pickCategory' || phase === 'newCategory') && pick) {
+    const it = intents[pick.i];
+    const e = it?.kind === 'add' ? it.entries[pick.j] : undefined;
+    const kind = kindOf(e?.type ?? 'expense');
+    const choose = (c: Category) => {
+      updEntry(pick.i, pick.j, { categoryId: c.id, newCategory: undefined, confidence: 1, why: undefined });
+      setStash((s) => {
+        const n = { ...s };
+        delete n[`${pick.i}.${pick.j}`];
+        return n;
+      });
+      setPick(null);
+      setPhase('review');
+    };
+    if (phase === 'newCategory') {
+      return (
+        <NewCategoryForm
+          kind={kind}
+          categories={data.categories}
+          initialName={pick.name}
+          onCreated={choose}
+          onBack={() => setPhase('pickCategory')}
+        />
+      );
+    }
+    return (
+      <CategoryPicker
+        categories={data.categories}
+        kind={kind}
+        selectedId={e?.categoryId}
+        onPick={choose}
+        onBack={() => {
+          setPick(null);
+          setPhase('review');
+        }}
+        onNew={(name) => {
+          setPick({ ...pick, name });
+          setPhase('newCategory');
+        }}
+      />
+    );
+  }
+
+  // ---------------------------------------------------------------- listening
+  if (phase === 'listening') {
+    return (
+      <div className="flex flex-col items-center pb-2 text-center">
+        {header}
+        <div className="relative my-6 grid h-28 w-28 place-items-center">
+          <span className="absolute inset-0 rounded-full bg-emerald-500/25 motion-safe:animate-ping" aria-hidden="true" />
+          <span className="absolute inset-3 rounded-full bg-emerald-500/20" aria-hidden="true" />
+          <span className="relative grid h-20 w-20 place-items-center rounded-full bg-emerald-600 text-white shadow-lg shadow-emerald-600/30">
+            <Mic className="h-9 w-9" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </span>
+        </div>
+        <p className="text-lg font-semibold">{t('add.listening')}</p>
+        <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-400">{t('add.listeningHint')}</p>
+        <p
+          aria-live="polite"
+          className="mt-4 min-h-[3.5rem] w-full rounded-2xl bg-slate-50 px-4 py-3 text-[17px] font-medium text-slate-900 dark:bg-slate-800 dark:text-white"
+        >
+          {live || <span className="text-slate-500 dark:text-slate-400">{t('add.listeningEmpty')}</span>}
+        </p>
+        <div className="mt-5 flex w-full gap-2">
+          <button
+            type="button"
+            onClick={cancelMic}
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-100 text-[15px] font-semibold text-slate-700 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={stopMic}
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-[15px] font-semibold text-white active:bg-emerald-700"
+          >
+            <Square className="h-4 w-4 fill-current" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            {t('add.stopListening')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------- review
+  if (phase === 'review' && plan) {
+    return (
+      <div className="flex flex-col" onPointerDownCapture={cancelCountdown} onKeyDownCapture={cancelCountdown}>
+        {header}
+        <p className="mb-3 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-[14px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="sr-only">{t('add.youSaid')}: </span>“{plan.transcript}”
+        </p>
+
+        <div className="space-y-3">
+          {intents.map((it, i) => {
+            if (it.kind === 'add') {
+              return (
+                <div key={i} className="space-y-2.5">
+                  {it.entries.map((e, j) => {
+                    const cat = e.categoryId != null ? catById.get(e.categoryId) : undefined;
+                    const lowCat = e.confidence < LOW || (!cat && !e.newCategory && e.type !== 'transfer');
+                    const stashed = stash[`${i}.${j}`];
+                    return (
+                      <div key={j} className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={e.title}
+                            onChange={(ev) => updEntry(i, j, { title: ev.target.value })}
+                            aria-label={t('add.titleLabel')}
+                            className="h-10 min-w-0 flex-1 rounded-xl bg-transparent px-1 text-[16px] font-semibold focus:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:focus:bg-slate-800"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeEntry(i, j)}
+                            aria-label={t('add.removeEntry')}
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+                          >
+                            <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-2">
+                          <AmountChip
+                            value={e.amount}
+                            money={money}
+                            emptyLabel={e.foreignAmount ? t('add.askPkr', { v: `${e.foreignAmount.value} ${e.foreignAmount.currency}` }) : t('add.askAmount')}
+                            ariaLabel={t('add.bulkColAmount')}
+                            onChange={(n) => updEntry(i, j, { amount: n, foreignAmount: n != null ? undefined : e.foreignAmount })}
+                          />
+                          {e.type !== 'transfer' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCountdown(null);
+                                setPick({ i, j });
+                                setPhase('pickCategory');
+                              }}
+                              aria-label={t('add.changeCategory')}
+                              className={`${chipBase} ${chipTone(lowCat)}`}
+                            >
+                              {e.newCategory ? (
+                                <>
+                                  <Sparkles className="h-4 w-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                                  <span className="truncate">{e.newCategory.name}</span>
+                                </>
+                              ) : cat ? (
+                                <>
+                                  <DynamicIcon name={cat.icon} className="h-4 w-4 shrink-0" style={{ color: cat.color }} />
+                                  <span className="truncate">{cat.name}</span>
+                                </>
+                              ) : (
+                                <span>{t('add.pickCategory')}</span>
+                              )}
+                            </button>
+                          )}
+                          <DateChip
+                            value={e.date}
+                            label={dateLabel(e.date)}
+                            ariaLabel={t('add.changeDate')}
+                            onChange={(d) => updEntry(i, j, { date: d })}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updEntry(i, j, { accountId: cycleAccount(e.accountId, e.type === 'transfer' ? e.toAccountId : undefined) })}
+                            aria-label={t('add.changeAccount')}
+                            className={`${chipBase} ${chipTone(false)}`}
+                          >
+                            <span className="truncate">{accById.get(e.accountId)?.name ?? data.accounts[0]?.name ?? t('common.cash')}</span>
+                          </button>
+                          {e.type === 'transfer' && (
+                            <>
+                              <ArrowDown className="h-4 w-4 self-center text-slate-400 -rotate-90 rtl:rotate-90" aria-hidden="true" />
+                              <button
+                                type="button"
+                                onClick={() => updEntry(i, j, { toAccountId: cycleAccount(e.toAccountId, e.accountId) })}
+                                aria-label={t('add.changeToAccount')}
+                                className={`${chipBase} ${chipTone(e.toAccountId == null)}`}
+                              >
+                                <span className="truncate">{accById.get(e.toAccountId)?.name ?? t('add.to')}</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        {(e.newCategory || stashed) && (
+                          <div className="mt-2.5 flex items-center gap-3 rounded-xl bg-emerald-50 px-3 py-2 dark:bg-emerald-950/40">
+                            <span className="min-w-0 flex-1 text-[13px] font-medium text-emerald-900 dark:text-emerald-200">
+                              {t('add.newCatAsk', { name: (e.newCategory ?? stashed)!.name })}
+                            </span>
+                            <Toggle checked={!!e.newCategory} onChange={(on) => toggleNewCat(i, j, e, on)} label={t('add.newCatToggle')} />
+                          </div>
+                        )}
+                        {e.why && <p className="mt-1.5 text-[12px] text-slate-500 dark:text-slate-400">{e.why}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+            if (it.kind === 'debt') {
+              const open = data.debts.filter((d) => !d.settled && d.personName.toLowerCase() === it.person.trim().toLowerCase());
+              return (
+                <div key={i} className="space-y-2.5 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                  <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('common.udhaar')}</p>
+                  <input
+                    value={it.person}
+                    onChange={(ev) => updIntent(i, { person: ev.target.value })}
+                    aria-label={t('add.personLabel')}
+                    placeholder={t('add.personPh')}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] font-semibold focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <Segmented
+                    size="sm"
+                    value={it.debtType}
+                    ariaLabel={t('common.udhaar')}
+                    onChange={(v) => updIntent(i, { debtType: v })}
+                    options={[
+                      { id: 'lent', label: t('add.gave'), tone: 'amber' },
+                      { id: 'borrowed', label: t('add.took'), tone: 'blue' },
+                    ]}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <AmountChip value={it.amount} money={money} emptyLabel={t('add.askAmount')} ariaLabel={t('add.bulkColAmount')} onChange={(n) => updIntent(i, { amount: n })} />
+                    <DateChip value={it.date} label={dateLabel(it.date)} ariaLabel={t('add.changeDate')} onChange={(d) => updIntent(i, { date: d })} />
+                  </div>
+                  {open.length > 0 && (
+                    <p className="text-[12px] text-slate-500 dark:text-slate-400">{t('add.udhaarOpenNote', { n: open.length })}</p>
+                  )}
+                </div>
+              );
+            }
+            if (it.kind === 'debt-settle') {
+              return (
+                <div key={i} className="space-y-2.5 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                  <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.settleTitle', { person: it.person })}</p>
+                  <AmountChip value={it.amount} money={money} emptyLabel={t('add.settleFull')} ariaLabel={t('add.bulkColAmount')} onChange={(n) => updIntent(i, { amount: n })} />
+                </div>
+              );
+            }
+            if (it.kind === 'delete') {
+              const tx = it.targetTxId != null ? txById.get(it.targetTxId) : undefined;
+              return (
+                <div key={i} className="space-y-2 rounded-2xl border border-red-200 p-3 dark:border-red-900/60">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-red-700 dark:text-red-400">
+                    <Trash2 className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    {tx ? t('add.deleteThis') : t('add.notFound')}
+                  </p>
+                  {tx ? (
+                    <TxLine tx={tx} category={catById.get(tx.categoryId)} money={money} lang={lang} strike />
+                  ) : (
+                    <p className="text-[14px] text-slate-700 dark:text-slate-300">{it.description}</p>
+                  )}
+                </div>
+              );
+            }
+            if (it.kind === 'edit') {
+              const tx = it.targetTxId != null ? txById.get(it.targetTxId) : undefined;
+              const after: Transaction | undefined = tx ? { ...tx, ...it.patch } : undefined;
+              const afterCat: Category | undefined = it.newCategory
+                ? { name: it.newCategory.name, icon: it.newCategory.icon, color: '#10b981', type: it.newCategory.type }
+                : after
+                  ? catById.get(after.categoryId)
+                  : undefined;
+              return (
+                <div key={i} className="space-y-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                  <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-400">{tx ? t('add.editThis') : t('add.notFound')}</p>
+                  {tx && after ? (
+                    <>
+                      <TxLine tx={tx} category={catById.get(tx.categoryId)} money={money} lang={lang} strike />
+                      <ArrowDown className="mx-auto h-4 w-4 text-slate-400" aria-hidden="true" />
+                      <TxLine tx={after} category={afterCat} money={money} lang={lang} />
+                    </>
+                  ) : (
+                    <p className="text-[14px] text-slate-700 dark:text-slate-300">{it.description}</p>
+                  )}
+                </div>
+              );
+            }
+            if (it.kind === 'question') {
+              return (
+                <div key={i} className="flex gap-3 rounded-2xl bg-sky-50 p-3.5 dark:bg-sky-950/40">
+                  <CircleHelp className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                  <p className="text-[15px] leading-relaxed text-sky-950 dark:text-sky-100" aria-live="polite">
+                    {it.answer}
+                  </p>
+                </div>
+              );
+            }
+            return (
+              <div key={i} className="rounded-2xl bg-amber-50 p-3.5 text-[14px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                <p>{lang === 'roman' && it.message ? it.message : t('add.voiceUnknown')}</p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {examples.map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      onClick={() => {
+                        setText(ex);
+                        void parseText(ex);
+                      }}
+                      className="h-9 rounded-full bg-white px-3 text-[13px] font-medium text-slate-800 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {ex}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {countdown != null && (
+          <p className="mt-3 text-center text-[13px] text-slate-600 dark:text-slate-400" aria-live="polite">
+            {t('add.autoSaveIn', { n: countdown })}
+          </p>
+        )}
+
+        <div className="sticky bottom-0 -mx-5 mt-3 flex gap-2 bg-white px-5 pb-1 pt-2 dark:bg-slate-900">
+          {supported && (
+            <button
+              type="button"
+              onClick={startMic}
+              aria-label={t('add.speakAgain')}
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-700 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setPhase('idle');
+              setCountdown(null);
+            }}
+            className="h-12 shrink-0 rounded-2xl bg-slate-100 px-4 text-[14px] font-semibold text-slate-700 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+          >
+            {t('add.typeInstead')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className="relative inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-emerald-600 text-[15px] font-semibold text-white shadow-sm shadow-emerald-600/25 active:bg-emerald-700 disabled:opacity-60"
+          >
+            {countdown != null && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-0 start-0 bg-emerald-800/40 transition-[width] duration-1000 ease-linear"
+                style={{ width: `${((3 - countdown + 1) / 3) * 100}%` }}
+              />
+            )}
+            <Check className="relative h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+            <span className="relative truncate">
+              {primaryLabel}
+              {countdown != null ? ` (${countdown})` : ''}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------- idle (mic + text box, never a dead end)
+  const submitText = () => {
+    if (!text.trim()) return;
+    void parseText(text);
+  };
+  const lines = text.split(/\r?\n/).filter((l) => l.trim()).length;
+
+  return (
+    <div className="flex flex-col">
+      {header}
+      {supported ? (
+        <div className="flex flex-col items-center py-3">
+          <button
+            type="button"
+            onClick={startMic}
+            aria-label={t('add.tapToSpeak')}
+            className="grid h-20 w-20 place-items-center rounded-full bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/40"
+          >
+            <Mic className="h-9 w-9" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+          <p className="mt-2.5 text-[14px] font-semibold">{t('add.tapToSpeak')}</p>
+        </div>
+      ) : (
+        <div className="mb-3 flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3 text-[13px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <MicOff className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          <span>{t('add.voiceErrNotSupported')}</span>
+        </div>
+      )}
+
+      {notice && (
+        <p role="status" className="mb-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          {notice}
+        </p>
+      )}
+
+      <label className="block">
+        <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.orType')}</span>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const pastedText = e.clipboardData?.getData('text') ?? '';
+            if (isMultiLine(pastedText)) setPasted(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !isMultiLine(text)) {
+              e.preventDefault();
+              submitText();
+            }
+          }}
+          rows={2}
+          enterKeyHint="go"
+          placeholder={t('add.voiceTypeHint')}
+          className="w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-[16px] placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
+        />
+      </label>
+
+      {(pasted || lines >= 2) && (
+        <button
+          type="button"
+          onClick={() => setPhase('bulk')}
+          className="mt-2 inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-800 active:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200"
+        >
+          <ListPlus className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          {t('add.bulkOffer', { n: lines })}
+        </button>
+      )}
+
+      {!used && !text.trim() && (
+        <div className="mt-3">
+          <p className="mb-2 text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.examplesTitle')}</p>
+          <div className="flex flex-wrap gap-2">
+            {examples.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => {
+                  setText(ex);
+                  void parseText(ex);
+                }}
+                className="h-10 rounded-full border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-800 active:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="sticky bottom-0 -mx-5 mt-3 bg-white px-5 pb-1 pt-2 dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={submitText}
+          disabled={!text.trim()}
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-[15px] font-semibold text-white active:bg-emerald-700 disabled:opacity-50"
+        >
+          <Sparkles className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          {t('add.understand')}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,113 @@
+// Quick-repeat chips ("Chai 50", "Rickshaw 200"): things the user logs again and again.
+// Used by the Add sheet (filtered by type) and by Home (UI-B). Tap = save instantly with Undo.
+
+import { db } from '@/lib/db';
+import { addDays, localDate, localTime, parseLocalDate } from '@/lib/date';
+import { formatMoney } from '@/lib/format';
+import { translate } from '@/lib/i18n';
+import { haptic } from '@/lib/ui/haptics';
+import { showUndo, toastError } from '@/lib/ui/toast';
+import type { Transaction, TransactionType } from '@/lib/types';
+
+export interface QuickRepeat {
+  title: string;
+  amount: number;
+  categoryId?: number;
+  accountId: number;
+  type: TransactionType;
+}
+
+const WINDOW_DAYS = 60;
+const MIN_ENTRIES = 5;
+
+/**
+ * Top `limit` repeated entries (same title + amount, used 2+ times) in the last 60 days,
+ * ranked by frequency x recency. Empty until the user has at least 5 entries.
+ * Transfers are skipped unless `type` is 'transfer'.
+ */
+export function getQuickRepeats(
+  transactions: Transaction[],
+  type?: TransactionType,
+  limit = 6
+): QuickRepeat[] {
+  if (transactions.length < MIN_ENTRIES) return [];
+  const today = localDate();
+  const from = addDays(today, -WINDOW_DAYS);
+  const todayMs = parseLocalDate(today).getTime();
+  const groups = new Map<string, QuickRepeat & { count: number; score: number; last: number }>();
+
+  for (const tx of transactions) {
+    if (tx.date < from || tx.date > today) continue;
+    if (type ? tx.type !== type : tx.type === 'transfer') continue;
+    const title = tx.title?.trim();
+    if (!title || !(tx.amount > 0)) continue;
+    const key = `${tx.type}|${title.toLowerCase()}|${tx.amount}`;
+    const daysAgo = Math.max(0, Math.round((todayMs - parseLocalDate(tx.date).getTime()) / 86400000));
+    const weight = 1 / (1 + daysAgo / 14); // recent repeats count more
+    const g = groups.get(key);
+    if (!g) {
+      groups.set(key, {
+        title,
+        amount: tx.amount,
+        categoryId: tx.categoryId,
+        accountId: tx.accountId,
+        type: tx.type,
+        count: 1,
+        score: weight,
+        last: tx.createdAt || 0,
+      });
+    } else {
+      g.count += 1;
+      g.score += weight;
+      if ((tx.createdAt || 0) >= g.last) {
+        // follow the latest category/account the user picked for this item
+        g.last = tx.createdAt || 0;
+        g.categoryId = tx.categoryId;
+        g.accountId = tx.accountId;
+        g.title = title;
+      }
+    }
+  }
+
+  return Array.from(groups.values())
+    .filter((g) => g.count >= 2)
+    .sort((a, b) => b.score - a.score || b.last - a.last)
+    .slice(0, limit)
+    .map(({ title, amount, categoryId, accountId, type: tp }) => ({ title, amount, categoryId, accountId, type: tp }));
+}
+
+/** Save a quick-repeat item for `today` (YYYY-MM-DD) and show "Likh diya" with Undo. Never throws. */
+export async function saveQuickRepeat(item: QuickRepeat, today: string): Promise<void> {
+  try {
+    const settings = await db.settings.toCollection().first();
+    let accountId = item.accountId;
+    if (accountId == null || !(await db.accounts.get(accountId))) {
+      accountId = (await db.accounts.toCollection().first())?.id ?? accountId;
+    }
+    const row: Omit<Transaction, 'id'> = {
+      type: item.type,
+      amount: item.amount,
+      title: item.title,
+      description: '',
+      categoryId: item.type === 'transfer' ? undefined : item.categoryId,
+      accountId,
+      date: today || localDate(),
+      time: localTime(),
+      createdAt: Date.now(),
+    };
+    const id = (await db.transactions.add(row as Transaction)) as number;
+    haptic('save', settings?.haptics !== false);
+    const money = formatMoney(item.amount, settings?.currency || 'Rs', false, settings?.numberFormat ?? 'pk');
+    showUndo(
+      translate('add.savedToast', { title: item.title, amount: money }),
+      async () => {
+        await db.transactions.delete(id);
+      },
+      { label: translate('common.undo') }
+    );
+  } catch (err) {
+    console.warn('[HisabFlow] quick repeat failed', err);
+    haptic('error');
+    toastError(translate('common.saveFailed'));
+  }
+}

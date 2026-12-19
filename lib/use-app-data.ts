@@ -1,0 +1,249 @@
+'use client';
+
+// Builds the one AppData object every screen receives.
+// First paint comes from the localStorage snapshot (lib/ui/snapshot.ts) so numbers show instantly;
+// data.ready flips to true once every Dexie live query has answered.
+// If IndexedDB cannot open (some private modes), the app runs on in-memory defaults instead of crashing.
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { computeAccountBalances, db, ensureSeeded } from '@/lib/db';
+import type { AppData } from '@/lib/app-data';
+import type {
+  Account,
+  AppSettings,
+  Bill,
+  Budget,
+  Category,
+  Committee,
+  DebtRecord,
+  RecurringRule,
+  Transaction,
+} from '@/lib/types';
+import { buildSnapshot, readSnapshot, saveSnapshot, type HomeSnapshot } from '@/lib/ui/snapshot';
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  profileName: 'My Wallet',
+  currency: 'Rs',
+  hideBalances: false,
+  theme: 'system',
+  fontSize: 'md',
+  pinHash: null,
+  numberFormat: 'pk',
+  haptics: true,
+  backupReminders: true,
+  voiceLang: 'en-IN',
+  dismissedCards: {},
+};
+
+// Used only when IndexedDB is unavailable, so the screens still have something sensible to show.
+const MEMORY_CATEGORIES: Category[] = [
+  { id: 1, name: 'Food & Dining', type: 'expense', icon: 'Utensils', color: '#f59e0b' },
+  { id: 2, name: 'Tea & Snacks', type: 'expense', icon: 'Coffee', color: '#f97316' },
+  { id: 3, name: 'Groceries', type: 'expense', icon: 'ShoppingCart', color: '#10b981' },
+  { id: 4, name: 'Bills & Utilities', type: 'expense', icon: 'Zap', color: '#eab308' },
+  { id: 5, name: 'Transport', type: 'expense', icon: 'Car', color: '#06b6d4' },
+  { id: 6, name: 'Fuel', type: 'expense', icon: 'Fuel', color: '#6366f1' },
+  { id: 7, name: 'Other Expense', type: 'expense', icon: 'Tag', color: '#64748b' },
+  { id: 8, name: 'Salary', type: 'income', icon: 'Briefcase', color: '#10b981' },
+  { id: 9, name: 'Other Income', type: 'income', icon: 'Coins', color: '#14b8a6' },
+];
+const MEMORY_ACCOUNTS: Account[] = [
+  { id: 1, name: 'Cash', type: 'cash', openingBalance: 0, includeInNetWorth: true, icon: 'Wallet', color: '#10b981' },
+];
+
+/** What the hero can show before live data arrives. */
+export interface HomePreview {
+  monthIncome: number;
+  monthExpense: number;
+  todayExpense: number;
+  month: string;
+}
+
+export interface AppDataState {
+  data: AppData;
+  /** true when there is something real to render (live data or a snapshot) */
+  showData: boolean;
+  /** PIN is set (from live settings, or from the snapshot before live data) */
+  pinOn: boolean;
+  /** IndexedDB failed: running on in-memory defaults */
+  dbUnavailable: boolean;
+  /** snapshot-only totals for the hero while data.ready is false */
+  preview: HomePreview | null;
+  snapshot: HomeSnapshot | null | undefined;
+}
+
+const noopSubscribe = () => () => {};
+const EMPTY: never[] = [];
+
+function idbMissing(): boolean {
+  try {
+    return typeof indexedDB === 'undefined' || indexedDB == null;
+  } catch {
+    return true;
+  }
+}
+
+export function useAppData(): AppDataState {
+  const [dbReady, setDbReady] = useState(false);
+  const [dbUnavailable, setDbUnavailable] = useState(false);
+
+  // undefined during prerender/hydration, null when no snapshot exists
+  const snapshot = useSyncExternalStore(noopSubscribe, readSnapshot, () => undefined);
+
+  useEffect(() => {
+    let mounted = true;
+    if (idbMissing()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time capability check on mount
+      setDbUnavailable(true);
+      return;
+    }
+    db.open()
+      .then(() => ensureSeeded())
+      .then(() => {
+        if (mounted) setDbReady(true);
+      })
+      .catch((err) => {
+        console.error('[HisabFlow] DB open failed', err);
+        if (mounted) setDbUnavailable(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const on = dbReady && !dbUnavailable;
+  const transactions = useLiveQuery<Transaction[] | undefined>(() => (on ? db.transactions.toArray() : undefined), [on]);
+  const categories = useLiveQuery<Category[] | undefined>(() => (on ? db.categories.toArray() : undefined), [on]);
+  const accounts = useLiveQuery<Account[] | undefined>(() => (on ? db.accounts.toArray() : undefined), [on]);
+  const budgets = useLiveQuery<Budget[] | undefined>(() => (on ? db.budgets.toArray() : undefined), [on]);
+  const debts = useLiveQuery<DebtRecord[] | undefined>(() => (on ? db.debts.toArray() : undefined), [on]);
+  const recurring = useLiveQuery<RecurringRule[] | undefined>(() => (on ? db.recurring.toArray() : undefined), [on]);
+  const bills = useLiveQuery<Bill[] | undefined>(() => (on ? db.bills.toArray() : undefined), [on]);
+  const committees = useLiveQuery<Committee[] | undefined>(() => (on ? db.committees.toArray() : undefined), [on]);
+  const settingsList = useLiveQuery<AppSettings[] | undefined>(() => (on ? db.settings.toArray() : undefined), [on]);
+
+  const liveReady =
+    transactions !== undefined &&
+    categories !== undefined &&
+    accounts !== undefined &&
+    budgets !== undefined &&
+    debts !== undefined &&
+    recurring !== undefined &&
+    bills !== undefined &&
+    committees !== undefined &&
+    settingsList !== undefined;
+
+  const ready = liveReady || dbUnavailable;
+  // Money data from the snapshot is used only when no PIN is set (the snapshot stores none then).
+  const snap = !ready && snapshot && !snapshot.hasPin ? snapshot : null;
+
+  const settings: AppSettings = useMemo(() => {
+    const live = settingsList?.[0];
+    if (live) return { ...DEFAULT_SETTINGS, ...live, dismissedCards: live.dismissedCards ?? {} };
+    if (snapshot)
+      return {
+        ...DEFAULT_SETTINGS,
+        profileName: snapshot.profileName,
+        currency: snapshot.currency,
+        hideBalances: snapshot.hideBalances,
+        theme: snapshot.theme,
+        fontSize: snapshot.fontSize,
+      };
+    return DEFAULT_SETTINGS;
+  }, [settingsList, snapshot]);
+
+  const data: AppData = useMemo(() => {
+    if (dbUnavailable) {
+      return {
+        ready: true,
+        transactions: EMPTY,
+        categories: MEMORY_CATEGORIES,
+        accounts: MEMORY_ACCOUNTS,
+        budgets: EMPTY,
+        debts: EMPTY,
+        recurring: EMPTY,
+        bills: EMPTY,
+        committees: EMPTY,
+        settings,
+        balances: new Map([[1, 0]]),
+      };
+    }
+    if (liveReady) {
+      return {
+        ready: true,
+        transactions,
+        categories,
+        accounts,
+        budgets,
+        debts,
+        recurring,
+        bills,
+        committees,
+        settings,
+        balances: computeAccountBalances(accounts, transactions),
+      };
+    }
+    const balances = new Map<number, number>();
+    if (snap) for (const [k, v] of Object.entries(snap.balances)) balances.set(Number(k), v);
+    return {
+      ready: false,
+      transactions: snap?.recent ?? EMPTY,
+      categories: snap?.categories ?? EMPTY,
+      accounts: snap?.accounts ?? EMPTY,
+      budgets: EMPTY,
+      debts: EMPTY,
+      recurring: EMPTY,
+      bills: EMPTY,
+      committees: EMPTY,
+      settings,
+      balances,
+    };
+  }, [
+    dbUnavailable,
+    liveReady,
+    transactions,
+    categories,
+    accounts,
+    budgets,
+    debts,
+    recurring,
+    bills,
+    committees,
+    settings,
+    snap,
+  ]);
+
+  const preview: HomePreview | null = useMemo(
+    () =>
+      snap
+        ? {
+            monthIncome: snap.totals.income,
+            monthExpense: snap.totals.expense,
+            todayExpense: snap.todayExpense ?? 0,
+            month: snap.month,
+          }
+        : null,
+    [snap]
+  );
+
+  // Save a tiny home snapshot for the next instant open.
+  useEffect(() => {
+    if (!liveReady || !settingsList?.[0]) return;
+    const s = settingsList[0];
+    saveSnapshot(() =>
+      buildSnapshot({ settings: s, transactions, accounts, categories })
+    );
+  }, [liveReady, settingsList, transactions, accounts, categories]);
+
+  const pinOn = liveReady ? !!settings.pinHash : !!snapshot?.hasPin;
+
+  return {
+    data,
+    showData: ready || !!snap,
+    pinOn,
+    dbUnavailable,
+    preview,
+    snapshot,
+  };
+}
