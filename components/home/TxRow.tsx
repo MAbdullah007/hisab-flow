@@ -196,7 +196,7 @@ function TxRowImpl({
   const isTransfer = tx.type === 'transfer';
   const sub = isTransfer
     ? `${account?.name ?? ''} → ${toAccount?.name ?? ''}`
-    : [category ? displayName(category) : '', account?.name].filter(Boolean).join(' · ');
+    : [tx.description?.trim().split('\n')[0] || (category ? displayName(category) : ''), account?.name].filter(Boolean).join(' · ');
   const color = isTransfer ? '#64748b' : category?.color || '#64748b';
 
   return (

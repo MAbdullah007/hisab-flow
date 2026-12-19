@@ -1,11 +1,11 @@
 'use client';
 
-// Always-visible amount keypad (no system keyboard):
+// Amount keypad (no system keyboard), shown only while the amount is being typed:
 //   7 8 9 ⌫ / 4 5 6 + / 1 2 3 − / 000 0 . ✓
 // Long-press ⌫ clears. Keys are >= 44 px, use touch-manipulation (no double-tap zoom delay).
 
 import React, { memo, useRef } from 'react';
-import { Check, Delete, Minus, Plus } from 'lucide-react';
+import { Check, ChevronRight, Delete, Minus, Plus } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { ICON_STROKE } from './ui';
 
@@ -16,11 +16,14 @@ export const Keypad = memo(function Keypad({
   onSubmit,
   submitLabel,
   busy,
+  next = false,
 }: {
   onKey: (key: string) => void;
   onSubmit: () => void;
   submitLabel: string;
   busy?: boolean;
+  /** main key moves on ("Next ›") instead of saving */
+  next?: boolean;
 }) {
   const t = useT();
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -41,7 +44,11 @@ export const Keypad = memo(function Keypad({
               disabled={busy}
               className={`${base} flex-col gap-0 bg-emerald-600 text-white shadow-sm shadow-emerald-600/25 hover:bg-emerald-700 active:bg-emerald-700 disabled:opacity-60`}
             >
-              <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+              {next ? (
+                <ChevronRight className="h-5 w-5 rtl:-scale-x-100" strokeWidth={2.25} aria-hidden="true" />
+              ) : (
+                <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+              )}
               <span className="max-w-full truncate px-1 text-[12px] font-bold leading-tight">{submitLabel}</span>
             </button>
           );

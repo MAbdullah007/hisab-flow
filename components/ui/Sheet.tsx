@@ -19,6 +19,8 @@ export interface SheetProps {
   headerAction?: React.ReactNode;
   /** Sticky footer (primary action). Kept above the keyboard. */
   footer?: React.ReactNode;
+  /** Non-scrolling block between the header and the scrolling body (e.g. the amount in Add: never scrolls away). */
+  pinned?: React.ReactNode;
   children: React.ReactNode;
   /** 'auto' = fit content up to 92vh, 'full' = 92vh always. */
   size?: 'auto' | 'full';
@@ -36,6 +38,7 @@ export function Sheet({
   ariaLabel,
   headerAction,
   footer,
+  pinned,
   children,
   size = 'auto',
   noSwipe = false,
@@ -91,6 +94,24 @@ export function Sheet({
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
       setKbInset(0);
+    };
+  }, [open]);
+
+  // A text field that gets focus scrolls into view once the keyboard has opened (never hidden behind it).
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    let timer = 0;
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!el || !(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|file|date)$/.test((el as HTMLInputElement).type)))) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 320);
+    };
+    panel.addEventListener('focusin', onFocus);
+    return () => {
+      window.clearTimeout(timer);
+      panel.removeEventListener('focusin', onFocus);
     };
   }, [open]);
 
@@ -159,6 +180,8 @@ export function Sheet({
             </div>
           )}
         </div>
+
+        {pinned && <div className="shrink-0 px-5 pb-2">{pinned}</div>}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
 

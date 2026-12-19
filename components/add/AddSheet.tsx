@@ -1,17 +1,21 @@
 'use client';
 
-// Add / edit sheet. One hand, two taps: amount on the keypad -> tap a category = saved.
-// Order: type switch · big amount (live calculator) · pills (date, account, note, receipt) · quick repeats ·
-// category grid (top 8 by use) · always-visible keypad. Sub pages (all categories, new category, account
-// picker, bulk add, voice) open inside the same sheet so there are never stacked dialogs.
+// Add / edit sheet, one thing per step (the amount is pinned on top and never scrolls away):
+//   1 Amount   : type switch · big amount · Today/Cash chips · "Category: Select ›" · quick repeats,
+//                footer = Speak bar + keypad (main key "Next ›", or "Add ✓" once a category is chosen)
+//   2 Category : grid (parents, sub chips, All, New); keypad hidden. Tap = details, long-press = add at once.
+//   3 Details  : category row, Today/Cash/Receipt, NOTE (visible by default, saved as description),
+//                big "Add ✓". No custom keypad here, so the phone keyboard is the only keyboard on screen.
+// Transfer / Udhaar go 1 -> 3. Edit opens on 3. Back (phone, swipe down, backdrop) goes 3 -> 2 -> 1 -> close.
+// Sub pages (all categories, new category, account picker, bulk add, voice) open inside the same sheet.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Camera, Copy, ListPlus, Mic, StickyNote, Trash2, Wallet, X, History } from 'lucide-react';
+import { Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db, getReceipt } from '@/lib/db';
 import { addDays, localDate, localTime } from '@/lib/date';
 import { useLang, useT } from '@/lib/i18n';
-import { compressReceiptImage, getTitleSuggestions } from '@/lib/smart-suggest';
+import { compressReceiptImage } from '@/lib/smart-suggest';
 import { deleteTransactionWithUndo } from '@/lib/ui/delete-actions';
 import { configureHaptics, haptic } from '@/lib/ui/haptics';
 import { showUndo, toast, toastError } from '@/lib/ui/toast';
@@ -23,6 +27,7 @@ import { AccountPicker, TransferCards } from './AccountViews';
 import { BulkAdd } from './BulkAdd';
 import { CategoryGrid, CategoryPicker, NewCategoryForm, SubChips } from './CategoryViews';
 import { childrenOf, displayName, rootOf } from '@/lib/categories';
+import { DynamicIcon } from '@/lib/icons';
 import { Keypad } from './Keypad';
 import {
   dateWord,
@@ -30,9 +35,7 @@ import {
   fallbackCategory,
   formatExpression,
   hasOperator,
-  isMultiLine,
   kindOf,
-  normalizeName,
   pressKey,
   priceMemory,
   rankCategories,
@@ -57,6 +60,7 @@ export interface AddSheetProps {
 }
 
 type View = 'main' | 'allCats' | 'newCat' | 'account' | 'fromAccount' | 'toAccount' | 'bulk' | 'voice';
+type Step = 1 | 2 | 3;
 
 const TYPE_MEMORY_MS = 10 * 60 * 1000;
 
@@ -101,6 +105,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         mode: editingTx.type as AddMode,
         expr: String(editingTx.amount),
         title: editingTx.title,
+        note: editingTx.description ?? '',
         categoryId: editingTx.categoryId,
         accountId: editingTx.accountId,
         toAccountId: editingTx.toAccountId ?? accounts.find((a) => a.id !== editingTx.accountId)?.id,
@@ -117,6 +122,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       mode: (prefill?.type ?? defaultType ?? recent ?? 'expense') as AddMode,
       expr: prefill && prefill.amount > 0 ? String(prefill.amount) : '',
       title: prefill?.title ?? '',
+      note: '',
       categoryId: prefill?.categoryId as number | undefined,
       accountId,
       toAccountId,
@@ -130,7 +136,20 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [expr, setExpr] = useState(init.expr);
   const [amountError, setAmountError] = useState(false);
   const [title, setTitle] = useState(init.title);
-  const [noteOpen, setNoteOpen] = useState(Boolean(init.title) && (isEdit || Boolean(prefill)));
+  const [note, setNote] = useState(init.note);
+  // The "Name" field only appears when the entry already has its own name (edit / pre-filled),
+  // otherwise the name is the category's and the note holds the details.
+  const [showTitle, setShowTitle] = useState(() => {
+    if (!init.title) return false;
+    const c = data.categories.find((x) => x.id === init.categoryId);
+    return !c || init.title.trim().toLowerCase() !== displayName(c, lang).trim().toLowerCase();
+  });
+  // step history: back pops one step (edit starts on 3; a pre-filled entry starts on 3 above 1)
+  const [steps, setSteps] = useState<Step[]>(() =>
+    isEdit ? [3] : prefill && prefill.amount > 0 && prefill.categoryId != null ? [1, 3] : [1]
+  );
+  const step = steps[steps.length - 1];
+  const goStep = (s: Step) => setSteps((st) => (st.includes(s) ? st.slice(0, st.indexOf(s) + 1) : [...st, s]));
   const [categoryId, setCategoryId] = useState<number | undefined>(init.categoryId);
   const [accountId, setAccountId] = useState<number | undefined>(init.accountId);
   const [toAccountId, setToAccountId] = useState<number | undefined>(init.toAccountId);
@@ -152,13 +171,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     return () => document.removeEventListener('pointerdown', onDown);
   }, [typeMenu]);
   const [bulkText, setBulkText] = useState('');
-  const [pasteText, setPasteText] = useState('');
   const [newCatName, setNewCatName] = useState('');
   const [newCatParent, setNewCatParent] = useState<number | undefined>(undefined);
   const [created, setCreated] = useState<Category[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const noteRef = useRef<HTMLInputElement>(null);
   const personRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -187,9 +204,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     };
   }, [editingTx]);
 
+  // Udhaar details: put the cursor in the name field (the phone keyboard is the only keyboard on step 3).
   useEffect(() => {
-    if (noteOpen) noteRef.current?.focus({ preventScroll: true });
-  }, [noteOpen]);
+    if (step !== 3 || mode !== 'udhaar' || person) return;
+    const id = window.setTimeout(() => personRef.current?.focus({ preventScroll: true }), 120);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when step 3 opens
+  }, [step, mode]);
 
   // ---------------------------------------------------------------- derived
   const kind = kindOf(mode);
@@ -218,11 +239,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     () => (isEdit || mode === 'transfer' || mode === 'udhaar' ? [] : getQuickRepeats(data.transactions, mode, 6)),
     [isEdit, mode, data.transactions]
   );
-  const suggestions = useMemo(() => {
-    if (!noteOpen || !title.trim() || mode === 'transfer' || mode === 'udhaar') return [];
-    const key = normalizeName(title);
-    return getTitleSuggestions(title, data.transactions, mode, 6).filter((s) => normalizeName(s.title) !== key);
-  }, [noteOpen, title, mode, data.transactions]);
   const memory = useMemo(
     () => (mode === 'udhaar' || mode === 'transfer' ? null : priceMemory(title, amount, mode, data.transactions, editingTx?.id)),
     [title, amount, mode, data.transactions, editingTx?.id]
@@ -288,12 +304,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       if (!name) {
         haptic('error');
         toast(t('add.needPerson'));
-        personRef.current?.focus();
+        if (step !== 3) goStep(3);
+        window.setTimeout(() => personRef.current?.focus(), 60);
         return;
       }
       setBusy(true);
       try {
-        const row: Omit<DebtRecord, 'id'> = { personName: name, type: debtDir, amount: amt, paidAmount: 0, note: title.trim(), date, settled: false };
+        const row: Omit<DebtRecord, 'id'> = { personName: name, type: debtDir, amount: amt, paidAmount: 0, note: note.trim(), date, settled: false };
         const id = (await db.debts.add(row as DebtRecord)) as number;
         showUndo(
           t(debtDir === 'lent' ? 'add.udhaarGaveToast' : 'add.udhaarTookToast', { person: name, amount: money(amt) }),
@@ -320,12 +337,12 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
     const cat =
       mode === 'transfer' ? undefined : catOverride ?? selectedCat ?? fallbackCategory(categories, kind);
-    const finalTitle = title.trim() || (cat ? displayName(cat, lang) : '') || t('common.transfer');
+    const finalTitle = (showTitle && title.trim()) || (cat ? displayName(cat, lang) : '') || t('common.transfer');
     const row: Omit<Transaction, 'id'> = {
       type: mode as TransactionType,
       amount: amt,
       title: finalTitle,
-      description: editingTx?.description ?? '',
+      description: note.trim(),
       categoryId: cat?.id,
       accountId: accId,
       toAccountId: mode === 'transfer' ? toAccount?.id : undefined,
@@ -388,13 +405,31 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     }
   };
 
+  /** Step 1 main key: "Next ›" (category / details) or "Add ✓" once a category is chosen. */
+  const primary = () => {
+    if (!(amount > 0)) {
+      haptic('error');
+      setAmountError(true);
+      toast(t('add.needAmount'));
+      return;
+    }
+    haptic('tap');
+    if (mode === 'transfer' || mode === 'udhaar') goStep(3);
+    else if (selectedCat) void submit();
+    else goStep(2);
+  };
+  const primaryRef = useRef(primary);
+  useEffect(() => {
+    primaryRef.current = primary;
+  });
+
   // keyboard on desktop / hardware keyboards
   const submitRef = useRef(submit);
   useEffect(() => {
     submitRef.current = submit;
   });
   useEffect(() => {
-    if (view !== 'main') return;
+    if (view !== 'main' || step !== 1) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
@@ -408,29 +443,38 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         onKey(map[e.key]);
       } else if (e.key === 'Enter' && !(el && el.tagName === 'BUTTON')) {
         e.preventDefault();
-        void submitRef.current();
+        primaryRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [view, onKey]);
+  }, [view, step, onKey]);
 
-  const pickCategory = (c: Category) => {
+  /** Tap on a category: a parent with sub-categories shows its subs first, anything else goes to details. */
+  const pickCategory = (c: Category, direct = false) => {
     haptic('select');
+    const hasSubs = c.parentId == null && childrenOf(c.id, categories).length > 0;
     setCategoryId(c.id);
     if (view !== 'main') setView('main');
-    if (!isEdit && amount > 0) void submit(c);
-  };
-
-  /** Sub chip: amount > 0 saves under the sub; tapping the selected sub again goes back to the parent. */
-  const pickSub = (c: Category) => {
-    haptic('select');
-    if (c.id === categoryId && !(amount > 0 && !isEdit)) {
-      setCategoryId(selectedRoot?.id);
+    if (!direct && hasSubs && c.id !== selectedCat?.id) {
+      if (step !== 2) goStep(2);
       return;
     }
+    goStep(3);
+  };
+
+  /** Long-press on a category: add at once (power users), when there is an amount. */
+  const longPickCategory = (c: Category) => {
+    if (isEdit || !(amount > 0)) return pickCategory(c, true);
+    haptic('select');
     setCategoryId(c.id);
-    if (!isEdit && amount > 0) void submit(c);
+    void submit(c);
+  };
+
+  const pickSub = (c: Category) => {
+    haptic('select');
+    setCategoryId(c.id);
+    goStep(3);
   };
 
   const onDateTap = () => {
@@ -515,9 +559,10 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     haptic('select');
     setExpr(String(q.amount));
     setTitle(q.title);
-    setNoteOpen(true);
+    setShowTitle(true);
     setCategoryId(q.categoryId);
     if (q.accountId != null && accountsById.has(q.accountId)) setAccountId(q.accountId);
+    goStep(3);
   };
 
   const changeMode = (m: AddMode) => {
@@ -526,7 +571,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     if (m === 'transfer' && (toAccountId == null || toAccountId === account?.id)) {
       setToAccountId(data.accounts.find((a) => a.id !== account?.id)?.id);
     }
-    if (m === 'udhaar') window.setTimeout(() => personRef.current?.focus({ preventScroll: true }), 50);
   };
 
   // ---------------------------------------------------------------- sub pages
@@ -538,7 +582,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         categories={categories}
         kind={kind}
         selectedId={categoryId}
-        onPick={pickCategory}
+        onPick={(c) => pickCategory(c, true)}
         onBack={backToMain}
         onNew={(name) => {
           setNewCatName(name);
@@ -557,7 +601,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         onBack={backToMain}
         onCreated={(c) => {
           setCreated((list) => [...list, c]);
-          pickCategory(c);
+          pickCategory(c, true);
         }}
       />
     );
@@ -598,7 +642,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   if (sub) {
     return (
-      <Sheet open onClose={onClose} ariaLabel={sheetLabel}>
+      <Sheet open onClose={backToMain} ariaLabel={sheetLabel}>
         {sub}
       </Sheet>
     );
@@ -609,6 +653,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const extraModes: { id: AddMode; label: string }[] = [{ id: 'transfer', label: t('common.transfer') }];
   if (!isEdit) extraModes.push({ id: 'udhaar', label: t('common.udhaar') });
   const extraOn = mode === 'transfer' || mode === 'udhaar';
+  const hasCategory = mode === 'expense' || mode === 'income';
   const modeOptions: { id: AddMode | 'more'; label: string; tone: 'neutral' | 'green' | 'blue' | 'amber' }[] = [
     { id: 'expense', label: t('common.expense'), tone: 'neutral' },
     { id: 'income', label: t('common.income'), tone: 'green' },
@@ -621,7 +666,14 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   const showOp = hasOperator(expr);
   const bigText = expr ? (showOp ? formatExpression(String(amount), fmt) : formatExpression(expr, fmt)) : '0';
-  const bigSize = bigText.length > 12 ? 'text-[28px]' : bigText.length > 9 ? 'text-[34px]' : 'text-[40px]';
+  const big = step === 1;
+  const bigSize = !big
+    ? 'text-[26px]'
+    : bigText.length > 12
+      ? 'text-[28px]'
+      : bigText.length > 9
+        ? 'text-[34px]'
+        : 'text-[40px]';
   const currency = data.settings?.currency || 'Rs';
   const amountTone = amountError
     ? 'text-red-600 dark:text-red-400'
@@ -630,296 +682,291 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       : mode === 'income'
         ? 'text-emerald-700 dark:text-emerald-400'
         : 'text-slate-900 dark:text-white';
+  const saveLabel = isEdit ? t('add.update') : t('common.saveEntry');
+  const keypadNext = hasCategory ? !selectedCat : true;
 
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      ariaLabel={sheetLabel}
-      footer={
-        <>
-          {/* switch to voice right above the keypad, where the thumb already is */}
-          {!isEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                haptic('tap');
-                setView('voice');
-              }}
-              className="mb-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
-            >
-              <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-              {t('add.speak')}
-            </button>
-          )}
-          <Keypad onKey={onKey} onSubmit={() => void submit()} submitLabel={isEdit ? t('add.update') : t('common.saveEntry')} busy={busy} />
-        </>
-      }
+  const closeBtn = (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label={t('common.close')}
+      className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
     >
-      {/* edit actions (edit mode only) */}
-      {isEdit && (
-        <div className="-mt-1 flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => void duplicate()}
-            aria-label={t('add.duplicate')}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
-          >
-            <Copy className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void remove()}
-            aria-label={t('common.delete')}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
-          >
-            <Trash2 className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('common.close')}
-          className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
-        >
-          <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </button>
-        </div>
-      )}
+      <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+    </button>
+  );
 
-      {/* amount */}
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1" aria-live="polite">
-          {showOp && (
-            <p dir="ltr" className="truncate text-start text-[14px] font-medium tabular-nums text-slate-600 dark:text-slate-400 rtl:text-end">
-              {formatExpression(expr, fmt)} =
-            </p>
-          )}
-          <p dir="ltr" className={`flex items-baseline gap-2 truncate font-bold tabular-nums tracking-tight rtl:justify-end ${amountTone}`}>
-            <span className="text-[18px] font-semibold text-slate-500 dark:text-slate-400">{currency}</span>
-            <span className={bigSize}>{bigText}</span>
-          </p>
+  const amountText = (
+    <>
+      {showOp && big && (
+        <p dir="ltr" className="truncate text-start text-[14px] font-medium tabular-nums text-slate-600 dark:text-slate-400 rtl:text-end">
+          {formatExpression(expr, fmt)} =
+        </p>
+      )}
+      <p dir="ltr" className={`flex items-baseline gap-2 truncate font-bold leading-tight tabular-nums tracking-tight rtl:justify-end ${amountTone}`}>
+        <span className={`${big ? 'text-[18px]' : 'text-[15px]'} font-semibold text-slate-500 dark:text-slate-400`}>{currency}</span>
+        <span className={bigSize}>{bigText}</span>
+      </p>
+    </>
+  );
+
+  // ---- pinned top (never scrolls away)
+  const pinned =
+    step === 1 ? (
+      <div>
+        <div className="flex items-center gap-1.5">
+          <div ref={typeBoxRef} className="relative min-w-0 flex-1">
+            <Segmented
+              value={extraOn ? 'more' : mode}
+              options={modeOptions}
+              onChange={(v) => {
+                if (v === 'more') setTypeMenu((o) => !o);
+                else {
+                  setTypeMenu(false);
+                  changeMode(v);
+                }
+              }}
+              ariaLabel={t('add.typeLabel')}
+            />
+            {typeMenu && (
+              <div
+                role="menu"
+                aria-label={t('add.moreTypes')}
+                className="absolute end-0 top-full z-20 mt-1 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                {extraModes.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={mode === x.id}
+                    onClick={() => {
+                      setTypeMenu(false);
+                      changeMode(x.id);
+                    }}
+                    className={`flex h-11 w-full items-center rounded-xl px-3 text-start text-[15px] ${
+                      mode === x.id ? 'bg-slate-100 font-semibold dark:bg-slate-800' : 'active:bg-slate-100 dark:active:bg-slate-800'
+                    }`}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {closeBtn}
         </div>
-        {!isEdit && (
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('common.close')}
-          className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
-        >
-          <X className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </button>
+        <div className="mt-2 min-w-0" aria-live="polite" data-testid="add-amount">
+          {amountText}
+        </div>
+        {memory && (
+          <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-slate-400">
+            <History className="h-3.5 w-3.5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span>
+              {t('add.priceMemory')} <Num className="font-semibold">{money(memory.lastAmount)}</Num>{' '}
+              <Num className={memory.pct > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}>
+                ({memory.pct > 0 ? '+' : ''}
+                {memory.pct}%)
+              </Num>
+            </span>
+          </p>
         )}
       </div>
+    ) : (
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => goStep(1)}
+          aria-label={`${t('add.changeAmount')}: ${currency} ${bigText}`}
+          className="min-w-0 flex-1 rounded-xl text-start active:opacity-70"
+          data-testid="add-amount"
+        >
+          <span className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400">
+            {mode === 'income' ? t('common.income') : mode === 'transfer' ? t('common.transfer') : mode === 'udhaar' ? t('common.udhaar') : t('common.expense')}
+          </span>
+          {amountText}
+        </button>
+        {isEdit && step === 3 && (
+          <>
+            <button
+              type="button"
+              onClick={() => void duplicate()}
+              aria-label={t('add.duplicate')}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
+            >
+              <Copy className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void remove()}
+              aria-label={t('common.delete')}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
+            >
+              <Trash2 className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </button>
+          </>
+        )}
+        {closeBtn}
+      </div>
+    );
 
-      {/* type: Expense | Income | More ▾ (Transfer, Udhaar), right under the amount */}
-      <div ref={typeBoxRef} className="relative mt-2">
-        <Segmented
-          value={extraOn ? 'more' : mode}
-          options={modeOptions}
-          onChange={(v) => {
-            if (v === 'more') setTypeMenu((o) => !o);
-            else {
-              setTypeMenu(false);
-              changeMode(v);
-            }
-          }}
-          ariaLabel={t('add.typeLabel')}
-        />
-        {typeMenu && (
-          <div
-            role="menu"
-            aria-label={t('add.moreTypes')}
-            className="absolute end-0 top-full z-20 mt-1 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-          >
-            {extraModes.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={mode === x.id}
-                onClick={() => {
-                  setTypeMenu(false);
-                  changeMode(x.id);
-                }}
-                className={`flex h-11 w-full items-center rounded-xl px-3 text-start text-[15px] ${
-                  mode === x.id ? 'bg-slate-100 font-semibold dark:bg-slate-800' : 'active:bg-slate-100 dark:active:bg-slate-800'
-                }`}
-              >
-                {x.label}
-              </button>
+  // ---- shared bits
+  const categoryRow = (
+    <button
+      type="button"
+      onClick={() => goStep(2)}
+      data-testid="category-row"
+      className="flex h-14 w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 text-start active:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:active:bg-slate-800"
+    >
+      {selectedCat ? (
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: `${selectedCat.color}22`, color: selectedCat.color }} aria-hidden="true">
+          <DynamicIcon name={selectedCat.icon} className="h-[18px] w-[18px]" />
+        </span>
+      ) : (
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400" aria-hidden="true">
+          <LayoutGrid className="h-[18px] w-[18px]" strokeWidth={ICON_STROKE} />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400">{t('add.category')}</span>
+        <span className={`block truncate text-[15px] font-semibold ${selectedCat ? 'text-slate-900 dark:text-white' : 'text-emerald-700 dark:text-emerald-400'}`}>
+          {selectedCat ? displayName(selectedCat, lang) : t('add.selectCat')}
+        </span>
+      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={ICON_STROKE} aria-hidden="true" />
+    </button>
+  );
+
+  const datePill = (
+    <span className="relative shrink-0">
+      <Pill
+        icon={<Calendar className="h-4 w-4" strokeWidth={ICON_STROKE} />}
+        label={dateLabel}
+        active={dw !== 'today'}
+        onClick={onDateTap}
+        ariaLabel={`${t('add.dateLabel')}: ${dateLabel}`}
+      />
+      <input
+        ref={dateRef}
+        type="date"
+        value={date}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => e.target.value && setDate(e.target.value)}
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+      />
+    </span>
+  );
+  const accountPill = hasCategory && (
+    <Pill
+      icon={<Wallet className="h-4 w-4" strokeWidth={ICON_STROKE} />}
+      label={account?.name ?? t('common.cash')}
+      onClick={() => setView('account')}
+      ariaLabel={`${t('add.accountLabel')}: ${account?.name ?? ''}`}
+    />
+  );
+  const datePicker = datePickOpen && (
+    <label className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-slate-700 dark:text-slate-300">
+      {t('add.pickDate')}
+      <input
+        type="date"
+        value={date}
+        onChange={(e) => e.target.value && setDate(e.target.value)}
+        className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[15px] dark:border-slate-700 dark:bg-slate-900"
+      />
+    </label>
+  );
+  const fieldCls =
+    'w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 text-[16px] font-medium placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400';
+
+  // ---- body + footer per step
+  let body: React.ReactNode;
+  let footer: React.ReactNode = null;
+
+  if (step === 1) {
+    body = (
+      <div className="space-y-3 pt-1">
+        <div className="flex gap-2">
+          {datePill}
+          {accountPill}
+        </div>
+        {datePicker}
+        {hasCategory && categoryRow}
+        {quick.length > 0 && (
+          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5" aria-label={t('add.quickTitle')} role="group">
+            {quick.map((q) => (
+              <QuickChip key={`${q.title}|${q.amount}`} item={q} label={money(q.amount)} onTap={(x) => void onQuickTap(x)} onLong={onQuickLong} />
             ))}
           </div>
         )}
       </div>
-      {memory && (
-        <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-slate-400">
-          <History className="h-3.5 w-3.5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          <span>
-            {t('add.priceMemory')} <Num className="font-semibold">{money(memory.lastAmount)}</Num>{' '}
-            <Num className={memory.pct > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}>
-              ({memory.pct > 0 ? '+' : ''}
-              {memory.pct}%)
-            </Num>
-          </span>
-        </p>
-      )}
-
-      {/* pills */}
-      <div
-        className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto ps-5 pe-10 pb-1
-          [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]
-          rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-32px),transparent)]"
-      >
-        <span className="relative shrink-0">
-          <Pill
-            icon={<Calendar className="h-4 w-4" strokeWidth={ICON_STROKE} />}
-            label={dateLabel}
-            active={dw !== 'today'}
-            onClick={onDateTap}
-            ariaLabel={`${t('add.dateLabel')}: ${dateLabel}`}
-          />
-          <input
-            ref={dateRef}
-            type="date"
-            value={date}
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
-          />
-        </span>
-        {mode !== 'transfer' && mode !== 'udhaar' && (
-          <Pill
-            icon={<Wallet className="h-4 w-4" strokeWidth={ICON_STROKE} />}
-            label={account?.name ?? t('common.cash')}
-            onClick={() => setView('account')}
-            ariaLabel={`${t('add.accountLabel')}: ${account?.name ?? ''}`}
-          />
-        )}
-        <Pill
-          icon={<StickyNote className="h-4 w-4" strokeWidth={ICON_STROKE} />}
-          label={title.trim() || t('add.note')}
-          active={Boolean(title.trim())}
-          onClick={() => {
-            if (noteOpen) noteRef.current?.focus();
-            else setNoteOpen(true);
-          }}
-        />
-        {mode !== 'udhaar' && (
-          <Pill
-            icon={<Camera className="h-4 w-4" strokeWidth={ICON_STROKE} />}
-            label={receipt ? t('add.receiptAdded') : t('add.receipt')}
-            active={Boolean(receipt)}
-            onClick={() => fileRef.current?.click()}
-          />
-        )}
+    );
+    footer = (
+      <>
+        {/* switch to voice right above the keypad, where the thumb already is */}
         {!isEdit && (
-          <Pill
-            icon={<ListPlus className="h-4 w-4" strokeWidth={ICON_STROKE} />}
-            label={t('add.bulkEntry')}
-            onClick={() => {
-              setBulkText('');
-              setView('bulk');
-            }}
-          />
-        )}
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onReceiptFile(e)} aria-hidden="true" tabIndex={-1} />
-      </div>
-
-      {datePickOpen && (
-        <label className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-slate-700 dark:text-slate-300">
-          {t('add.pickDate')}
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[15px] dark:border-slate-700 dark:bg-slate-900"
-          />
-        </label>
-      )}
-
-      {receipt && (
-        <div className="mt-2 inline-flex items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL, next/image cannot optimise it */}
-          <img src={receipt} alt={t('add.receiptPreview')} className="h-16 w-16 rounded-xl border border-slate-200 object-cover dark:border-slate-700" />
           <button
             type="button"
             onClick={() => {
-              setReceiptState(undefined);
-              setReceiptChanged(true);
+              haptic('tap');
+              setView('voice');
             }}
-            className="h-9 rounded-full px-3 text-[13px] font-semibold text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
+            className="mb-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
           >
-            {t('add.removeReceipt')}
+            <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            {t('add.speak')}
           </button>
-        </div>
-      )}
-
-      {noteOpen && (
-        <div className="mt-3">
-          <label className="block">
-            <span className="sr-only">{t('add.note')}</span>
-            <input
-              ref={noteRef}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onPaste={(e) => {
-                const txt = e.clipboardData?.getData('text') ?? '';
-                if (isMultiLine(txt) && !isEdit) setPasteText(txt);
+        )}
+        <Keypad
+          onKey={onKey}
+          onSubmit={primary}
+          submitLabel={keypadNext ? t('add.next') : saveLabel}
+          next={keypadNext}
+          busy={busy}
+        />
+      </>
+    );
+  } else if (step === 2) {
+    body = (
+      <div className="pt-1">
+        <p className="mb-2 text-[13px] font-semibold text-slate-600 dark:text-slate-400">
+          {t('add.pickCategoryTitle')}
+          {!isEdit && amount > 0 && <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-500">{t('add.longPressSaves')}</span>}
+        </p>
+        <CategoryGrid
+          top={top}
+          total={ranked.length}
+          selectedId={selectedCat?.id}
+          onPick={(c) => pickCategory(c)}
+          onLong={longPickCategory}
+          onMore={() => setView('allCats')}
+          onNew={() => {
+            setNewCatName('');
+            setNewCatParent(undefined);
+            setView('newCat');
+          }}
+        >
+          {selectedRoot && subs.length > 0 && (
+            <SubChips
+              parent={selectedRoot}
+              subs={subs}
+              selectedId={selectedCat?.id}
+              onPick={pickSub}
+              onNew={() => {
+                setNewCatName('');
+                setNewCatParent(selectedRoot.id);
+                setView('newCat');
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-              maxLength={120}
-              enterKeyHint="done"
-              placeholder={mode === 'income' ? t('add.notePhIncome') : mode === 'udhaar' ? t('add.notePhUdhaar') : t('add.notePh')}
-              className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 text-[16px] font-medium placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
             />
-          </label>
-          {suggestions.length > 0 && (
-            <div className="no-scrollbar -mx-5 mt-2 flex gap-2 overflow-x-auto px-5">
-              {suggestions.map((s) => (
-                <button
-                  key={s.title}
-                  type="button"
-                  onClick={() => {
-                    haptic('select');
-                    setTitle(s.title);
-                    if (s.categoryId != null) setCategoryId(s.categoryId);
-                    if (accountsById.has(s.accountId)) setAccountId(s.accountId);
-                    if (!(amount > 0) && s.lastAmount > 0) setExpr(String(s.lastAmount));
-                  }}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-[13px] font-medium text-slate-800 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-100"
-                >
-                  <span className="max-w-[9rem] truncate">{s.title}</span>
-                  <Num className="text-slate-500 dark:text-slate-400">{money(s.lastAmount)}</Num>
-                </button>
-              ))}
-            </div>
           )}
-          {pasteText && (
-            <button
-              type="button"
-              onClick={() => {
-                setBulkText(pasteText);
-                setPasteText('');
-                setView('bulk');
-              }}
-              className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-800 active:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200"
-            >
-              <ListPlus className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
-              {t('add.bulkOffer', { n: pasteText.split(/\r?\n/).filter((l) => l.trim()).length })}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* type specific */}
-      {mode === 'transfer' ? (
-        <div className="mt-4">
+        </CategoryGrid>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="space-y-3 pt-1">
+        {hasCategory && categoryRow}
+        {mode === 'transfer' && (
           <TransferCards
             from={account}
             to={toAccount}
@@ -935,109 +982,161 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               setToAccountId(a);
             }}
           />
-        </div>
-      ) : mode === 'udhaar' ? (
-        <div className="mt-4 space-y-3">
-          <Segmented
-            value={debtDir}
-            onChange={(v) => {
-              haptic('select');
-              setDebtDir(v);
-            }}
-            ariaLabel={t('common.udhaar')}
-            options={[
-              { id: 'lent', label: t('add.gave'), tone: 'amber' },
-              { id: 'borrowed', label: t('add.took'), tone: 'blue' },
-            ]}
-          />
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">
-              {debtDir === 'lent' ? t('add.personGaveLabel') : t('add.personTookLabel')}
-            </span>
-            <input
-              ref={personRef}
-              value={person}
-              onChange={(e) => setPerson(e.target.value)}
-              maxLength={60}
-              autoComplete="off"
-              enterKeyHint="done"
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              placeholder={t('add.personPh')}
-              className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 text-[16px] font-medium placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
+        )}
+        {mode === 'udhaar' && (
+          <>
+            <Segmented
+              value={debtDir}
+              onChange={(v) => {
+                haptic('select');
+                setDebtDir(v);
+              }}
+              ariaLabel={t('common.udhaar')}
+              options={[
+                { id: 'lent', label: t('add.gave'), tone: 'amber' },
+                { id: 'borrowed', label: t('add.took'), tone: 'blue' },
+              ]}
             />
-          </label>
-          {people.length > 0 && (
-            <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
-              {people.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => {
-                    haptic('select');
-                    setPerson(n);
-                  }}
-                  className="h-9 shrink-0 rounded-full bg-slate-100 px-3.5 text-[13px] font-semibold text-slate-800 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-100"
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          )}
-          {person.trim() && personBalance !== 0 && (
-            <p className="text-[13px] text-slate-600 dark:text-slate-400">
-              {personBalance > 0
-                ? t('add.personOwesYou', { person: person.trim() })
-                : t('add.youOwePerson', { person: person.trim() })}{' '}
-              <Num className="font-semibold text-slate-900 dark:text-white">{money(Math.abs(personBalance))}</Num>
-            </p>
-          )}
-        </div>
-      ) : (
-        <>
-          {quick.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-2 text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.quickTitle')}</p>
-              <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
-                {quick.map((q) => (
-                  <QuickChip key={`${q.title}|${q.amount}`} item={q} label={money(q.amount)} onTap={(x) => void onQuickTap(x)} onLong={onQuickLong} />
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">
+                {debtDir === 'lent' ? t('add.personGaveLabel') : t('add.personTookLabel')}
+              </span>
+              <input
+                ref={personRef}
+                value={person}
+                onChange={(e) => setPerson(e.target.value)}
+                maxLength={60}
+                autoComplete="off"
+                enterKeyHint="done"
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                placeholder={t('add.personPh')}
+                className={`h-12 ${fieldCls}`}
+              />
+            </label>
+            {people.length > 0 && (
+              <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+                {people.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      haptic('select');
+                      setPerson(n);
+                    }}
+                    className="h-9 shrink-0 rounded-full bg-slate-100 px-3.5 text-[13px] font-semibold text-slate-800 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    {n}
+                  </button>
                 ))}
               </div>
-            </div>
-          )}
-          <div className="mt-4">
-            <p className="mb-2 text-[13px] font-semibold text-slate-600 dark:text-slate-400">
-              {amount > 0 && !isEdit ? t('add.tapToSave') : t('add.category')}
-            </p>
-            <CategoryGrid
-              top={top}
-              total={ranked.length}
-              selectedId={selectedCat?.id}
-              onPick={pickCategory}
-              onMore={() => setView('allCats')}
-              onNew={() => {
-                setNewCatName('');
-                setNewCatParent(undefined);
-                setView('newCat');
-              }}
-            >
-            {selectedRoot && subs.length > 0 && (
-              <SubChips
-                parent={selectedRoot}
-                subs={subs}
-                selectedId={selectedCat?.id}
-                onPick={pickSub}
-                onNew={() => {
-                  setNewCatName('');
-                  setNewCatParent(selectedRoot.id);
-                  setView('newCat');
-                }}
-              />
             )}
-            </CategoryGrid>
-          </div>
-        </>
-      )}
+            {person.trim() && personBalance !== 0 && (
+              <p className="text-[13px] text-slate-600 dark:text-slate-400">
+                {personBalance > 0 ? t('add.personOwesYou', { person: person.trim() }) : t('add.youOwePerson', { person: person.trim() })}{' '}
+                <Num className="font-semibold text-slate-900 dark:text-white">{money(Math.abs(personBalance))}</Num>
+              </p>
+            )}
+          </>
+        )}
 
+        <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+          {datePill}
+          {accountPill}
+          {mode !== 'udhaar' && (
+            <Pill
+              icon={<Camera className="h-4 w-4" strokeWidth={ICON_STROKE} />}
+              label={receipt ? t('add.receiptAdded') : t('add.receipt')}
+              active={Boolean(receipt)}
+              onClick={() => fileRef.current?.click()}
+            />
+          )}
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onReceiptFile(e)} aria-hidden="true" tabIndex={-1} />
+        </div>
+        {datePicker}
+        {receipt && (
+          <div className="inline-flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL, next/image cannot optimise it */}
+            <img src={receipt} alt={t('add.receiptPreview')} className="h-16 w-16 rounded-xl border border-slate-200 object-cover dark:border-slate-700" />
+            <button
+              type="button"
+              onClick={() => {
+                setReceiptState(undefined);
+                setReceiptChanged(true);
+              }}
+              className="h-9 rounded-full px-3 text-[13px] font-semibold text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
+            >
+              {t('add.removeReceipt')}
+            </button>
+          </div>
+        )}
+
+        {showTitle && mode !== 'udhaar' && (
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.titleLabel')}</span>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={120}
+              enterKeyHint="done"
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              className={`h-12 ${fieldCls}`}
+            />
+          </label>
+        )}
+
+        {/* the note: always visible here (saved as the entry's description) */}
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.note')}</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            maxLength={500}
+            data-testid="add-note"
+            placeholder={mode === 'income' ? t('add.detailsPhIncome') : mode === 'udhaar' ? t('add.notePhUdhaar') : t('add.detailsPh')}
+            className={`min-h-[3.25rem] resize-none py-3 leading-snug ${fieldCls}`}
+          />
+        </label>
+
+        {!isEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              setBulkText('');
+              setView('bulk');
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl px-1 text-[13px] font-semibold text-emerald-700 dark:text-emerald-400"
+          >
+            <ListPlus className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            {t('add.bulkEntry')}
+          </button>
+        )}
+      </div>
+    );
+    footer = (
+      <button
+        type="button"
+        onClick={() => void submit()}
+        disabled={busy}
+        data-testid="add-save"
+        className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-[16px] font-bold text-white shadow-sm shadow-emerald-600/25 active:scale-[0.98] active:bg-emerald-700 disabled:opacity-60"
+      >
+        <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+        {saveLabel}
+      </button>
+    );
+  }
+
+  return (
+    <Sheet
+      open
+      // back button / swipe down / backdrop: one step back (3 -> 2 -> 1), then close
+      onClose={() => (steps.length > 1 ? setSteps((st) => st.slice(0, -1)) : onClose())}
+      ariaLabel={sheetLabel}
+      pinned={pinned}
+      footer={footer}
+    >
+      {body}
     </Sheet>
   );
 }

@@ -11,23 +11,31 @@ import { useLang, useT } from '@/lib/i18n';
 import { toastError } from '@/lib/ui/toast';
 import type { Category } from '@/lib/types';
 import { normalizeName, type CatKind } from './add-utils';
-import { ICON_STROKE, SubHeader } from './ui';
+import { ICON_STROKE, SubHeader, useLongPress } from './ui';
 
 export const CategoryTile = memo(function CategoryTile({
   cat,
   label,
   selected,
   onPick,
+  onLong,
 }: {
   cat: Category;
   label: string;
   selected: boolean;
   onPick: (c: Category) => void;
+  /** long-press (power users: save at once) */
+  onLong?: (c: Category) => void;
 }) {
+  const lp = useLongPress(
+    () => onPick(cat),
+    () => (onLong ?? onPick)(cat),
+    450
+  );
   return (
     <button
       type="button"
-      onClick={() => onPick(cat)}
+      {...lp}
       aria-pressed={selected}
       className={`flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 active:scale-[0.97] ${
         selected
@@ -55,6 +63,7 @@ export function CategoryGrid({
   total,
   selectedId,
   onPick,
+  onLong,
   onMore,
   onNew,
   children,
@@ -63,6 +72,7 @@ export function CategoryGrid({
   total: number;
   selectedId?: number;
   onPick: (c: Category) => void;
+  onLong?: (c: Category) => void;
   onMore: () => void;
   onNew: () => void;
   /** sub-category chips, shown right under the tiles so the keypad never hides them */
@@ -74,7 +84,7 @@ export function CategoryGrid({
     <div>
       <div className="grid grid-cols-4 gap-2">
         {top.map((c) => (
-          <CategoryTile key={c.id} cat={c} label={displayName(c, lang)} selected={c.id === selectedId} onPick={onPick} />
+          <CategoryTile key={c.id} cat={c} label={displayName(c, lang)} selected={c.id === selectedId} onPick={onPick} onLong={onLong} />
         ))}
       </div>
       {children}
