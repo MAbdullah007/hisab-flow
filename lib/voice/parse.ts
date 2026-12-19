@@ -784,7 +784,9 @@ function parseAdd(a: Analysis): VoiceIntent {
     let p = x;
     for (const c of cuts) { parts.push([p, c]); p = c; }
     parts.push([p, y]);
-    const ok = parts.every(([px, py]) => hasContentBetween(a, px, py) && segmentAmounts(a, px, py).length === 1);
+    const ok = parts.every(
+      ([px, py], idx) => (hasContentBetween(a, px, py) || (idx > 0 && t.slice(px, py).some((w) => BACK_REF.has(w)))) && segmentAmounts(a, px, py).length === 1
+    );
     if (ok) final.push(...parts);
     else final.push([x, y]);
   }

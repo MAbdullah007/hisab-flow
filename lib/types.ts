@@ -105,7 +105,7 @@ export interface AppSettings {
   lastBackupAt?: number; // epoch ms
   entriesSinceBackup?: number;
   backupReminders?: boolean;
-  voiceLang?: 'en-IN' | 'ur-PK';
+  voiceLang?: 'en-IN' | 'ur-PK' | 'hi-IN';
   /** smart card id -> YYYY-MM-DD it was dismissed (hidden for that day) */
   dismissedCards?: Record<string, string>;
   onboardingDone?: boolean;

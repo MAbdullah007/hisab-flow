@@ -230,11 +230,12 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
         <Row icon={<Mic className="h-5 w-5" strokeWidth={1.75} />} title={t('more.voiceLang')} sub={t('more.voiceLangSub')}>
           <Segmented
             ariaLabel={t('more.voiceLang')}
-            value={s.voiceLang === 'ur-PK' ? 'ur-PK' : 'en-IN'}
+            value={s.voiceLang === 'ur-PK' || s.voiceLang === 'hi-IN' ? s.voiceLang : 'en-IN'}
             onChange={(v) => set({ voiceLang: v })}
             options={[
               { value: 'en-IN', label: t('more.voiceEn') },
               { value: 'ur-PK', label: t('more.voiceUr') },
+              { value: 'hi-IN', label: 'HI' },
             ]}
           />
         </Row>

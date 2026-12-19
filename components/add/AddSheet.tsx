@@ -130,7 +130,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [expr, setExpr] = useState(init.expr);
   const [amountError, setAmountError] = useState(false);
   const [title, setTitle] = useState(init.title);
-  const [noteOpen, setNoteOpen] = useState(Boolean(init.title) && (isEdit || Boolean(prefill)));
+  const [noteOpen, setNoteOpen] = useState(true);
+  const [textFocused, setTextFocused] = useState(false);
   const [categoryId, setCategoryId] = useState<number | undefined>(init.categoryId);
   const [accountId, setAccountId] = useState<number | undefined>(init.accountId);
   const [toAccountId, setToAccountId] = useState<number | undefined>(init.toAccountId);
@@ -187,9 +188,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     };
   }, [editingTx]);
 
-  useEffect(() => {
-    if (noteOpen) noteRef.current?.focus({ preventScroll: true });
-  }, [noteOpen]);
+  // Focus note input only when the user explicitly taps the Note pill (not on initial open).
 
   // ---------------------------------------------------------------- derived
   const kind = kindOf(mode);
@@ -637,23 +636,25 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       onClose={onClose}
       ariaLabel={sheetLabel}
       footer={
-        <>
-          {/* switch to voice right above the keypad, where the thumb already is */}
-          {!isEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                haptic('tap');
-                setView('voice');
-              }}
-              className="mb-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
-            >
-              <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-              {t('add.speak')}
-            </button>
-          )}
-          <Keypad onKey={onKey} onSubmit={() => void submit()} submitLabel={isEdit ? t('add.update') : t('common.saveEntry')} busy={busy} />
-        </>
+        textFocused ? undefined : (
+          <>
+            {/* switch to voice right above the keypad, where the thumb already is */}
+            {!isEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('tap');
+                  setView('voice');
+                }}
+                className="mb-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
+              >
+                <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                {t('add.speak')}
+              </button>
+            )}
+            <Keypad onKey={onKey} onSubmit={() => void submit()} submitLabel={isEdit ? t('add.update') : t('common.saveEntry')} busy={busy} />
+          </>
+        )
       }
     >
       {/* edit actions (edit mode only) */}
@@ -686,8 +687,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         </div>
       )}
 
-      {/* amount */}
-      <div className="flex items-center gap-2">
+      {/* amount (sticky so scrolling categories/udhaar never hides it) */}
+      <div className="sticky top-0 z-10 -mx-5 flex items-center gap-2 bg-white px-5 pb-2 pt-0.5 dark:bg-slate-900">
         <div className="min-w-0 flex-1" aria-live="polite">
           {showOp && (
             <p dir="ltr" className="truncate text-start text-[14px] font-medium tabular-nums text-slate-600 dark:text-slate-400 rtl:text-end">
@@ -765,11 +766,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       )}
 
       {/* pills */}
-      <div
-        className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto ps-5 pe-10 pb-1
-          [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]
-          rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-32px),transparent)]"
-      >
+      <div className="mt-2.5 flex flex-wrap gap-1.5 pb-1">
         <span className="relative shrink-0">
           <Pill
             icon={<Calendar className="h-4 w-4" strokeWidth={ICON_STROKE} />}
@@ -801,8 +798,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
           label={title.trim() || t('add.note')}
           active={Boolean(title.trim())}
           onClick={() => {
-            if (noteOpen) noteRef.current?.focus();
-            else setNoteOpen(true);
+            if (!noteOpen) setNoteOpen(true);
+            requestAnimationFrame(() => noteRef.current?.focus({ preventScroll: true }));
           }}
         />
         {mode !== 'udhaar' && (
@@ -863,6 +860,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               ref={noteRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              onFocus={() => setTextFocused(true)}
+              onBlur={() => setTextFocused(false)}
               onPaste={(e) => {
                 const txt = e.clipboardData?.getData('text') ?? '';
                 if (isMultiLine(txt) && !isEdit) setPasteText(txt);
@@ -958,6 +957,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               ref={personRef}
               value={person}
               onChange={(e) => setPerson(e.target.value)}
+              onFocus={() => setTextFocused(true)}
+              onBlur={() => setTextFocused(false)}
               maxLength={60}
               autoComplete="off"
               enterKeyHint="done"
