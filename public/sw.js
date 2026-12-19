@@ -18,14 +18,22 @@ const CACHE_PREFIX = 'hisabflow-';
 const PRECACHE_NAME = `${CACHE_PREFIX}precache-${BUILD_ID}`;
 const RUNTIME_NAME = `${CACHE_PREFIX}runtime-${BUILD_ID}`;
 
+// The old app (before v7, caches named 'hisabflow-pwa-*') has no "update ready" button,
+// so a waiting new worker would never take over. Detect that and take over at once.
+let replacingLegacy = false;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(PRECACHE_NAME).then((cache) =>
-      cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))
-    )
+    caches
+      .open(PRECACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => caches.keys())
+      .then((keys) => {
+        replacingLegacy = keys.some((k) => k.startsWith('hisabflow-pwa-'));
+        // First install, or replacing the old app: activate right away.
+        if (!self.registration.active || replacingLegacy) self.skipWaiting();
+      })
   );
-  // First install (no older version controlling pages): activate right away.
-  if (!self.registration.active) self.skipWaiting();
 });
 
 self.addEventListener('message', (event) => {
@@ -36,15 +44,22 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
+      .then((keys) => {
+        if (keys.some((k) => k.startsWith('hisabflow-pwa-'))) replacingLegacy = true;
+        return Promise.all(
           keys
             .filter((k) => k.startsWith(CACHE_PREFIX) || k.startsWith('hisabflow-pwa-'))
             .filter((k) => k !== PRECACHE_NAME && k !== RUNTIME_NAME)
             .map((k) => caches.delete(k))
-        )
-      )
+        );
+      })
       .then(() => self.clients.claim())
+      .then(async () => {
+        // Pages still showing the old app: reload them once so the new app appears.
+        if (!replacingLegacy) return;
+        const wins = await self.clients.matchAll({ type: 'window' });
+        await Promise.all(wins.map((c) => c.navigate(c.url).catch(() => undefined)));
+      })
   );
 });
 
