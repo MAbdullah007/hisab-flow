@@ -2,11 +2,12 @@
 
 // Small bottom-sheet pickers used by bulk actions and History filters.
 
-import React, { useState } from 'react';
-import { Check } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Minus, Plus, X } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
+import { childrenOf, displayName, rootsOf } from '@/lib/categories';
 import { addDays, localDate } from '@/lib/date';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { DynamicIcon } from '@/lib/icons';
 import type { Account, Category } from '@/lib/types';
 
@@ -31,66 +32,139 @@ export function CategoryPickerSheet({
   allowAny?: boolean;
 }) {
   const t = useT();
+  const lang = useLang();
   const [q, setQ] = useState('');
+  const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
   const query = q.trim().toLowerCase();
-  const groups = types.map((type) => ({
-    type,
-    items: categories
-      .filter((c) => c.type === type && (!query || c.name.toLowerCase().includes(query)))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  }));
+
+  // [Antigravity] Group categories by parent (Food -> Breakfast/Restaurant..., Transport -> Car/Bike...),
+  // with +/- collapse per group, clear search button, and zero-lag CSS (no transition-all).
+  const sections = useMemo(() => {
+    const out: Array<{ type: 'expense' | 'income'; groups: Array<{ root: Category; subs: Category[] }> }> = [];
+    for (const type of types) {
+      const roots = rootsOf(categories, type);
+      const groups: Array<{ root: Category; subs: Category[] }> = [];
+      for (const root of roots) {
+        const subs = childrenOf(root.id, categories);
+        if (!query) {
+          groups.push({ root, subs });
+        } else {
+          const rootMatches = displayName(root, lang).toLowerCase().includes(query) || root.name.toLowerCase().includes(query);
+          const matchedSubs = rootMatches
+            ? subs
+            : subs.filter((s) => displayName(s, lang).toLowerCase().includes(query) || s.name.toLowerCase().includes(query));
+          if (rootMatches || matchedSubs.length) groups.push({ root, subs: matchedSubs });
+        }
+      }
+      if (groups.length) out.push({ type, groups });
+    }
+    return out;
+  }, [categories, types, query, lang]);
+
   return (
     <Sheet open={open} onClose={onClose} title={title} size="full">
       {categories.length > 12 && (
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t('home.searchCategory')}
-          aria-label={t('home.searchCategory')}
-          className="w-full h-11 mb-3 rounded-2xl bg-slate-100 dark:bg-slate-800 px-4 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-        />
+        <div className="relative mb-3">
+          <input
+            type="text"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('home.searchCategory')}
+            aria-label={t('home.searchCategory')}
+            className="h-11 w-full rounded-2xl bg-slate-100 ps-4 pe-10 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-slate-800"
+          />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ('')}
+              aria-label={t('common.close')}
+              className="absolute end-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-slate-500 active:bg-slate-200 dark:text-slate-400 dark:active:bg-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       )}
       {allowAny && (
         <button
           type="button"
           onClick={() => onPick(null)}
-          className="w-full mb-3 h-11 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold"
+          className="mb-3 h-11 w-full rounded-2xl border border-slate-200 text-sm font-semibold active:bg-slate-50 dark:border-slate-700 dark:active:bg-slate-800"
         >
           {t('home.anyCategory')}
         </button>
       )}
-      {groups.map((g) =>
-        g.items.length ? (
-          <div key={g.type} className="mb-4">
+      <div className="pb-[max(24px,env(safe-area-inset-bottom))]">
+        {sections.map((sec) => (
+          <div key={sec.type} className="mb-4">
             {types.length > 1 && (
               <div className="mb-2 text-[13px] font-semibold text-slate-500 dark:text-slate-400">
-                {t(g.type === 'expense' ? 'common.expense' : 'common.income')}
+                {t(sec.type === 'expense' ? 'common.expense' : 'common.income')}
               </div>
             )}
-            <div className="grid grid-cols-3 min-[380px]:grid-cols-4 gap-2">
-              {g.items.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onPick(c)}
-                  aria-pressed={selectedId === c.id}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl p-2 min-h-[76px] text-center active:scale-95 transition
-                    ${selectedId === c.id ? 'bg-emerald-50 dark:bg-emerald-950/40 ring-2 ring-emerald-500' : 'bg-slate-50 dark:bg-slate-800/60'}`}
-                >
-                  <span
-                    className="w-9 h-9 rounded-xl flex items-center justify-center"
-                    style={{ background: `${c.color}22`, color: c.color }}
-                  >
-                    <DynamicIcon name={c.icon} className="w-5 h-5" />
-                  </span>
-                  <span className="text-[12px] leading-tight font-medium line-clamp-2">{c.name}</span>
-                </button>
-              ))}
+            <div className="space-y-3">
+              {sec.groups.map(({ root, subs }) => {
+                const isCollapsed = !query && !!collapsed[root.id ?? -1];
+                const tiles = [root, ...subs];
+                return (
+                  <div key={root.id ?? root.name} className="rounded-2xl border border-slate-100 p-2.5 dark:border-slate-800" style={{ contentVisibility: 'auto' }}>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onPick(root)}
+                        className="flex min-w-0 items-center gap-2 text-start text-[13px] font-semibold text-slate-800 dark:text-slate-100"
+                      >
+                        <span
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded-lg"
+                          style={{ background: `${root.color}22`, color: root.color }}
+                        >
+                          <DynamicIcon name={root.icon} className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="truncate">{displayName(root, lang)}</span>
+                        {subs.length > 0 && <span className="text-[11px] font-normal text-slate-400">({subs.length})</span>}
+                      </button>
+                      {subs.length > 0 && !query && (
+                        <button
+                          type="button"
+                          onClick={() => setCollapsed((p) => ({ ...p, [root.id ?? -1]: !p[root.id ?? -1] }))}
+                          aria-label={isCollapsed ? 'Expand' : 'Collapse'}
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                        >
+                          {isCollapsed ? <Plus className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
+                        </button>
+                      )}
+                    </div>
+                    {!isCollapsed && (
+                      <div className="grid grid-cols-3 min-[380px]:grid-cols-4 gap-2">
+                        {tiles.map((c, idx) => (
+                          <button
+                            key={c.id ?? idx}
+                            type="button"
+                            onClick={() => onPick(c)}
+                            aria-pressed={selectedId === c.id}
+                            className={`flex min-h-[72px] touch-manipulation flex-col items-center justify-center gap-1 rounded-2xl p-2 text-center transition-colors duration-100
+                              ${selectedId === c.id ? 'bg-emerald-50 ring-2 ring-emerald-500 dark:bg-emerald-950/40' : 'bg-slate-50 active:bg-slate-100 dark:bg-slate-800/60 dark:active:bg-slate-800'}`}
+                          >
+                            <span
+                              className="flex h-8 w-8 items-center justify-center rounded-xl"
+                              style={{ background: `${c.color}22`, color: c.color }}
+                            >
+                              <DynamicIcon name={c.icon} className="h-4 w-4" />
+                            </span>
+                            <span className="line-clamp-2 text-[12px] font-medium leading-tight">
+                              {idx === 0 && subs.length > 0 ? `All ${displayName(c, lang)}` : displayName(c, lang)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
-        ) : null
-      )}
+        ))}
+      </div>
     </Sheet>
   );
 }

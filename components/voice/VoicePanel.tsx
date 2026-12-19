@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowRightLeft, Calendar, Check, CircleHelp, FolderPlus, ListPlus, Mic, MicOff, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
+import { db } from '@/lib/db';
 import { localDate } from '@/lib/date';
 import { DynamicIcon } from '@/lib/icons';
 import { getLang, useLang, useT } from '@/lib/i18n';
@@ -238,6 +239,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   const [countdown, setCountdown] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [pasted, setPasted] = useState(false);
+  const [speechLang, setSpeechLang] = useState<'en-IN' | 'ur-PK' | 'hi-IN'>(() => data.settings?.voiceLang || 'en-IN');
 
   const handleRef = useRef<ListenHandle | null>(null);
   const stopPendingRef = useRef(false); // stop arrived before the engine had started
@@ -325,7 +327,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
     let gotFinal = false;
     stopPendingRef.current = false;
     handleRef.current = engine.startListening({
-      lang: dataRef.current.settings?.voiceLang || 'en-IN',
+      lang: speechLang,
       ...(holdRef.current ? { silenceMs: 6000, noSpeechMs: 10000 } : {}),
       onInterim: (s) => setLive(s),
       onFinal: (s) => {
@@ -353,7 +355,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
       // released before recognition started: give it a moment to hear, then stop
       window.setTimeout(() => handleRef.current?.stop(), 700);
     }
-  }, [parseWith, t]);
+  }, [parseWith, speechLang, t]);
 
   // Hold-to-talk release: the caller bumps stopSignal -> finish listening and parse.
   useEffect(() => {
@@ -1004,6 +1006,30 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
             <Mic className="h-9 w-9" strokeWidth={ICON_STROKE} aria-hidden="true" />
           </button>
           <p className="mt-2.5 text-[14px] font-semibold">{t('add.tapToSpeak')}</p>
+          <div className="mt-2 inline-flex rounded-full bg-slate-100 p-0.5 text-[12px] font-semibold dark:bg-slate-800" role="group" aria-label={t('more.voiceLang')}>
+            {(
+              [
+                ['en-IN', 'EN / Roman'],
+                ['ur-PK', 'اردو'],
+                ['hi-IN', 'हिन्दी'],
+              ] as const
+            ).map(([code, lbl]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => {
+                  haptic('select');
+                  setSpeechLang(code);
+                  void db.settings.update(1, { voiceLang: code }).catch(() => {});
+                }}
+                className={`rounded-full px-3 py-1 transition ${
+                  speechLang === code ? 'bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="mb-3 flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3 text-[13px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">

@@ -38,13 +38,46 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export async function exportToExcel(currency = 'Rs') {
+// [Antigravity] Date-range filter + Cash In / Cash Out / Running Balance helpers for custom export & import
+export interface DateRange {
+  from?: string;
+  to?: string;
+}
+
+function inRange(date: string, range?: DateRange): boolean {
+  if (!range) return true;
+  if (range.from && date < range.from) return false;
+  if (range.to && date > range.to) return false;
+  return true;
+}
+
+function rangeTag(range?: DateRange): string {
+  if (!range || (!range.from && !range.to)) return '';
+  return `-${range.from || 'start'}-to-${range.to || localDate()}`;
+}
+
+function withRunningBalance(transactions: Transaction[]) {
+  // Sort oldest -> newest so running balance flows forward naturally, then return with cashIn / cashOut / balance.
+  const asc = [...transactions].sort((a, b) =>
+    a.date !== b.date ? a.date.localeCompare(b.date) : (a.time || '').localeCompare(b.time || '')
+  );
+  let bal = 0;
+  return asc.map((tx) => {
+    const cashIn = tx.type === 'income' ? tx.amount : 0;
+    const cashOut = tx.type === 'expense' ? tx.amount : 0;
+    bal += cashIn - cashOut;
+    return { tx, cashIn, cashOut, balance: bal };
+  });
+}
+
+export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   const XLSX = await loadXLSX();
-  const [transactions, categories, accounts] = await Promise.all([
+  const [allTransactions, categories, accounts] = await Promise.all([
     db.transactions.orderBy('date').reverse().toArray(),
     db.categories.toArray(),
     db.accounts.toArray(),
   ]);
+  const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
 
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
@@ -104,7 +137,8 @@ export async function exportToExcel(currency = 'Rs') {
       Entries: r.count,
     }));
 
-  const txRows = transactions.map((tx) => ({
+  const ledgers = withRunningBalance(transactions).reverse();
+  const txRows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: tx.date,
     Time: tx.time || '12:00',
     Type: tx.type.toUpperCase(),
@@ -113,6 +147,9 @@ export async function exportToExcel(currency = 'Rs') {
     Category: tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer',
     Account: accMap.get(tx.accountId) || 'Cash',
     'To Account': tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
+    [`Cash In (${currency})`]: cashIn || '',
+    [`Cash Out (${currency})`]: cashOut || '',
+    [`Balance (${currency})`]: balance,
     [`Amount (${currency})`]: tx.amount,
   }));
 
@@ -153,6 +190,9 @@ export async function exportToExcel(currency = 'Rs') {
     { wch: 16 },
     { wch: 16 },
     { wch: 16 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 16 },
   ];
   if (wsTx['!ref']) wsTx['!autofilter'] = { ref: wsTx['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
@@ -163,21 +203,23 @@ export async function exportToExcel(currency = 'Rs') {
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
 
   const today = localDate();
-  XLSX.writeFile(wb, `hisabflow-report-${today}.xlsx`);
+  XLSX.writeFile(wb, `hisabflow-report${rangeTag(range) || `-${today}`}.xlsx`);
 }
 
-export async function exportToCSV() {
+export async function exportToCSV(range?: DateRange) {
   const XLSX = await loadXLSX();
-  const [transactions, categories, accounts] = await Promise.all([
+  const [allTransactions, categories, accounts] = await Promise.all([
     db.transactions.orderBy('date').reverse().toArray(),
     db.categories.toArray(),
     db.accounts.toArray(),
   ]);
+  const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
 
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
 
-  const rows = transactions.map((tx) => ({
+  const ledgers = withRunningBalance(transactions).reverse();
+  const rows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: tx.date,
     Time: tx.time || '12:00',
     Type: tx.type,
@@ -186,6 +228,9 @@ export async function exportToCSV() {
     Category: tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer',
     Account: accMap.get(tx.accountId) || 'Cash',
     ToAccount: tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
+    CashIn: cashIn || '',
+    CashOut: cashOut || '',
+    Balance: balance,
     Amount: tx.amount,
   }));
 
@@ -193,7 +238,90 @@ export async function exportToCSV() {
   const csv = XLSX.utils.sheet_to_csv(ws);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const today = localDate();
-  downloadBlob(blob, `hisabflow-google-sheets-${today}.csv`);
+  downloadBlob(blob, `hisabflow-google-sheets${rangeTag(range) || `-${today}`}.csv`);
+}
+
+function escHtml(v: string): string {
+  return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// [Antigravity] Clean printable / Save-as-PDF Cash In, Cash Out & Running Balance report
+export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
+  const [allTransactions, categories, accounts] = await Promise.all([
+    db.transactions.orderBy('date').reverse().toArray(),
+    db.categories.toArray(),
+    db.accounts.toArray(),
+  ]);
+  const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
+  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const accMap = new Map(accounts.map((a) => [a.id, a.name]));
+  const ledgers = withRunningBalance(transactions);
+  let totalIn = 0;
+  let totalOut = 0;
+  for (const r of ledgers) {
+    totalIn += r.cashIn;
+    totalOut += r.cashOut;
+  }
+  const net = totalIn - totalOut;
+  const fmt = (n: number) => `${n < 0 ? '-' : ''}${currency} ${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
+  const periodLabel = range?.from || range?.to ? `${range.from || 'Start'} to ${range.to || localDate()}` : 'All entries';
+
+  const rowsHtml = ledgers.length
+    ? ledgers
+        .slice()
+        .reverse()
+        .map(({ tx, cashIn, cashOut, balance }) => {
+          const cat = tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer';
+          const acc = accMap.get(tx.accountId) || 'Cash';
+          return `<tr>
+            <td>${escHtml(tx.date)}</td>
+            <td><strong>${escHtml(tx.title)}</strong>${tx.description ? `<div class="sub">${escHtml(tx.description)}</div>` : ''}</td>
+            <td>${escHtml(cat)}</td>
+            <td>${escHtml(acc)}</td>
+            <td class="num in">${cashIn ? fmt(cashIn) : '–'}</td>
+            <td class="num out">${cashOut ? fmt(cashOut) : '–'}</td>
+            <td class="num bal">${fmt(balance)}</td>
+          </tr>`;
+        })
+        .join('')
+    : `<tr><td colspan="7" class="empty">No entries in this period.</td></tr>`;
+
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HisabFlow Report (${escHtml(periodLabel)})</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;color:#0f172a;margin:24px;background:#fff}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  h1{margin:0;font-size:20px} .period{color:#64748b;font-size:13px;margin-top:2px}
+  .btn{background:#059669;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+  .card{border:1px solid #e2e8f0;border-radius:12px;padding:12px}
+  .lbl{font-size:12px;color:#64748b;font-weight:600} .val{font-size:18px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+  .in{color:#047857} .out{color:#b91c1c} .bal{font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{background:#f8fafc;text-align:left;padding:9px 8px;border-bottom:2px solid #cbd5e1;font-weight:700}
+  td{padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+  th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sub{font-size:11px;color:#64748b;margin-top:2px} .empty{text-align:center;color:#64748b;padding:24px}
+  @media print{.btn{display:none} body{margin:10px}}
+</style></head><body>
+<div class="top"><div><h1>HisabFlow — Cash Report</h1><div class="period">Period: ${escHtml(periodLabel)} · ${ledgers.length} entries</div></div>
+<button class="btn" onclick="window.print()">Print / Save PDF</button></div>
+<div class="cards">
+  <div class="card"><div class="lbl">Cash In</div><div class="val in">${fmt(totalIn)}</div></div>
+  <div class="card"><div class="lbl">Cash Out</div><div class="val out">${fmt(totalOut)}</div></div>
+  <div class="card"><div class="lbl">Balance</div><div class="val">${fmt(net)}</div></div>
+</div>
+<table><thead><tr><th>Date</th><th>Item</th><th>Category</th><th>Account</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Balance</th></tr></thead>
+<tbody>${rowsHtml}</tbody></table></body></html>`;
+
+  const w = window.open('', '_blank');
+  if (w) {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  } else {
+    downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8;' }), `hisabflow-report${rangeTag(range) || `-${localDate()}`}.html`);
+  }
 }
 
 function normalizeDate(XLSX: XLSXModule, raw: unknown): string {
@@ -238,7 +366,7 @@ export interface ImportResult {
 const dupKey = (t: Pick<Transaction, 'date' | 'amount' | 'title' | 'type'>) =>
   `${t.date}|${Math.round(t.amount * 100)}|${t.title.trim().toLowerCase()}|${t.type}`;
 
-export async function importFromSpreadsheet(file: File): Promise<ImportResult> {
+export async function importFromSpreadsheet(file: File, range?: DateRange): Promise<ImportResult> {
   const XLSX = await loadXLSX();
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array' });
@@ -300,6 +428,10 @@ export async function importFromSpreadsheet(file: File): Promise<ImportResult> {
       pickField(row, ['notes', 'details', 'comment']) || ''
     ).trim();
     const date = normalizeDate(XLSX, pickField(row, ['date', 'day', 'time']));
+    if (!inRange(date, range)) {
+      skipped++;
+      continue;
+    }
     const time = String(pickField(row, ['time']) || '12:00').slice(0, 5);
 
     const key = dupKey({ date, amount: amountNum, title, type });

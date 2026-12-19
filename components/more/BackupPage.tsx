@@ -1,21 +1,41 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { DatabaseBackup, FileDown, FileSpreadsheet, FileUp, History, Share2, ShieldCheck } from 'lucide-react';
+import { DatabaseBackup, FileDown, FileSpreadsheet, FileText, FileUp, History, Share2, ShieldCheck } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
+import { addDays, localDate } from '@/lib/date';
+import type { DateRange } from '@/lib/excel';
 import { useT } from '@/lib/i18n';
 import { agoLabel, canShareFiles, isBackupStale, runExcel, runImport, runRestore, takeBackup } from './backup-actions';
 import { Btn, Card, PageHeader, SectionTitle, Toggle, mutedCls, smallCls, updateSettings } from './ui';
+
+type PeriodPreset = 'all' | '3d' | '4d' | '1m' | '1y' | 'custom';
 
 export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void }) {
   const t = useT();
   const s = data.settings;
   const [busy, setBusy] = useState(false);
+  const [preset, setPreset] = useState<PeriodPreset>('all');
+  const [today] = useState(() => localDate());
+  const [customFrom, setCustomFrom] = useState(() => addDays(localDate(), -29));
+  const [customTo, setCustomTo] = useState(() => localDate());
   const importRef = useRef<HTMLInputElement>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
   const shareable = canShareFiles();
   const since = s.entriesSinceBackup ?? 0;
   const stale = isBackupStale(s);
+
+  // [Antigravity] Shared date range for Custom Export (PDF / Excel / CSV) and Custom Import
+  const activeRange: DateRange | undefined = (() => {
+    if (preset === 'all') return undefined;
+    if (preset === '3d') return { from: addDays(today, -2), to: today };
+    if (preset === '4d') return { from: addDays(today, -3), to: today };
+    if (preset === '1m') return { from: addDays(today, -29), to: today };
+    if (preset === '1y') return { from: addDays(today, -364), to: today };
+    const from = customFrom <= customTo ? customFrom : customTo;
+    const to = customFrom <= customTo ? customTo : customFrom;
+    return { from, to };
+  })();
 
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -60,10 +80,66 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
       </Card>
 
       <SectionTitle>{t('more.reports')}</SectionTitle>
+      <Card className="mb-3 p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">Period (Export &amp; Import)</span>
+          {activeRange && (
+            <span className={`${smallCls} ${mutedCls} tabular-nums`}>{activeRange.from} → {activeRange.to}</span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['all', 'All'],
+              ['3d', '3 Days'],
+              ['4d', '4 Days'],
+              ['1m', '1 Month'],
+              ['1y', '1 Year'],
+              ['custom', 'Custom'],
+            ] as const
+          ).map(([id, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setPreset(id)}
+              className={`h-8 rounded-full px-3 text-[12px] font-semibold transition ${
+                preset === id
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-100 text-slate-700 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+        {preset === 'custom' && (
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className={`mb-1 block ${smallCls} ${mutedCls}`}>From</span>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => e.target.value && setCustomFrom(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[14px] dark:border-slate-700 dark:bg-slate-800"
+              />
+            </label>
+            <label className="block">
+              <span className={`mb-1 block ${smallCls} ${mutedCls}`}>To</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => e.target.value && setCustomTo(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[14px] dark:border-slate-700 dark:bg-slate-800"
+              />
+            </label>
+          </div>
+        )}
+      </Card>
       <Card className="divide-y divide-slate-100 dark:divide-slate-800">
-        <ActionRow icon={<FileSpreadsheet className="h-5 w-5" strokeWidth={1.75} />} title={t('more.excelReport')} sub={t('more.excelReportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'xlsx'))} />
-        <ActionRow icon={<FileDown className="h-5 w-5" strokeWidth={1.75} />} title={t('more.csvExport')} sub={t('more.csvExportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'csv'))} />
-        <ActionRow icon={<FileUp className="h-5 w-5" strokeWidth={1.75} />} title={t('more.importSheet')} sub={t('more.importSheetSub')} disabled={busy} onClick={() => importRef.current?.click()} />
+        <ActionRow icon={<FileText className="h-5 w-5" strokeWidth={1.75} />} title="PDF / Print report" sub="Cash In, Cash Out &amp; Running Balance" disabled={busy} onClick={() => run(() => runExcel(s, 'pdf', activeRange))} />
+        <ActionRow icon={<FileSpreadsheet className="h-5 w-5" strokeWidth={1.75} />} title={t('more.excelReport')} sub="Cash In, Cash Out, Balance &amp; categories (.xlsx)" disabled={busy} onClick={() => run(() => runExcel(s, 'xlsx', activeRange))} />
+        <ActionRow icon={<FileDown className="h-5 w-5" strokeWidth={1.75} />} title={t('more.csvExport')} sub={t('more.csvExportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'csv', activeRange))} />
+        <ActionRow icon={<FileUp className="h-5 w-5" strokeWidth={1.75} />} title={t('more.importSheet')} sub={activeRange ? `Import only ${activeRange.from} to ${activeRange.to}` : t('more.importSheetSub')} disabled={busy} onClick={() => importRef.current?.click()} />
       </Card>
 
       <SectionTitle>{t('more.restoreSection')}</SectionTitle>
@@ -75,7 +151,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
         <Toggle checked={s.backupReminders !== false} onChange={(v) => void updateSettings(s, { backupReminders: v })} label={t('more.backupReminders')} description={t('more.backupRemindersSub')} />
       </Card>
 
-      <input ref={importRef} type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden" onChange={onFile(runImport)} />
+      <input ref={importRef} type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden" onChange={onFile((f) => runImport(f, activeRange))} />
       <input ref={restoreRef} type="file" accept=".json,application/json" className="hidden" onChange={onFile(runRestore)} />
     </div>
   );
