@@ -7,6 +7,7 @@ import { common } from './strings/common';
 import { add } from './strings/add';
 import { home } from './strings/home';
 import { more } from './strings/more';
+import { categories } from './strings/categories';
 
 export type Lang = 'en' | 'roman' | 'ur';
 export const LANGS: { id: Lang; label: string; dir: 'ltr' | 'rtl' }[] = [
@@ -18,10 +19,11 @@ export const LANGS: { id: Lang; label: string; dir: 'ltr' | 'rtl' }[] = [
 type Dict = Record<string, string>;
 export type Strings = { en: Dict; roman: Dict; ur: Dict };
 
-const ALL: Record<string, Strings> = { common, add, home, more };
+const ALL: Record<string, Strings> = { common, add, home, more, categories };
 
 const STORAGE_KEY = 'hf:lang';
-let current: Lang = 'roman';
+// Default English for a brand-new user; the choice is remembered once they switch.
+let current: Lang = 'en';
 const listeners = new Set<() => void>();
 
 if (typeof window !== 'undefined') {
@@ -68,7 +70,7 @@ function subscribe(cb: () => void) {
 }
 
 export function useLang(): Lang {
-  return useSyncExternalStore(subscribe, getLang, () => 'roman' as Lang);
+  return useSyncExternalStore(subscribe, getLang, () => 'en' as Lang);
 }
 
 export function useT() {
