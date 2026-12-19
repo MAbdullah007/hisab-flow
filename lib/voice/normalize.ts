@@ -100,7 +100,7 @@ const DEVA_WORDS: Record<string, string> = {
   'हटा': 'hata', 'हटाओ': 'hatao', 'नाम': 'naam', 'बदल': 'badal', 'रख': 'rakh', 'शिफ्ट': 'shift', 'एंट्री': 'entry',
   'एंट्रीज': 'entries', 'सब': 'sab', 'सारी': 'saari', 'फूड': 'food', 'इस': 'is', 'डाल': 'daal', 'डालो': 'daalo',
   'कीमत': 'kimat', 'क़ीमत': 'kimat', 'रेट': 'rate', 'प्राइस': 'price', 'टोटल': 'total', 'इतनी': 'itni', 'इतना': 'itna',
-  'इतने': 'itne', 'लगभग': 'lagbhag', 'तकरीबन': 'takreeban', 'लगे': 'lage', 'लगा': 'laga', 'हुआ': 'hua', 'आया': 'aaya',
+  'इतने': 'itne', 'लगभग': 'lagbhag', 'तकरीबन': 'takreeban', 'लगे': 'lage', 'लगा': 'laga', 'हुआ': 'hua', 'आया': 'aaya', 'आई': 'aayi', 'आयी': 'aayi', 'आए': 'aaye', 'आये': 'aaye', 'मिला': 'mila', 'मुझे': 'mujhe', 'पैसे': 'paise',
   'डलवाया': 'dalwaya', 'डलवाए': 'dalwaye', 'डलवाई': 'dalwai', 'डाला': 'dala', 'भरवाया': 'bharwaya', 'सुनो': 'suno',
   'सिर्फ': 'sirf', 'यार': 'yaar', 'भाई': 'bhai', 'मतलब': 'matlab', 'वाली': 'wali', 'वाला': 'wala', 'वाले': 'wale', 'पर': 'par', 'पे': 'pe', 'कड़ाही': 'karahi', 'कराही': 'karahi', 'पुलाव': 'pulao', 'कबाब': 'kabab', 'टिक्का': 'tikka', 'निहारी': 'nihari',
 };

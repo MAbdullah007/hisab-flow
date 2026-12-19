@@ -235,7 +235,7 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
             options={[
               { value: 'en-IN', label: t('more.voiceEn') },
               { value: 'ur-PK', label: t('more.voiceUr') },
-              { value: 'hi-IN', label: 'HI' },
+              { value: 'hi-IN', label: t('more.voiceHi') },
             ]}
           />
         </Row>

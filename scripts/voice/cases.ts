@@ -234,6 +234,12 @@ export const cases: Case[] = [
   add('چائے 50 روپے', { a: 50, c: T }),
   add('پیٹرول ۳۰۰۰', { a: 3000, c: FU }),
   add('bijli ka bill ۸۵۰۰', { a: 8500, c: B }),
+  // Hindi (hi-IN voice option writes Devanagari)
+  add('सैलरी आई 80000', { a: 80000, c: SAL, ty: 'income', t: 'Salary' }),
+  add('सैलरी आयी 80000', { a: 80000, c: SAL, ty: 'income', t: 'Salary' }),
+  add('मुझे 500 मिले', { a: 500, c: OI, ty: 'income' }),
+  add('चाय पचास रुपये', { a: 50, c: T, t: 'Chai' }),
+  add('कल पेट्रोल 3000 का डलवाया', { a: 3000, c: FU, t: 'Petrol', d: -1 }),
 
   // ---- the tricky "do" (give vs 2) ----
   add('chai 50 likh do', { a: 50, c: T, t: 'Chai' }),

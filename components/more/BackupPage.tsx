@@ -82,7 +82,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
       <SectionTitle>{t('more.reports')}</SectionTitle>
       <Card className="mb-3 p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">Period (Export &amp; Import)</span>
+          <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">{t('more.exportPeriod')}</span>
           {activeRange && (
             <span className={`${smallCls} ${mutedCls} tabular-nums`}>{activeRange.from} → {activeRange.to}</span>
           )}
@@ -90,12 +90,12 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              ['all', 'All'],
-              ['3d', '3 Days'],
-              ['4d', '4 Days'],
-              ['1m', '1 Month'],
-              ['1y', '1 Year'],
-              ['custom', 'Custom'],
+              ['all', t('more.pAll')],
+              ['3d', t('more.p3d')],
+              ['4d', t('more.p4d')],
+              ['1m', t('more.p1m')],
+              ['1y', t('more.p1y')],
+              ['custom', t('more.pCustom')],
             ] as const
           ).map(([id, lbl]) => (
             <button
@@ -115,7 +115,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
         {preset === 'custom' && (
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             <label className="block">
-              <span className={`mb-1 block ${smallCls} ${mutedCls}`}>From</span>
+              <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.pFrom')}</span>
               <input
                 type="date"
                 value={customFrom}
@@ -124,7 +124,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
               />
             </label>
             <label className="block">
-              <span className={`mb-1 block ${smallCls} ${mutedCls}`}>To</span>
+              <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.pTo')}</span>
               <input
                 type="date"
                 value={customTo}
@@ -136,10 +136,10 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
         )}
       </Card>
       <Card className="divide-y divide-slate-100 dark:divide-slate-800">
-        <ActionRow icon={<FileText className="h-5 w-5" strokeWidth={1.75} />} title="PDF / Print report" sub="Cash In, Cash Out &amp; Running Balance" disabled={busy} onClick={() => run(() => runExcel(s, 'pdf', activeRange))} />
-        <ActionRow icon={<FileSpreadsheet className="h-5 w-5" strokeWidth={1.75} />} title={t('more.excelReport')} sub="Cash In, Cash Out, Balance &amp; categories (.xlsx)" disabled={busy} onClick={() => run(() => runExcel(s, 'xlsx', activeRange))} />
+        <ActionRow icon={<FileText className="h-5 w-5" strokeWidth={1.75} />} title={t('more.pdfReport')} sub={t('more.pdfReportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'pdf', activeRange))} />
+        <ActionRow icon={<FileSpreadsheet className="h-5 w-5" strokeWidth={1.75} />} title={t('more.excelReport')} sub={t('more.excelReportSub2')} disabled={busy} onClick={() => run(() => runExcel(s, 'xlsx', activeRange))} />
         <ActionRow icon={<FileDown className="h-5 w-5" strokeWidth={1.75} />} title={t('more.csvExport')} sub={t('more.csvExportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'csv', activeRange))} />
-        <ActionRow icon={<FileUp className="h-5 w-5" strokeWidth={1.75} />} title={t('more.importSheet')} sub={activeRange ? `Import only ${activeRange.from} to ${activeRange.to}` : t('more.importSheetSub')} disabled={busy} onClick={() => importRef.current?.click()} />
+        <ActionRow icon={<FileUp className="h-5 w-5" strokeWidth={1.75} />} title={t('more.importSheet')} sub={activeRange ? t('more.importOnly', { from: activeRange.from ?? '', to: activeRange.to ?? '' }) : t('more.importSheetSub')} disabled={busy} onClick={() => importRef.current?.click()} />
       </Card>
 
       <SectionTitle>{t('more.restoreSection')}</SectionTitle>

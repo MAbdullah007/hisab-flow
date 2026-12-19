@@ -127,7 +127,7 @@ export function CategoryPickerSheet({
                         <button
                           type="button"
                           onClick={() => setCollapsed((p) => ({ ...p, [root.id ?? -1]: !p[root.id ?? -1] }))}
-                          aria-label={isCollapsed ? 'Expand' : 'Collapse'}
+                          aria-label={t(isCollapsed ? 'home.expand' : 'home.collapse')}
                           className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
                         >
                           {isCollapsed ? <Plus className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
@@ -152,7 +152,7 @@ export function CategoryPickerSheet({
                               <DynamicIcon name={c.icon} className="h-4 w-4" />
                             </span>
                             <span className="line-clamp-2 text-[12px] font-medium leading-tight">
-                              {idx === 0 && subs.length > 0 ? `All ${displayName(c, lang)}` : displayName(c, lang)}
+                              {idx === 0 && subs.length > 0 ? t('home.allOf', { name: displayName(c, lang) }) : displayName(c, lang)}
                             </span>
                           </button>
                         ))}

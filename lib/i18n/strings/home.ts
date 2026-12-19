@@ -5,6 +5,7 @@ import type { Strings } from '../index';
 // Tone: casual Karachi/Lahore "-o" forms (dekho, hatao, badlo), short buttons.
 export const home: Strings = {
   en: {
+    allOf: 'All {name}', expand: 'Expand', collapse: 'Collapse',
     // shell
     mainNav: 'Main menu',
     fabLabel: 'Add (hold to speak)',
@@ -168,6 +169,7 @@ export const home: Strings = {
   },
 
   roman: {
+    allOf: 'Sab {name}', expand: 'Kholo', collapse: 'Band karo',
     mainNav: 'Main menu',
     fabLabel: 'Likho (daba ke rakho to bolo)',
     voiceButton: 'Bolo',
@@ -322,6 +324,7 @@ export const home: Strings = {
   },
 
   ur: {
+    allOf: 'سب {name}', expand: 'کھولو', collapse: 'بند کرو',
     mainNav: 'مین مینو',
     fabLabel: 'لکھو (دبا کے رکھو تو بولو)',
     voiceButton: 'بولو',

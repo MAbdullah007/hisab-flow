@@ -1,5 +1,6 @@
 // xlsx (~400 KB) is loaded only when the user exports/imports, never on app open.
 import { computeAccountBalances, db } from './db';
+import { categoryLabel } from './categories';
 import { localDate } from './date';
 import type {
   Account,
@@ -56,12 +57,24 @@ function rangeTag(range?: DateRange): string {
   return `-${range.from || 'start'}-to-${range.to || localDate()}`;
 }
 
-function withRunningBalance(transactions: Transaction[]) {
+/** Net (cash in - cash out) of every entry before the period starts, so a period's running balance carries on from it. */
+function openingBefore(all: Transaction[], range?: DateRange): number {
+  if (!range?.from) return 0;
+  let bal = 0;
+  for (const tx of all) {
+    if (tx.date >= range.from) continue;
+    if (tx.type === 'income') bal += tx.amount;
+    else if (tx.type === 'expense') bal -= tx.amount;
+  }
+  return bal;
+}
+
+function withRunningBalance(transactions: Transaction[], opening = 0) {
   // Sort oldest -> newest so running balance flows forward naturally, then return with cashIn / cashOut / balance.
   const asc = [...transactions].sort((a, b) =>
     a.date !== b.date ? a.date.localeCompare(b.date) : (a.time || '').localeCompare(b.time || '')
   );
-  let bal = 0;
+  let bal = opening;
   return asc.map((tx) => {
     const cashIn = tx.type === 'income' ? tx.amount : 0;
     const cashOut = tx.type === 'expense' ? tx.amount : 0;
@@ -79,7 +92,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   ]);
   const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
 
-  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
   const liveBalances = computeAccountBalances(accounts, transactions);
 
@@ -137,7 +150,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
       Entries: r.count,
     }));
 
-  const ledgers = withRunningBalance(transactions).reverse();
+  const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, range)).reverse();
   const txRows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: tx.date,
     Time: tx.time || '12:00',
@@ -215,10 +228,10 @@ export async function exportToCSV(range?: DateRange) {
   ]);
   const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
 
-  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
 
-  const ledgers = withRunningBalance(transactions).reverse();
+  const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, range)).reverse();
   const rows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: tx.date,
     Time: tx.time || '12:00',
@@ -247,22 +260,25 @@ function escHtml(v: string): string {
 
 // [Antigravity] Clean printable / Save-as-PDF Cash In, Cash Out & Running Balance report
 export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
+  // Open the tab before any await so it still counts as the user's tap (iPhone/Safari blocks it otherwise).
+  const w = typeof window !== 'undefined' ? window.open('', '_blank') : null;
   const [allTransactions, categories, accounts] = await Promise.all([
     db.transactions.orderBy('date').reverse().toArray(),
     db.categories.toArray(),
     db.accounts.toArray(),
   ]);
   const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
-  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
-  const ledgers = withRunningBalance(transactions);
+  const opening = openingBefore(allTransactions, range);
+  const ledgers = withRunningBalance(transactions, opening);
   let totalIn = 0;
   let totalOut = 0;
   for (const r of ledgers) {
     totalIn += r.cashIn;
     totalOut += r.cashOut;
   }
-  const net = totalIn - totalOut;
+  const net = opening + totalIn - totalOut;
   const fmt = (n: number) => `${n < 0 ? '-' : ''}${currency} ${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
   const periodLabel = range?.from || range?.to ? `${range.from || 'Start'} to ${range.to || localDate()}` : 'All entries';
 
@@ -293,7 +309,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
   h1{margin:0;font-size:20px} .period{color:#64748b;font-size:13px;margin-top:2px}
   .btn{background:#059669;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
-  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px}
   .card{border:1px solid #e2e8f0;border-radius:12px;padding:12px}
   .lbl{font-size:12px;color:#64748b;font-weight:600} .val{font-size:18px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
   .in{color:#047857} .out{color:#b91c1c} .bal{font-weight:600}
@@ -307,6 +323,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
 <div class="top"><div><h1>HisabFlow — Cash Report</h1><div class="period">Period: ${escHtml(periodLabel)} · ${ledgers.length} entries</div></div>
 <button class="btn" onclick="window.print()">Print / Save PDF</button></div>
 <div class="cards">
+  ${opening ? `<div class="card"><div class="lbl">Opening balance</div><div class="val">${fmt(opening)}</div></div>` : ''}
   <div class="card"><div class="lbl">Cash In</div><div class="val in">${fmt(totalIn)}</div></div>
   <div class="card"><div class="lbl">Cash Out</div><div class="val out">${fmt(totalOut)}</div></div>
   <div class="card"><div class="lbl">Balance</div><div class="val">${fmt(net)}</div></div>
@@ -314,8 +331,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
 <table><thead><tr><th>Date</th><th>Item</th><th>Category</th><th>Account</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Balance</th></tr></thead>
 <tbody>${rowsHtml}</tbody></table></body></html>`;
 
-  const w = window.open('', '_blank');
-  if (w) {
+  if (w && !w.closed) {
     w.document.open();
     w.document.write(html);
     w.document.close();
@@ -388,6 +404,8 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
   const catByName = new Map<string, Category>(
     existingCats.map((c) => [`${c.type}:${c.name.toLowerCase()}`, c])
   );
+  // our own export writes sub-categories as "Food › Lunch"
+  for (const c of existingCats) catByName.set(`${c.type}:${categoryLabel(c, existingCats, 'en').toLowerCase()}`, c);
   const accByName = new Map<string, Account>(
     existingAccs.map((a) => [a.name.toLowerCase(), a])
   );
