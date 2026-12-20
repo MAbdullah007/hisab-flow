@@ -1,0 +1,81 @@
+'use client';
+
+import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { displayDate } from '@/lib/date';
+import { books, activeBook, createBook, switchBook } from '@/lib/books';
+import { db } from '@/lib/db';
+import { useT } from '@/lib/i18n';
+import type { AppData } from '@/lib/app-data';
+import type { AppSettings } from '@/lib/types';
+import { confirmSheet } from '@/lib/ui/confirm';
+import { toastError } from '@/lib/ui/toast';
+import { Card, Toggle, updateSettings } from '@/components/more/ui';
+import { Sheet } from '@/components/ui/Sheet';
+
+export function Personal({data}:{data:AppData}) {
+  const s = data.settings;
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const rows = useLiveQuery(() => open ? db.trash.orderBy('deletedAt').reverse().limit(50).toArray() : [],[open]);
+  const patch = (p:Partial<AppSettings>) => void updateSettings(s,p);
+  async function photo(file:File) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const side = Math.min(bitmap.width,bitmap.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 144;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw Error();
+      ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,144,144);
+      bitmap.close();
+      patch({avatar:canvas.toDataURL('image/jpeg',0.8)});
+    } catch { toastError(t('common.saveFailed')); }
+  }
+  async function recover(id:number) {
+    try {
+      await db.transaction('rw',[db.trash,db.transactions,db.receipts,db.accounts,db.categories],async () => {
+        const row = await db.trash.get(id);
+        if (!row) return;
+        const tx = row.tx;
+        if (!await db.accounts.get(tx.accountId) || (tx.toAccountId != null && !await db.accounts.get(tx.toAccountId)) ||
+          (tx.categoryId != null && !await db.categories.get(tx.categoryId))) {
+          toastError(t('home.missingLink')); return;
+        }
+        await db.transactions.add(tx);
+        if (row.image) await db.receipts.put({id,data:row.image});
+        await db.trash.delete(id);
+      });
+    } catch { toastError(t('common.saveFailed')); }
+  }
+  return <Card className="my-3 divide-y divide-slate-100 px-4 dark:divide-slate-800">
+    <details className="py-3">
+      <summary className="cursor-pointer font-medium">{t('home.books')} · {activeBook?.name || t('home.bookMain')}</summary>
+      <p className="py-2 text-sm">{t('home.bookHelp')}</p>
+      {[{id:'',name:t('home.bookMain')},...books()].map(b=><button key={b.id} disabled={b.id===(activeBook?.id ?? '')}
+        className="block min-h-11 w-full truncate text-start disabled:text-emerald-600" onClick={()=>switchBook(b.id)}>{b.name} {b.id===(activeBook?.id ?? '')?'✓':'›'}</button>)}
+      <form className="flex gap-2" onSubmit={e=>{e.preventDefault();try{createBook(String(new FormData(e.currentTarget).get('name') || ''));}catch{toastError(t('common.saveFailed'));}}}>
+        <input name="name" required maxLength={40} placeholder={t('home.newBook')} className="min-w-0 flex-1 rounded-xl border p-2" />
+        <button className="size-11 rounded-xl bg-emerald-700 text-white" aria-label={t('home.newBook')}>＋</button>
+      </form>
+    </details>
+    <div className="flex items-center gap-3">
+      <label className="flex min-h-12 flex-1 items-center text-sm font-medium text-emerald-600">
+        {t('home.avatar')} ＋
+        <input type="file" accept="image/*" className="sr-only" onChange={e => { const f=e.target.files?.[0]; if(f) void photo(f); e.target.value=''; }} />
+      </label>
+      {s.avatar && <button className="size-11" aria-label={t('common.delete')} onClick={async()=>{if(await confirmSheet({title:t('common.delete')+'?',tone:'danger'}))patch({avatar:''});}}>×</button>}
+    </div>
+    {(['greeting','compactHome','hideSmart','hideQuick','hideRings'] as const).map(k =>
+      <Toggle key={k} label={t('home.'+k)} checked={!!s[k]} onChange={v=>patch({[k]:v})} />)}
+    <Toggle label={t('home.dailyCheck')} checked={!!s.dailyCheck} onChange={v=>patch({dailyCheck:v?'20:00':''})}/>
+    {s.dailyCheck && <input aria-label={t('home.dailyCheck')} type="time" value={s.dailyCheck} onChange={e=>patch({dailyCheck:e.target.value})} className="min-h-12 w-full"/>}
+    <button className="min-h-12 w-full text-start font-medium" onClick={()=>setOpen(true)}>{t('home.binTitle')} ›</button>
+    {open && <Sheet open title={t('home.binTitle')} onClose={()=>setOpen(false)}>
+      <p className="py-3 text-sm">{t('home.binInfo')}</p>
+      {rows?.map(r=><div className="flex items-center gap-2 py-2" key={r.id}><div className="min-w-0 flex-1 truncate">{r.tx.title}<br/>{displayDate(r.tx.date)}</div>
+        <button className="min-h-11 text-emerald-600" onClick={()=>void recover(r.id)}>{t('home.recoverTx')}</button></div>)}
+      {!!rows?.length && <button className="min-h-12 text-rose-600" onClick={async()=>{if(await confirmSheet({title:t('home.emptyTrash'),tone:'danger'}))await db.trash.clear().catch(()=>toastError(t('common.deleteFailed')));}}>{t('home.emptyTrash')}</button>}
+    </Sheet>}
+  </Card>;
+}

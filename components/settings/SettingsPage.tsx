@@ -9,6 +9,7 @@ import { savePrefs } from '@/lib/ui/snapshot';
 import { resetApp } from '@/components/more/backup-actions';
 import { ActionRow } from '@/components/more/BackupPage';
 import { Btn, Card, PageHeader, SectionTitle, Segmented, Toggle, inputCls, mutedCls, smallCls, updateSettings } from '@/components/more/ui';
+import { Personal } from './Personal';
 import { CategoriesSheet } from './CategoriesSheet';
 import { PinGuide, PinSheet, type PinMode } from './PinSheet';
 
@@ -90,7 +91,7 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
       {/* Profile */}
       <Card className="flex items-center gap-3 p-4">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-lg font-bold text-white" aria-hidden="true">
-          {profile.trim().charAt(0).toUpperCase() || <User className="h-5 w-5" />}
+          {s.avatar ? <span className="size-12 rounded-full bg-cover" style={{backgroundImage:"url("+s.avatar+")"}} /> : profile.trim().charAt(0).toUpperCase() || <User className="h-5 w-5" />}
         </span>
         {editName ? (
           <form
@@ -122,6 +123,7 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
         )}
       </Card>
 
+      <Personal data={data} />
       <SectionTitle>{t('more.lookAndLanguage')}</SectionTitle>
       <Card className="divide-y divide-slate-100 dark:divide-slate-800">
         <Row icon={<Languages className="h-5 w-5" strokeWidth={1.75} />} title={t('more.language')} sub={t('more.languageSub')}>
@@ -135,6 +137,7 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
             options={[
               { value: 'system', label: <><Monitor className="h-4 w-4" strokeWidth={1.75} /> {t('more.themeSystem')}</> },
               { value: 'light', label: <><Sun className="h-4 w-4" strokeWidth={1.75} /> {t('more.themeLight')}</> },
+              { value: 'black', label: t('home.oled') },
               { value: 'dark', label: <><Moon className="h-4 w-4" strokeWidth={1.75} /> {t('more.themeDark')}</> },
             ]}
           />

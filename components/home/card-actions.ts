@@ -3,7 +3,7 @@
 
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
-import { localDate, localMonth, localTime } from '@/lib/date';
+import { displayDate, localDate, localMonth, localTime } from '@/lib/date';
 import { formatMoney, type NumberFormat } from '@/lib/format';
 import { translate } from '@/lib/i18n';
 import type { Bill, Transaction } from '@/lib/types';
@@ -124,7 +124,7 @@ export async function shareBackup(data: AppData): Promise<void> {
       data: { transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees },
     };
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    const done = await shareOrDownload(blob, `hisabflow-backup-${localDate()}.json`, 'HisabFlow backup');
+    const done = await shareOrDownload(blob, `hisabflow-backup-${displayDate(localDate())}.json`, 'HisabFlow backup');
     if (!done) return;
     if (data.settings.id != null) {
       await db.settings.update(data.settings.id, { lastBackupAt: Date.now(), entriesSinceBackup: 0 });

@@ -88,7 +88,15 @@ export interface AppSettings {
   profileName?: string;
   currency: string;
   hideBalances: boolean;
-  theme: 'system' | 'light' | 'dark';
+  theme: 'system' | 'light' | 'dark' | 'black';
+  greeting?: boolean;
+  avatar?: string;
+  dailyCheck?: string;
+  noSpend?: string[];
+  hideSmart?: boolean;
+  hideQuick?: boolean;
+  hideRings?: boolean;
+  compactHome?: boolean;
   fontSize?: 'sm' | 'md' | 'lg';
   pinHash: string | null;
   /** base64 random salt for PBKDF2 PIN hash (per device) */

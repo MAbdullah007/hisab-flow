@@ -1,3 +1,4 @@
+import { bookSuffix } from './books';
 import Dexie, { type Table } from 'dexie';
 import type {
   Account,
@@ -20,6 +21,7 @@ const catTable = (t: Table<Category, number>): CategoryTableLike => ({
 });
 
 export class MoneyTrackerDB extends Dexie {
+  trash!: Table<{ id: number; deletedAt: number; tx: Transaction; image?: string }, number>;
   transactions!: Table<Transaction, number>;
   categories!: Table<Category, number>;
   accounts!: Table<Account, number>;
@@ -32,7 +34,7 @@ export class MoneyTrackerDB extends Dexie {
   committees!: Table<Committee, number>;
 
   constructor() {
-    super('MoneyTrackerPWADB');
+    super('MoneyTrackerPWADB' + bookSuffix);
     this.version(1).stores({
       transactions: '++id, type, date, categoryId, accountId, toAccountId, title, createdAt',
       categories: '++id, name, type',
@@ -81,6 +83,7 @@ export class MoneyTrackerDB extends Dexie {
       .upgrade(async (trans) => {
         await mergeBuiltIns(catTable(trans.table<Category, number>('categories')));
       });
+    this.version(5).stores({ trash: "id, deletedAt" });
   }
 }
 

@@ -4,6 +4,7 @@
 // Parsing uses the lazy voice engine (parseVoice per line). Saving: ONE applyVoicePlan call = one Dexie transaction.
 // Built for 200+ rows: memoised rows, functional updates, content-visibility for off-screen rows.
 
+import { DateField } from '@/components/ui/DateField';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ListPlus, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
@@ -158,8 +159,7 @@ const BulkRow = memo(function BulkRow({
             ))}
           </select>
         )}
-        <input
-          type="date"
+        <DateField
           value={row.date}
           onChange={(e) => e.target.value && onChange(row.key, { date: e.target.value })}
           aria-label={labels.date}

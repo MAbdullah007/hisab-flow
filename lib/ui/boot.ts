@@ -13,7 +13,8 @@
 // PREPAINT_FLAGS (in <head>) marks <html> with data-hf-snap / data-hf-boot so CSS can choose
 // between the brand-new-user Home (pre-rendered in the HTML) and the returning-user placeholder.
 
-export const BOOT_KEY = 'hisabflow:boot:v1';
+import { bookSuffix } from '../books';
+export const BOOT_KEY = 'hisabflow:boot:v1' + bookSuffix;
 const SNAPSHOT_KEY = 'hisabflow:snapshot:v1';
 
 interface BootCopy {
@@ -30,7 +31,7 @@ const today = () => {
 };
 
 /** Inline <head> code (runs before first paint). Keep it tiny and ES5. */
-export const PREPAINT_FLAGS = `try{var d=document.documentElement,s=localStorage.getItem(${JSON.stringify(SNAPSHOT_KEY)});if(s){d.setAttribute("data-hf-snap","");var b=JSON.parse(localStorage.getItem(${JSON.stringify(BOOT_KEY)})||"null"),n=new Date(),t=n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2),l=localStorage.getItem("hf:lang")||"en";if(b&&b.html&&b.lang===l&&b.day&&b.day.slice(0,7)===t.slice(0,7)&&!matchMedia("(min-width: 768px)").matches){d.setAttribute("data-hf-boot","");if(b.day!==t)d.setAttribute("data-hf-stale","")}}}catch(e){}`;
+export const PREPAINT_FLAGS = `try{var d=document.documentElement,s=localStorage.getItem(${JSON.stringify(SNAPSHOT_KEY)});if(s&&!new URLSearchParams(location.search).has('book')){d.setAttribute("data-hf-snap","");var b=JSON.parse(localStorage.getItem(${JSON.stringify(BOOT_KEY)})||"null"),n=new Date(),t=n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2),l=localStorage.getItem("hf:lang")||"en";if(b&&b.html&&b.lang===l&&b.day&&b.day.slice(0,7)===t.slice(0,7)&&!matchMedia("(min-width: 768px)").matches){d.setAttribute("data-hf-boot","");if(b.day!==t)d.setAttribute("data-hf-stale","")}}}catch(e){}`;
 
 /** Inline end-of-<body> code: lay the saved Home copy over the placeholder + catch early + taps. */
 export const BOOT_SCRIPT = `(function(){var w=window;w.__hfEarly=0;document.addEventListener("click",function(e){var t=e.target;if(!w.__hfLive&&t&&t.closest&&t.closest("[data-hf-fab]"))w.__hfEarly=1},true);try{var d=document.documentElement;if(!d.hasAttribute("data-hf-boot"))return;var b=JSON.parse(localStorage.getItem(${JSON.stringify(BOOT_KEY)})||"null");if(!b||!b.html)return;var o=document.createElement("div");o.id="hf-boot";o.setAttribute("aria-hidden","true");o.innerHTML=b.html;document.body.appendChild(o)}catch(e){document.documentElement.removeAttribute("data-hf-boot")}})()`;

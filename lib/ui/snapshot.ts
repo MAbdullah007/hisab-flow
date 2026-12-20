@@ -1,14 +1,15 @@
 // Instant-open snapshot: a tiny copy of the home screen saved in localStorage after data loads,
 // rendered synchronously on the next open (no "Rs 0" flash), then replaced by live Dexie data.
 
+import { bookSuffix } from '../books';
 import { computeAccountBalances } from '@/lib/db';
 import { localDate, localMonth } from '@/lib/date';
 import type { Account, AppSettings, Category, Transaction } from '@/lib/types';
 import { BOOT_KEY } from './boot';
 
-export const SNAPSHOT_KEY = 'hisabflow:snapshot:v1';
+export const SNAPSHOT_KEY = 'hisabflow:snapshot:v1' + bookSuffix;
 /** Read by the inline pre-paint script in app/layout.tsx. Keep the shape in sync. */
-export const PREFS_KEY = 'hisabflow:prefs';
+export const PREFS_KEY = 'hisabflow:prefs' + bookSuffix;
 
 export interface HomeSnapshot {
   v: 1;
@@ -160,6 +161,9 @@ export function clearLocalState(): void {
     localStorage.removeItem(SNAPSHOT_KEY);
     localStorage.removeItem(PREFS_KEY);
     localStorage.removeItem(BOOT_KEY);
+    localStorage.removeItem('hisabflow:voice-rules' + bookSuffix);
+    localStorage.removeItem('hisabflow:entry-options' + bookSuffix);
+    sessionStorage.removeItem('hisabflow:manual-draft' + bookSuffix);
   } catch {
     // ignore
   }

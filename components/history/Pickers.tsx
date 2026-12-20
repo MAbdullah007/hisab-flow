@@ -2,6 +2,7 @@
 
 // Small bottom-sheet pickers used by bulk actions and History filters.
 
+import { DateField } from '@/components/ui/DateField';
 import React, { useMemo, useState } from 'react';
 import { Check, Minus, Plus, X } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
@@ -268,8 +269,7 @@ export function DatePickerSheet({
         ))}
       </div>
       <label className="block text-[13px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">{t('home.pickDate')}</label>
-      <input
-        type="date"
+      <DateField
         value={value}
         max="2100-12-31"
         onChange={(e) => setValue(e.target.value)}

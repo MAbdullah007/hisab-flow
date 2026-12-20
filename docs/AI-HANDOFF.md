@@ -20,7 +20,7 @@ Owner: Abdullah. Last updated: 2026-12-21.
 |---|---|
 | Framework | Next.js 16.5 (static export, `basePath: /hisab-flow`), React 19 |
 | Styling | Tailwind 4, lucide-react icons |
-| Database | Dexie 4 (IndexedDB), DB name `MoneyTrackerPWADB`, schema **version 4** |
+| Database | Dexie 4 (IndexedDB), DB name `MoneyTrackerPWADB`, schema **version 5** |
 | Offline | `public/sw.js`, with the precache list written at build time by `scripts/postbuild-sw.mjs` |
 | Excel | SheetJS (`xlsx`), loaded only when exporting or importing |
 | Deploy | GitHub Actions → GitHub Pages, on every push to `main` |
@@ -122,6 +122,10 @@ docs/                  v7-spec.md, progress.md, this file
 - An Add sheet patch (sticky amount, hide keypad on text focus). This was later **replaced** by Claude's 3-step Add sheet, which solves the same problems.
 
 ### ChatGPT
+- Home search opens full History and Cashbook. Budgets replaces History in the bottom bar. More includes Planning and Receipt & SMS. Settings includes personal display, local cashbooks and recovery.
+- DB v5 adds a 30-day trash store. Each extra book uses its own IndexedDB name, snapshot, voice keywords and draft. Back up each individually. No server sync or analytics.
+- Category favourites, recent prices, calculator, entry order, session drafts, voice keywords, duplicates, save-and-continue, tag reports and no-spend days.
+
 - Full-screen manual entry with optional early note, date picker, category-first recovery, and optional subcategories in Details. Voice drafts missing an amount open the keypad.
 - Home calendar with daily totals, History links and dated entry. Compact summary and faster recent-row selection. Category order via drag or position controls.
 - Offline synthetic load harness in scripts/load-test.cjs. No database version change.

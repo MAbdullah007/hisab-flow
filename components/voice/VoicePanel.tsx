@@ -28,6 +28,16 @@ import { categoryLabel, displayName } from '@/lib/categories';
 
 type Phase = 'idle' | 'listening' | 'review' | 'bulk' | 'pickCategory' | 'newCategory';
 
+type VoiceRule = { word: string; id: number };
+import { bookSuffix } from '@/lib/books';
+const voiceRulesKey = 'hisabflow:voice-rules' + bookSuffix;
+const words = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+function voiceRules(): VoiceRule[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(voiceRulesKey) || '[]');
+    return Array.isArray(list) ? list.filter(r => typeof r?.word === 'string' && Number.isInteger(r.id)) : [];
+  } catch { return []; }
+}
 const USED_KEY = 'hf:voice:used';
 const LOW = 0.6;
 const HIGH = 0.8;
@@ -230,6 +240,15 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   const [phase, setPhase] = useState<Phase>(() =>
     initialText.trim() && isMultiLine(initialText) ? 'bulk' : autoStart && !initialText.trim() && speechAvailable() && !isIOS() ? 'listening' : 'idle'
   );
+  const [rules, setRules] = useState(voiceRules);
+  const [ruleWord, setRuleWord] = useState('');
+  const [ruleCat, setRuleCat] = useState('');
+  const saveRules = (next: VoiceRule[]) => {
+    try {
+      localStorage.setItem(voiceRulesKey, JSON.stringify(next));
+      setRules(next); setRuleWord('');
+    } catch { toastError(t('common.saveFailed')); }
+  };
   const [live, setLive] = useState('');
   const [text, setText] = useState(initialText);
   const [notice, setNotice] = useState<string | null>(null);
@@ -288,11 +307,19 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
         p = { transcript: s, intents: [{ kind: 'unknown', message: '' }] };
       }
       const only = p.intents.length === 1 ? p.intents[0] : null;
+      // Apply after parsing. Commands, debts, transfers and multi-entry plans never get rewritten.
+      const phrase = ' ' + words(s) + ' ';
+      const rule = voiceRules().filter(r => phrase.includes(' ' + r.word + ' ')).sort((a,b) => b.word.length - a.word.length)[0];
+      const chosen = rule && dataRef.current.categories.find(c => !c.hidden && c.id === rule.id);
       if (only?.kind === 'unknown' && /^[\p{L}\p{M} ]{1,80}$/u.test(s)) {
-        openAdd({ defaultDate: localDate(), prefill: { title: '', note: s, amount: 0, type: 'expense' } });
+        openAdd({ defaultDate: localDate(), prefill: { title: '', note: s, amount: 0, categoryId: chosen?.id, type: chosen?.type ?? 'expense' } });
         return;
       }
       const entry = only?.kind === 'add' && only.entries.length === 1 ? only.entries[0] : null;
+      if (entry && chosen && entry.type !== 'transfer' && !entry.newCategory) {
+        entry.categoryId = chosen.id;
+        entry.type = chosen.type;
+      }
       if (entry && !entry.amount && !entry.foreignAmount && !entry.newCategory && entry.type !== 'transfer') {
         openAdd({ defaultDate: entry.date || localDate(), prefill: {
           amount: 0, type: entry.type, categoryId: entry.categoryId, accountId: entry.accountId,
@@ -305,7 +332,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
       setStash({});
       setNotice(null);
       setPhase('review');
-      setCountdown(autoSaveable(p.intents) ? 3 : null);
+      setCountdown(!chosen && autoSaveable(p.intents) ? 3 : null);
     },
     [ctx, openAdd]
   );
@@ -1081,6 +1108,35 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
         />
       </label>
 
+      <details className="mt-2 text-sm">
+        <summary className="cursor-pointer py-3 font-semibold">{t('add.voiceRules')}</summary>
+        <p>{t('add.ruleHint')}</p>
+        <input maxLength={50} value={ruleWord} onChange={e => setRuleWord(e.target.value)} placeholder={t('add.ruleWord')}
+          aria-label={t('add.ruleWord')} className="mt-2 w-full rounded-xl border p-3 text-base" />
+        <select value={ruleCat} onChange={e => setRuleCat(e.target.value)} aria-label={t('add.category')}
+          className="my-2 w-full rounded-xl border p-3 dark:bg-slate-900">
+          <option value="">{t('add.selectCat')}</option>
+          {data.categories.filter(c => !c.hidden).map(c => <option key={c.id} value={c.id}>
+            {t('common.' + c.type)} · {categoryLabel(c, data.categories, lang)}
+          </option>)}
+        </select>
+        <button disabled={!ruleCat || !/\p{L}/u.test(ruleWord)} className="w-full rounded-xl bg-emerald-600 p-3 text-white disabled:opacity-40"
+          onClick={() => {
+            const word = words(ruleWord);
+            const rest = rules.filter(r => r.word !== word);
+            if (rest.length !== rules.length && !confirm(t('add.replaceRule'))) return;
+            saveRules([{word, id: Number(ruleCat)}, ...rest]);
+          }}>{t('add.saveRule')}</button>
+        {rules.map(r => {
+          const c = data.categories.find(c => c.id === r.id);
+          return <div key={r.word} className="flex items-center justify-between gap-2">
+            <span className="break-all">{r.word} → {c ? displayName(c, lang) : '—'}</span>
+            <button aria-label={t('common.delete') + ' ' + r.word} className="p-3" onClick={() => {
+              if (confirm(t('add.removeRule'))) saveRules(rules.filter(v => v.word !== r.word));
+            }}><Trash2 size={18} /></button>
+          </div>;
+        })}
+      </details>
       {(pasted || lines >= 2) && (
         <button
           type="button"

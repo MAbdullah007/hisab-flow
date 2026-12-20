@@ -9,6 +9,8 @@
 // Transfer / Udhaar go 1 -> 3. Edit opens on 3. Back (phone, swipe down, backdrop) goes 3 -> 2 -> 1 -> close.
 // Sub pages (all categories, new category, account picker, bulk add, voice) open inside the same sheet.
 
+import { DateField } from '@/components/ui/DateField';
+import { bookSuffix } from '@/lib/books';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
@@ -86,6 +88,26 @@ function QuickChip({ item, label, onTap, onLong }: { item: QuickRepeat; label: s
   );
 }
 
+type StartMode = 'amount' | 'category' | 'note' | 'voice';
+type EntryDraft = { expr: string; note: string; categoryId?: number; accountId?: number; mode: 'expense' | 'income'; date: string; at: number };
+const draftKey = 'hisabflow:manual-draft' + bookSuffix;
+const prefKey = 'hisabflow:entry-options' + bookSuffix;
+function entryOptions(): { first: StartMode; pins: number[] } {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(prefKey) || '{}');
+    return { first: parsed.first || 'amount', pins: Array.isArray(parsed.pins) ? parsed.pins : [] };
+  } catch { return { first: 'amount', pins: [] }; }
+}
+function lastDraft(): EntryDraft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
+    return d && Date.now() - d.at < 86400000 ? d : null;
+  } catch { return null; }
+}
+function forgetDraft() {
+  try { sessionStorage.removeItem(draftKey); } catch { /* storage unavailable */ }
+}
+
 function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, startInBulk, prefill }: AddSheetProps) {
   const t = useT();
   const lang = useLang();
@@ -145,9 +167,17 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     const c = data.categories.find((x) => x.id === init.categoryId);
     return !c || init.title.trim().toLowerCase() !== displayName(c, lang).trim().toLowerCase();
   });
+  const [options, setOptions] = useState(entryOptions);
+  const updateOptions = (next: typeof options) => {
+    setOptions(next);
+    try { localStorage.setItem(prefKey, JSON.stringify(next)); } catch { /* session only */ }
+  };
+  const simple = !isEdit && !prefill && !startInBulk && !defaultType && !defaultDate;
+  const [pending, setPending] = useState(() => simple ? lastDraft() : null);
+  const first = simple && !pending && (init.mode === 'expense' || init.mode === 'income') ? options.first : 'amount';
   // step history: back pops one step (edit starts on 3; a pre-filled entry starts on 3 above 1)
   const [steps, setSteps] = useState<Step[]>(() =>
-    isEdit ? [3] : prefill && prefill.amount > 0 && prefill.categoryId != null ? [1, 3] : [1]
+    isEdit ? [3] : prefill && prefill.amount > 0 && prefill.categoryId != null ? [1, 3] : first === 'category' ? [1, 2] : [1]
   );
   const step = steps[steps.length - 1];
   const goStep = (s: Step) => setSteps((st) => (st.includes(s) ? st.slice(0, st.indexOf(s) + 1) : [...st, s]));
@@ -160,7 +190,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [receiptChanged, setReceiptChanged] = useState(init.receiptChanged);
   const [person, setPerson] = useState('');
   const [debtDir, setDebtDir] = useState<'lent' | 'borrowed'>('lent');
-  const [view, setView] = useState<View>(startInBulk && !isEdit ? 'bulk' : 'main');
+  const [view, setView] = useState<View>(startInBulk && !isEdit ? 'bulk' : first === 'voice' ? 'voice' : 'main');
   const [typeMenu, setTypeMenu] = useState(false);
   const typeBoxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -225,7 +255,33 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   // the grid shows parents only; a selected sub highlights its parent and shows the sub chips
   const selectedRoot = rootOf(selectedCat, categories);
   const subs = useMemo(() => childrenOf(selectedRoot?.id, categories), [selectedRoot?.id, categories]);
-  const top = ranked;
+  const top = options.pins.length ? [...ranked].sort((a,b) => Number(options.pins.includes(b.id!)) - Number(options.pins.includes(a.id!))) : ranked;
+  const prices = useMemo(() => {
+    if (!selectedCat || isEdit) return [];
+    const recent = new Map<number, number>();
+    for (const tx of data.transactions) {
+      if (tx.categoryId === selectedCat.id && tx.type === mode && tx.amount > 0)
+        recent.set(tx.amount, Math.max(tx.createdAt, recent.get(tx.amount) ?? 0));
+    }
+    return [...recent].sort((a,b) => b[1] - a[1]).slice(0,4).map(([price]) => price);
+  }, [selectedCat, isEdit, mode, data.transactions]);
+  // Drafts are kept in this tab only, never persisted across browser sessions.
+  useEffect(() => {
+    if (isEdit || prefill || busy || pending || (mode !== 'expense' && mode !== 'income')) return;
+    const save = () => {
+      if (!note && !expr) return;
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify({ mode, date, expr, note, categoryId, accountId, at: Date.now() }));
+      } catch { /* storage unavailable */ }
+    };
+    const hide = () => { if (document.hidden) save(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [isEdit, prefill, busy, pending, mode, date, expr, note, categoryId, accountId]);
 
   const amount = evaluateExpression(expr);
   const accountsById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
@@ -280,7 +336,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     onClose();
   };
 
-  const submit = async (catOverride?: Category) => {
+  const submit = async (catOverride?: Category, another = false) => {
     if (busy) return;
     const amt = evaluateExpression(expr);
     if (!(amt > 0)) {
@@ -350,6 +406,12 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       hasReceipt: Boolean(receipt),
     };
 
+    if (!isEdit && data.transactions.some(tx =>
+      tx.date === date && tx.accountId === accId && tx.toAccountId === row.toAccountId &&
+      tx.type === mode && tx.categoryId === row.categoryId && tx.amount === amt &&
+      tx.title === finalTitle && tx.description === row.description &&
+      Math.abs(Date.now() - tx.createdAt) < 120000
+    ) && !window.confirm(t('add.duplicateWarn'))) return;
     setBusy(true);
     try {
       if (isEdit && editingTx?.id != null) {
@@ -393,6 +455,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
           },
           { label: t('common.undo') }
         );
+      }
+      if (!isEdit && !pending && !prefill) forgetDraft();
+      if (another && !isEdit) {
+        writePrefs({ type: mode, accountId: accId });
+        haptic('save');
+        setExpr(''); setTitle(''); setNote(''); setCategoryId(undefined);
+        setReceiptState(undefined); setReceiptChanged(false); setShowTitle(false);
+        setSteps(options.first === 'category' ? [1, 2] : [1]);
+        setBusy(false);
+        return;
       }
       finish({ accountId: accId, toAccountId: mode === 'transfer' ? toAccount?.id : undefined });
     } catch (err) {
@@ -791,7 +863,15 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     );
 
   // ---- shared bits
+  const favorite = selectedRoot && options.pins.includes(selectedRoot.id!);
+  const startPicker = !isEdit && hasCategory && (
+    <select className="ms-auto min-w-0 max-w-24 min-h-11 text-xs font-semibold bg-transparent dark:bg-slate-900" aria-label={t('add.firstField')}
+      value={options.first} onChange={e => updateOptions({ ...options, first: e.target.value as StartMode })}>
+      {(['amount','category','note','voice'] as const).map(k => <option key={k} value={k}>{t('add.first_' + k)}</option>)}
+    </select>
+  );
   const categoryRow = (
+    <div className="flex gap-1">
     <button
       type="button"
       onClick={() => goStep(2)}
@@ -815,8 +895,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 rtl:-scale-x-100" strokeWidth={ICON_STROKE} aria-hidden="true" />
     </button>
+    {selectedRoot && <button type="button" aria-label={t('add.pinCategory')} aria-pressed={!!favorite}
+      className="w-11 shrink-0 text-xl text-amber-600" onClick={() => {
+        const id = selectedRoot.id!;
+        updateOptions({ ...options, pins: favorite ? options.pins.filter(x => x !== id) : [...options.pins,id] });
+      }}>{favorite ? '★' : '☆'}</button>}
+    </div>
   );
-
   const datePill = (
     <span className="relative shrink-0">
       <Pill
@@ -848,8 +933,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const datePicker = datePickOpen && (
     <label className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-slate-700 dark:text-slate-300">
       {t('add.pickDate')}
-      <input
-        type="date"
+      <DateField
         value={date}
         onChange={(e) => e.target.value && setDate(e.target.value)}
         className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[15px] dark:border-slate-700 dark:bg-slate-900"
@@ -869,10 +953,27 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         <div className="flex gap-2">
           {datePill}
           {accountPill}
+          {startPicker}
         </div>
+        {pending && <div className="rounded-xl p-2 bg-amber-50 dark:bg-amber-950 text-sm">
+          {t('add.restoreDraft')} · {shortDate(pending.date, lang)}
+          <div className="flex gap-4">
+            <button type="button" disabled={!!expr || !!note} className="min-h-11 font-semibold disabled:opacity-40" onClick={() => {
+              setMode(pending.mode); setDate(pending.date); setNote(pending.note); setExpr(pending.expr);
+              setCategoryId(categories.find(c => c.id === pending.categoryId && !c.hidden)?.id);
+              if (pending.accountId && accountsById.has(pending.accountId)) setAccountId(pending.accountId);
+              setPending(null); forgetDraft();
+            }}>{t('add.resumeDraft')}</button>
+            <button type="button" onClick={() => { if (confirm(t('add.discardDraft'))) { setPending(null); forgetDraft(); } }}>{t('common.delete')}</button>
+          </div>
+        </div>}
         {datePicker}
         {hasCategory && categoryRow}
-        {hasCategory && <input aria-label={t('add.note')} maxLength={500} placeholder={t('add.note')} value={note}
+        {!!prices.length && !expr && !hidden && <div className="flex gap-2 overflow-x-auto">
+          {prices.map(price => <button className="rounded-xl px-3 min-h-11 whitespace-nowrap text-sm bg-emerald-50 dark:bg-emerald-950" key={price}
+            onClick={() => { setExpr(String(price)); setAmountError(false); }}>{money(price)}</button>)}
+        </div>}
+        {hasCategory && <input autoFocus={first === 'note' && !selectedCat} aria-label={t('add.note')} maxLength={500} placeholder={t('add.note')} value={note}
           onChange={e => setNote(e.target.value)} onFocus={() => setTypingNote(true)}
           onBlur={() => setTypingNote(false)} enterKeyHint="done"
           onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.currentTarget.blur(); primary(); } }}
@@ -888,6 +989,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     );
     footer = typingNote ? null : (
       <>
+        <div className="flex items-center gap-1 mb-1.5">
+        {(['*','/','%'] as const).map(key => (
+          <button type="button" key={key} className="size-11 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-lg" onClick={() => {
+            if (key !== '%') return onKey(key);
+            // A discount/surcharge applies to the running subtotal.
+            const tail = expr.match(/^(.*)([+-])(\d+(?:\.\d+)?)$/);
+            const n = tail ? evaluateExpression(tail[1]) * (1 + (tail[2] === '-' ? -1 : 1) * Number(tail[3]) / 100) : amount / 100;
+            if (n >= 0 && n <= 9999999999) setExpr(String(Math.round(n * 100) / 100));
+          }}>{key === '*' ? '×' : key === '/' ? '÷' : '%'}</button>
+        ))}
         {/* switch to voice right above the keypad, where the thumb already is */}
         {!isEdit && (
           <button
@@ -896,12 +1007,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               haptic('tap');
               setView('voice');
             }}
-            className="mb-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
+            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
           >
             <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
             {t('add.speak')}
           </button>
         )}
+        </div>
         <Keypad
           onKey={onKey}
           onSubmit={primary}
@@ -1100,6 +1212,9 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       </div>
     );
     footer = (
+      <div className="flex gap-2">
+      {!isEdit && hasCategory && <button type="button" disabled={busy} onClick={() => void submit(undefined, true)}
+        className="w-full rounded-2xl text-sm font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">{t('add.saveAnother')}</button>}
       <button
         type="button"
         onClick={() => void submit()}
@@ -1110,6 +1225,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
         {saveLabel}
       </button>
+      </div>
     );
   }
 

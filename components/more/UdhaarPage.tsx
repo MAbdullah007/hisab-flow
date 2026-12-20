@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/DateField';
 import React, { useMemo, useState } from 'react';
 import { useBackHandler } from '@/lib/ui/use-back';
 import { BellRing, HandCoins, Plus, Search } from 'lucide-react';
@@ -439,7 +440,7 @@ function RecordSheet({ data, rec, onClose }: { data: AppData; rec: DebtRecord | 
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} />
         </Field>
         <Field label={t('more.date')}>
-          <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
     </Sheet>
@@ -542,7 +543,7 @@ function UdhaarSheet({
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t('more.udhaarNotePh')} />
         </Field>
         <Field label={t('more.date')}>
-          <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
     </Sheet>

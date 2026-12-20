@@ -1,7 +1,7 @@
 // xlsx (~400 KB) is loaded only when the user exports/imports, never on app open.
 import { computeAccountBalances, db } from './db';
 import { categoryLabel } from './categories';
-import { localDate } from './date';
+import { displayDate, localDate } from './date';
 import type {
   Account,
   AppSettings,
@@ -54,7 +54,7 @@ function inRange(date: string, range?: DateRange): boolean {
 
 function rangeTag(range?: DateRange): string {
   if (!range || (!range.from && !range.to)) return '';
-  return `-${range.from || 'start'}-to-${range.to || localDate()}`;
+  return `-${range.from ? displayDate(range.from) : 'start'}-to-${displayDate(range.to || localDate())}`;
 }
 
 /** Net (cash in - cash out) of every entry before the period starts, so a period's running balance carries on from it. */
@@ -152,7 +152,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
 
   const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, range)).reverse();
   const txRows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
-    Date: tx.date,
+    Date: displayDate(tx.date),
     Time: tx.time || '12:00',
     Type: tx.type.toUpperCase(),
     Description: tx.title,
@@ -215,7 +215,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   if (wsAcc['!ref']) wsAcc['!autofilter'] = { ref: wsAcc['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
 
-  const today = localDate();
+  const today = displayDate(localDate());
   XLSX.writeFile(wb, `hisabflow-report${rangeTag(range) || `-${today}`}.xlsx`);
 }
 
@@ -233,7 +233,7 @@ export async function exportToCSV(range?: DateRange) {
 
   const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, range)).reverse();
   const rows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
-    Date: tx.date,
+    Date: displayDate(tx.date),
     Time: tx.time || '12:00',
     Type: tx.type,
     Description: tx.title,
@@ -250,7 +250,7 @@ export async function exportToCSV(range?: DateRange) {
   const ws = XLSX.utils.json_to_sheet(rows);
   const csv = XLSX.utils.sheet_to_csv(ws);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const today = localDate();
+  const today = displayDate(localDate());
   downloadBlob(blob, `hisabflow-google-sheets${rangeTag(range) || `-${today}`}.csv`);
 }
 
@@ -280,7 +280,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   }
   const net = opening + totalIn - totalOut;
   const fmt = (n: number) => `${n < 0 ? '-' : ''}${currency} ${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
-  const periodLabel = range?.from || range?.to ? `${range.from || 'Start'} to ${range.to || localDate()}` : 'All entries';
+  const periodLabel = range?.from || range?.to ? `${range.from ? displayDate(range.from) : 'Start'} to ${displayDate(range.to || localDate())}` : 'All entries';
 
   const rowsHtml = ledgers.length
     ? ledgers
@@ -290,7 +290,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
           const cat = tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer';
           const acc = accMap.get(tx.accountId) || 'Cash';
           return `<tr>
-            <td>${escHtml(tx.date)}</td>
+            <td>${escHtml(displayDate(tx.date))}</td>
             <td><strong>${escHtml(tx.title)}</strong>${tx.description ? `<div class="sub">${escHtml(tx.description)}</div>` : ''}</td>
             <td>${escHtml(cat)}</td>
             <td>${escHtml(acc)}</td>
@@ -336,7 +336,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
     w.document.write(html);
     w.document.close();
   } else {
-    downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8;' }), `hisabflow-report${rangeTag(range) || `-${localDate()}`}.html`);
+    downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8;' }), `hisabflow-report${rangeTag(range) || `-${displayDate(localDate())}`}.html`);
   }
 }
 
@@ -351,6 +351,12 @@ function normalizeDate(XLSX: XLSXModule, raw: unknown): string {
   }
   const str = String(raw || '').trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const named = str.match(/^(\d{1,2})-([a-z]{3})-(\d{4})$/i);
+  if (named) {
+    const month = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(named[2].toLowerCase()) + 1;
+    const iso = `${named[3]}-${String(month).padStart(2,'0')}-${named[1].padStart(2,'0')}`;
+    return month && localDate(new Date(iso + 'T12:00:00')) === iso ? iso : '';
+  }
   const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (dmy) {
     return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
@@ -446,7 +452,7 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
       pickField(row, ['notes', 'details', 'comment']) || ''
     ).trim();
     const date = normalizeDate(XLSX, pickField(row, ['date', 'day', 'time']));
-    if (!inRange(date, range)) {
+    if (!date || !inRange(date, range)) {
       skipped++;
       continue;
     }
@@ -559,7 +565,7 @@ export async function buildFullJsonBackup(
   const blob = new Blob([JSON.stringify(payload)], {
     type: 'application/json',
   });
-  const stamp = `${localDate()}-${String(Date.now()).slice(-6)}`;
+  const stamp = `${displayDate(localDate())}-${String(Date.now()).slice(-6)}`;
   const prefix = typeof filenamePrefix === 'string' ? filenamePrefix : 'hisabflow-backup';
   return { blob, filename: `${prefix}-${stamp}.json`, count: transactions.length };
 }
@@ -615,6 +621,7 @@ export async function readBackupFile(file: File): Promise<BackupFile> {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
     data: {
+      settings: arr(d.settings).slice(0,1) as AppSettings[],
       transactions: txs as Transaction[],
       categories: cats as Category[],
       accounts: accs as Account[],
@@ -646,8 +653,22 @@ export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ impor
 
   await db.transaction(
     'rw',
-    [db.transactions, db.categories, db.accounts, db.budgets, db.debts, db.recurring, db.receipts, db.bills, db.committees],
+    [db.settings, db.trash, db.transactions, db.categories, db.accounts, db.budgets, db.debts, db.recurring, db.receipts, db.bills, db.committees],
     async () => {
+      // Restore planning records without importing another device's PIN or lock state.
+      const extras = d.settings?.[0] as {financePlans?: unknown[]; noSpend?: string[]} | undefined;
+      const local = await db.settings.toCollection().first();
+      if (local?.id != null && extras) {
+        const patch: Partial<AppSettings> & {financePlans?: unknown[]} = {};
+        if (Array.isArray(extras.financePlans)) {
+          patch.financePlans = extras.financePlans.filter(p => isObj(p) &&
+            ['goals','events','subscriptions'].includes(String(p.kind)) && typeof p.name === 'string' &&
+            typeof p.id === 'string' && typeof p.amount === 'number' && typeof p.saved === 'number' &&
+            typeof p.start === 'string' && typeof p.end === 'string' && typeof p.yearly === 'boolean');
+        }
+        if (Array.isArray(extras.noSpend)) patch.noSpend = extras.noSpend.filter(x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x));
+        if (Object.keys(patch).length) await db.settings.update(local.id,patch);
+      }
       if (d.bills) {
         await db.bills.clear();
         if (d.bills.length) await db.bills.bulkAdd(d.bills);
@@ -657,6 +678,7 @@ export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ impor
         if (d.committees.length) await db.committees.bulkAdd(d.committees);
       }
       await Promise.all([
+        db.trash.clear(),
         db.transactions.clear(),
         db.categories.clear(),
         db.accounts.clear(),

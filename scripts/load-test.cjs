@@ -95,7 +95,12 @@ async function run() {
       result.addMs = await timed(page.locator('[data-hf-fab]:visible').first(), '[data-testid="add-amount"]');
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="add-amount"]').waitFor({ state: 'hidden' });
-      result.historyMs = await timed(page.getByRole('button', { name: /History/i }).last(), '[data-hf-panel="history"] [data-tx-row]');
+      result.historyMs = await timed(page.getByTestId('open-ledger'), '[data-hf-panel="history"] [data-tx-row]');
+      // Exercise keyboard dismissal before checking navigation.
+      const search = page.locator('[data-hf-panel="history"] input[type="search"]');
+      await search.tap();
+      await search.press('Enter');
+      await page.waitForSelector('html[data-typing="1"]', { state: 'detached' });
       result.chartsMs = await timed(page.getByRole('button', { name: /Charts/i }).last(), '[data-hf-panel="stats"]');
       console.log({ n, receipts: n / 20, receiptMiB: Math.round(bytes / 1048576), offline: true, ...result });
       if (errors.length) throw Error(errors.join('\n'));

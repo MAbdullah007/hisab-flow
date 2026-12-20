@@ -32,7 +32,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
   const done: string[] = [];
   const skipped: string[] = [];
 
-  await db.transaction('rw', db.transactions, db.categories, db.debts, async () => {
+  await db.transaction('rw', [db.transactions, db.categories, db.debts, db.trash, db.receipts], async () => {
     const catCache = new Map<string, number>();
     const ensureCategory = async (nc: NonNullable<DraftEntry['newCategory']>, parentId?: number): Promise<number | undefined> => {
       const name = nc.name.trim();
@@ -147,6 +147,9 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
             break;
           }
           restoreTx.push({ ...row });
+          const image = (await db.receipts.get(intent.targetTxId))?.data;
+          await db.trash.put({ id: intent.targetTxId, tx: row, deletedAt: Date.now(), image });
+          await db.receipts.delete(intent.targetTxId);
           await db.transactions.delete(intent.targetTxId);
           done.push(`${row.title} ${fmt(row.amount, cur)} delete ho gayi`);
           break;
@@ -249,9 +252,15 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
   const undo = async () => {
     if (undone) return;
     undone = true;
-    await db.transaction('rw', db.transactions, db.categories, db.debts, async () => {
+    await db.transaction('rw', [db.transactions, db.categories, db.debts, db.trash, db.receipts], async () => {
       if (createdTx.length) await db.transactions.bulkDelete(createdTx);
       if (createdDebts.length) await db.debts.bulkDelete(createdDebts);
+      for (const t of restoreTx) {
+        if (t.id == null) continue;
+        const removed = await db.trash.get(t.id);
+        if (removed?.image) await db.receipts.put({id:t.id, data:removed.image});
+        await db.trash.delete(t.id);
+      }
       if (restoreTx.length) await db.transactions.bulkPut(restoreTx.slice().reverse()); // earliest snapshot wins
       if (restoreDebts.length) await db.debts.bulkPut(restoreDebts.slice().reverse());
       if (restoreCats.length) await db.categories.bulkPut(restoreCats.slice().reverse());

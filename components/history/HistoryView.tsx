@@ -4,8 +4,10 @@
 // (thumb reach, like the new iPhone Safari), month list with sticky day headers + subtotals,
 // calendar heatmap toggle, long-press multi-select with bulk actions. Renders in chunks (5,000+ rows).
 
+import { DateField } from '@/components/ui/DateField';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, List, Search, X } from 'lucide-react';
+import { ledger, labels, naturalQuery, type Order } from './ledger';
+import { ArrowLeft, CalendarDays, ChevronDown, List, Search, X } from 'lucide-react';
 import { useShell } from '@/components/shell/shell-context';
 import { Sheet } from '@/components/ui/Sheet';
 import { Amount, compareTxDesc, dateLabel, groupByDay, monthLabel, shiftMonth, useMoney } from '@/components/home/helpers';
@@ -76,8 +78,7 @@ function RangeSheet({
       <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-slate-500 dark:text-slate-400">
           {t('home.from')}
-          <input
-            type="date"
+          <DateField
             value={from}
             onChange={(e) => setFrom(e.target.value)}
             className="h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 px-3 text-[15px] text-slate-900 dark:text-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -85,8 +86,7 @@ function RangeSheet({
         </label>
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-slate-500 dark:text-slate-400">
           {t('home.to')}
-          <input
-            type="date"
+          <DateField
             value={to}
             onChange={(e) => setTo(e.target.value)}
             className="h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 px-3 text-[15px] text-slate-900 dark:text-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -139,6 +139,11 @@ export function HistoryView({ data }: { data: AppData }) {
   const m = useMoney(data.settings);
   const selection = useSelection();
 
+  const copy = labels[lang];
+  const [book, setBook] = useState(false);
+  const [receipt, setReceipt] = useState(false);
+  const [note, setNote] = useState(false);
+  const [order, setOrder] = useState<Order>('desc');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [type, setType] = useState<TransactionType | 'all'>('all');
@@ -164,6 +169,13 @@ export function HistoryView({ data }: { data: AppData }) {
   if (intent && intent.nonce !== seenNonce) {
     setSeenNonce(intent.nonce);
     if (intent.day) {
+      setQuery('');
+      setType('all');
+      setCategoryId(null);
+      setAccountId(null);
+      setReceipt(false);
+      setNote(false);
+      setBook(false);
       setDay(intent.day);
       setMonth(intent.day.slice(0, 7));
       setScope({ kind: 'month' });
@@ -210,7 +222,7 @@ export function HistoryView({ data }: { data: AppData }) {
   }, [typing]);
 
   // Reset paging when the filter changes ("adjust state while rendering" pattern, no effect).
-  const filterKey = `${deferredQuery}|${type}|${categoryId}|${accountId}|${JSON.stringify(scope)}|${month}|${day}|${view}`;
+  const filterKey = `${order}|${book}|${note}|${receipt}|${deferredQuery}|${type}|${categoryId}|${accountId}|${JSON.stringify(scope)}|${month}|${day}|${view}`;
   const [lastKey, setLastKey] = useState(filterKey);
   if (lastKey !== filterKey) {
     setLastKey(filterKey);
@@ -228,9 +240,10 @@ export function HistoryView({ data }: { data: AppData }) {
     return map;
   }, [data.accounts]);
 
-  const sorted = useMemo(() => [...data.transactions].sort(compareTxDesc), [data.transactions]);
-  const parsed = useMemo(() => parseQuery(deferredQuery.trim()), [deferredQuery]);
-  const searching = !isEmptyQuery(parsed);
+  const sorted = useMemo(() => [...data.transactions].sort((a,b) => compareTxDesc(a,b) || (b.id ?? 0) - (a.id ?? 0)), [data.transactions]);
+  const smart = useMemo(() => naturalQuery(deferredQuery), [deferredQuery]);
+  const parsed = useMemo(() => parseQuery(smart.text), [smart]);
+  const searching = !!smart.date || !isEmptyQuery(parsed);
   // A search looks through every month unless the user picked a date range.
   const effScope: Scope = useMemo(() => (searching && scope.kind === 'month' ? { kind: 'all' } : scope), [searching, scope]);
 
@@ -238,6 +251,9 @@ export function HistoryView({ data }: { data: AppData }) {
   const base = useMemo(() => {
     const out: Transaction[] = [];
     for (const tx of sorted) {
+      if (receipt && !tx.hasReceipt && !tx.receiptImage) continue;
+      if (note && !tx.description?.trim()) continue;
+      if (smart.date && !tx.date.startsWith(smart.date)) continue;
       if (type !== 'all' && tx.type !== type) continue;
       // a parent filter also includes its sub-categories
       if (categoryId != null && tx.categoryId !== categoryId && rootIdOf(tx.categoryId, data.categories) !== categoryId) continue;
@@ -259,7 +275,7 @@ export function HistoryView({ data }: { data: AppData }) {
       out.push(tx);
     }
     return out;
-  }, [sorted, type, categoryId, accountId, searching, parsed, catMap, accMap, data.categories]);
+  }, [sorted, note, receipt, smart.date, type, categoryId, accountId, searching, parsed, catMap, accMap, data.categories]);
 
   const filtered = useMemo(() => {
     if (day) return base.filter((tx) => tx.date === day);
@@ -267,6 +283,13 @@ export function HistoryView({ data }: { data: AppData }) {
     if (effScope.kind === 'range') return base.filter((tx) => tx.date >= effScope.from && tx.date <= effScope.to);
     return base;
   }, [base, day, effScope, month]);
+
+  const balances = useMemo(() => book ? ledger(sorted, data.accounts, accountId) : null, [book, sorted, data.accounts, accountId]);
+  const ordered = useMemo(() => {
+    if (!book || order === 'desc') return filtered;
+    if (order === 'asc') return [...filtered].reverse();
+    return [...filtered].sort((a,b) => (a.amount - b.amount) * (order === 'low' ? 1 : -1));
+  }, [book, filtered, order]);
 
   const totals = useMemo(() => {
     let expense = 0;
@@ -320,8 +343,10 @@ export function HistoryView({ data }: { data: AppData }) {
           ? `${dateLabel(effScope.from, lang)} – ${dateLabel(effScope.to, lang)}`
           : monthLabel(month, lang);
 
-  const anyFilter = type !== 'all' || categoryId != null || accountId != null || searching || day != null || scope.kind !== 'month';
+  const anyFilter = receipt || note || type !== 'all' || categoryId != null || accountId != null || searching || day != null || scope.kind !== 'month';
   const clearAll = () => {
+    setReceipt(false);
+    setNote(false);
     setQuery('');
     setType('all');
     setCategoryId(null);
@@ -342,6 +367,19 @@ export function HistoryView({ data }: { data: AppData }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        <button className="inline-flex min-h-11 items-center gap-1 me-auto" onClick={() => shell.goTab('home')}>
+          <ArrowLeft size={18} className="rtl:rotate-180" />{t('common.navHome')}
+        </button>
+        {!selection.selecting && <>
+          {book && <select className="order-last rounded-xl min-h-11 bg-slate-100 px-2 dark:bg-slate-800" aria-label={copy.book}
+            value={order} onChange={e => setOrder(e.target.value as Order)}>
+            {(['desc','asc','high','low'] as const).map(o => <option key={o} value={o}>{copy[o]}</option>)}
+          </select>}
+          <Chip active={!book && view === 'list'} onClick={() => { setBook(false); setView('list'); }}><List size={16} />{t('home.listView')}</Chip>
+          <Chip active={book} onClick={() => { setBook(!book); setView('list'); }}>{copy.book}</Chip>
+        </>}
+      </div>
       {/* scope line: month switcher (month scope) or label + totals */}
       <div className="flex items-center justify-between gap-2 -mt-1">
         {effScope.kind === 'month' && !day ? (
@@ -405,7 +443,33 @@ export function HistoryView({ data }: { data: AppData }) {
         </div>
       )}
 
-      {(view === 'list' || day) &&
+      {book && balances && filtered.length > 0 && (
+        <div className="text-xs">
+          <p className="mb-2 text-slate-500 dark:text-slate-400">{copy.hint}</p>
+          <div className="grid grid-cols-3 gap-1 text-center font-semibold">
+            <span>{copy.in}</span><span>{copy.out}</span><span>{t('common.balance')}</span>
+          </div>
+          {ordered.slice(0, limit).map(tx => {
+            const row = balances.get(tx);
+            if (!row) return null;
+            return <button key={tx.id} className="w-full py-3 border-b border-slate-200 dark:border-slate-800"
+              onClick={() => shell.openAdd({ editingTx:tx })}>
+              <span className="flex justify-between items-baseline gap-2 mb-1">
+                <strong className="truncate text-sm">{tx.title}</strong>
+                <span className="shrink-0">{dateLabel(tx.date,lang,true)}</span>
+              </span>
+              {tx.type === 'transfer' && <span className="block text-start">{t('common.transfer')} · {m.money(tx.amount)}</span>}
+              <span className="grid grid-cols-3 gap-1 break-all font-semibold tabular-nums">
+                <span dir="ltr" className="text-emerald-700 dark:text-emerald-400">{row.delta > 0 ? m.money(row.delta) : '—'}</span>
+                <span dir="ltr" className="text-rose-600 dark:text-rose-400">{row.delta < 0 ? m.money(-row.delta) : '—'}</span>
+                <span dir="ltr">{m.money(row.balance)}</span>
+              </span>
+            </button>;
+          })}
+          {ordered.length > limit && <button className="min-h-11 w-full" onClick={() => setLimit(l => l + CHUNK)}>{t('home.loadMore')}</button>}
+        </div>
+      )}
+      {(!book || !filtered.length) && (view === 'list' || day) &&
         (groups.length ? (
           <div className="relative">
             <DayList
@@ -555,6 +619,8 @@ export function HistoryView({ data }: { data: AppData }) {
             {scope.kind === 'month' ? t('home.dateRange') : scope.kind === 'all' ? t('home.scopeAll') : t('home.customRange')}
             {scope.kind === 'month' && <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />}
           </Chip>
+          <Chip active={receipt} onClick={() => setReceipt(!receipt)}>{copy.receipt}</Chip>
+          <Chip active={note} onClick={() => setNote(!note)}>{copy.note}</Chip>
         </div>
         <div className="mt-2 flex items-center gap-2">
           <label className="relative flex-1">
@@ -570,7 +636,7 @@ export function HistoryView({ data }: { data: AppData }) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
               }}
-              placeholder={t('home.searchPlaceholder')}
+              placeholder={copy.example}
               aria-label={t('common.search')}
               className="w-full h-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ps-11 pe-10 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-search-cancel-button]:hidden"
             />
@@ -591,6 +657,7 @@ export function HistoryView({ data }: { data: AppData }) {
           <button
             type="button"
             onClick={() => {
+              setBook(false);
               setView((v) => (v === 'list' ? 'calendar' : 'list'));
               setDay(null);
             }}

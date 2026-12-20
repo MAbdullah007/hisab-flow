@@ -47,3 +47,6 @@ html[data-hf-stale] #hf-boot [data-hf-day] { visibility: hidden; }
 /* Pre-rendered HTML holds both a brand-new-user Home and a placeholder; show the right one before JS. */
 html[data-hf-snap] .hf-boot-new { display: none; }
 html:not([data-hf-snap]) .hf-boot-ret { display: none; }
+
+html.oled { --color-slate-950: #000; --color-slate-900: #090909; background: #000; }
+html.oled body { background: #000; }

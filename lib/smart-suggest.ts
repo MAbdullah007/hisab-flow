@@ -1,17 +1,7 @@
 import { localDate } from './date';
 import type { Account, Budget, Category, TitleSuggestion, Transaction, TransactionType } from './types';
 
-export function formatReadableDate(dateStr: string): string {
-  const parts = dateStr.split('-').map(Number);
-  if (parts.length !== 3) return dateStr;
-  const [y, m, d] = parts;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-}
+export { displayDate as formatReadableDate } from './date';
 
 export function getTitleSuggestions(
   query: string,

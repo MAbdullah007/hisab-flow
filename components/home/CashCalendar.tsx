@@ -1,11 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { db } from '@/lib/db';
+import { toastError } from '@/lib/ui/toast';
 import { CalendarDays } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
 import { useShell } from '@/components/shell/shell-context';
 import type { AppData } from '@/lib/app-data';
-import { localDate } from '@/lib/date';
+import { localDate, displayDate } from '@/lib/date';
 import { formatCompact } from '@/lib/format';
 import { useT, useLang } from '@/lib/i18n';
 import { MonthSwitcher } from './MonthSwitcher';
@@ -36,9 +38,18 @@ export function CashCalendar({ data, month, onChange }: {
   }, [open, month, data.transactions]);
   const sum = totals.get(month) ?? { income: 0, expense: 0 };
   const first = new Date(month + '-01T12:00:00').getDay();
+  const marks = data.settings.noSpend ?? [];
+  const daily = (data.budgets.find(b => b.categoryId === null)?.amount ?? 0) / daysInMonth(month);
+  const toggleDay = async () => {
+    const id = data.settings.id;
+    if (id == null) return;
+    try {
+      await db.settings.update(id, { noSpend: marks.includes(day) ? marks.filter(x => x !== day) : [...marks,day] });
+    } catch { toastError(t('common.saveFailed')); }
+  };
   const tiny = (n: number) => m.hidden ? '••' : formatCompact(n, m.fmt);
   return <>
-    <button className="ms-auto grid size-11 place-items-center text-emerald-600" aria-label={t('add.calendar')}
+    <button className="grid size-11 place-items-center text-emerald-600" aria-label={t('add.calendar')}
       onClick={() => { select(''); setOpen(true); }}><CalendarDays size={21} /></button>
     {open && <Sheet open size="screen" onClose={() => setOpen(false)} title={t('add.calendar')}
       footer={<>
@@ -48,7 +59,7 @@ export function CashCalendar({ data, month, onChange }: {
           </div>)}
         </div>
         <button className="w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white"
-          onClick={() => { setOpen(false); shell.openAdd({ defaultDate: day }); }}>+ {t('add.addDay')} · {day}</button>
+          onClick={() => { setOpen(false); shell.openAdd({ defaultDate: day }); }}>+ {t('add.addDay')} · {displayDate(day)}</button>
       </>}>
       <div className="flex justify-center"><MonthSwitcher value={month} onChange={onChange} /></div>
       <div className="grid grid-cols-7 gap-1 text-center text-xs" dir="ltr">
@@ -57,17 +68,20 @@ export function CashCalendar({ data, month, onChange }: {
         {Array.from({length: daysInMonth(month)},(_,i) => {
           const key = month + '-' + String(i+1).padStart(2,'0');
           const row = totals.get(key);
-          return <button key={key} onClick={() => select(key)} aria-pressed={key === day} aria-label={key}
+          return <button key={key} onClick={() => select(key)} aria-pressed={key === day} data-day={key} aria-label={displayDate(key)}
             className="flex min-h-14 flex-col items-center rounded-lg bg-slate-50 py-1 dark:bg-slate-800 aria-pressed:ring-2 aria-pressed:ring-emerald-500">
-            <b>{i+1}</b>
+            <b className={key === today ? 'text-blue-500' : ''}>{i+1}{!row?.expense && marks.includes(key) && ' ✓'}</b>
+            {daily > 0 && !!row?.expense && <span className={row.expense > daily ? "h-1 w-5 rounded bg-rose-500" : "h-1 w-5 rounded bg-emerald-500"} />}
             {!!row?.income && <span className="text-[10px] break-all text-emerald-700 dark:text-emerald-400">+{tiny(row.income)}</span>}
             {!!row?.expense && <span className="text-[10px] break-all text-rose-600 dark:text-rose-400">−{tiny(row.expense)}</span>}
           </button>;
         })}
       </div>
+      {daily > 0 && <p className="mt-3 text-center text-xs">{t('home.dayLimit')} · {m.money(daily)}</p>}
+      {day <= today && !totals.get(day)?.expense && <button aria-pressed={marks.includes(day)} onClick={toggleDay} className="mt-2 min-h-11 w-full rounded-xl bg-slate-100 dark:bg-slate-800 aria-pressed:text-emerald-600">{marks.includes(day) ? '✓ ' : ''}{t('home.noSpend')}</button>}
       <button className="mt-3 w-full py-3 rounded-xl border border-slate-300 text-sm"
         onClick={() => { setOpen(false); shell.openHistory({ day }); }}>
-        {day} › <span dir="ltr">+{m.money(totals.get(day)?.income ?? 0)} / −{m.money(totals.get(day)?.expense ?? 0)}</span>
+        {displayDate(day)} › <span dir="ltr">+{m.money(totals.get(day)?.income ?? 0)} / −{m.money(totals.get(day)?.expense ?? 0)}</span>
       </button>
     </Sheet>}
   </>;

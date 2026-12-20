@@ -102,6 +102,7 @@ export function useAppData(): AppDataState {
       .then(() => ensureSeeded())
       .then(() => {
         if (mounted) setDbReady(true);
+        void db.trash.where('deletedAt').below(Date.now() - 30 * 86400000).delete().catch(() => {});
       })
       .catch((err) => {
         console.error('[HisabFlow] DB open failed', err);

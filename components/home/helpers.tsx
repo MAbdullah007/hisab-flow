@@ -3,7 +3,7 @@
 // Small shared helpers for Home + History (money display, day labels, grouping, haptics).
 
 import React, { useMemo } from 'react';
-import { addDays, localDate, parseLocalDate } from '@/lib/date';
+import { addDays, localDate, displayDate } from '@/lib/date';
 import { formatCompact, formatMoney, type NumberFormat } from '@/lib/format';
 import type { Lang } from '@/lib/i18n';
 import type { AppSettings, Transaction } from '@/lib/types';
@@ -59,15 +59,7 @@ export function monthName(monthIndex: number, lang: Lang): string {
   return safeFormat(new Date(2024, monthIndex, 1), lang, { month: 'short' }, String(monthIndex + 1));
 }
 
-/** "Mon, 14 Dec" */
-export function dateLabel(date: string, lang: Lang, withYear = false): string {
-  return safeFormat(
-    parseLocalDate(date),
-    lang,
-    { weekday: 'short', day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) },
-    date
-  );
-}
+export const dateLabel = displayDate;
 
 /** Aaj / Kal / "Mon, 14 Dec" */
 export function dayTitle(

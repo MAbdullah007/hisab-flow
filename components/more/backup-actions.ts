@@ -1,6 +1,7 @@
 // Backup / export / restore / reset flows (UI-C). Reuses lib/excel.ts (core agent) and keeps its
 // confirm + safety-backup-before-restore behaviour. Every flow catches errors and toasts.
 
+import { displayDate, localDate } from '@/lib/date';
 import { db } from '@/lib/db';
 import {
   buildFullJsonBackup,
@@ -98,7 +99,7 @@ export async function runRestore(file: File): Promise<void> {
   const d = backup.data;
   let when = '';
   try {
-    when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString() : '';
+    when = backup.exportedAt ? displayDate(localDate(new Date(backup.exportedAt))) + ' ' + new Date(backup.exportedAt).toLocaleTimeString() : '';
   } catch {
     when = backup.exportedAt;
   }

@@ -5,7 +5,7 @@
 // No controls in the hard-to-reach top corners: search lives in History's bottom bar.
 
 import React, { useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { BulkBar, useSelection } from '@/components/history/BulkBar';
 import { DayList } from '@/components/history/DayList';
 import { LangSwitch } from '@/components/shell/LangSwitch';
@@ -18,6 +18,8 @@ import { toastError } from '@/lib/ui/toast';
 import type { HomePreview } from '@/lib/use-app-data';
 import { BudgetRings } from './BudgetRings';
 import { EmptyState } from './EmptyState';
+import { activeBook } from '@/lib/books';
+import { DailyCheck } from './DailyCheck';
 import { CashCalendar } from './CashCalendar';
 import { HeroCard } from './HeroCard';
 import { compareTxDesc, type DayGroup } from './helpers';
@@ -93,22 +95,26 @@ export function HomeView({
   const noEntries = (data.ready || fresh) && data.transactions.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={data.settings.compactHome ? "flex flex-col gap-1" : "flex flex-col gap-4"}>
       <header className="flex items-center justify-between -mt-1 -mb-1 h-9">
-        <span className="text-[15px] font-bold tracking-tight text-slate-800 dark:text-slate-100" dir="ltr">
-          HisabFlow
+        <span className="min-w-0 truncate text-[15px] font-bold tracking-tight text-slate-800 dark:text-slate-100" dir="ltr">
+          {data.ready && activeBook ? activeBook.name : "HisabFlow"}
         </span>
+        <div className="ms-auto flex items-center">
+          <button data-testid="open-ledger" className="grid size-11 place-items-center" aria-label={t('common.navHistory')} onClick={() => shell.openHistory()}><Search size={20} /></button>
+        </div>
         <CashCalendar data={data} month={month} onChange={setMonth} />
         <LangSwitch className="md:hidden -me-2" compact />
       </header>
 
+      {data.ready && <DailyCheck data={data} />}
       {noEntries ? (
         <EmptyState />
       ) : (
         <>
           <HeroCard data={data} preview={preview} month={month} onMonthChange={setMonth} onToggleHidden={() => void toggleHidden()} />
-          {current && <SmartCards data={data} />}
-          {current && <QuickRepeatChips data={data} />}
+          {current && !data.settings.hideSmart && <SmartCards data={data} />}
+          {current && !data.settings.hideQuick && <QuickRepeatChips data={data} />}
 
           <section aria-label={t('home.recent')} className="flex flex-col gap-2">
             {groups.length > 0 ? (
@@ -138,7 +144,7 @@ export function HomeView({
             )}
           </section>
 
-          <BudgetRings data={data} month={month} />
+          {!data.settings.hideRings && <BudgetRings data={data} month={month} />}
         </>
       )}
 

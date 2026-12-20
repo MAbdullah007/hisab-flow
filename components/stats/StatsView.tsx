@@ -2,6 +2,7 @@
 
 // Stats (UI-C). Contract: export function StatsView(p: { data: AppData; onEditTx: (tx: Transaction) => void })
 
+import { DateField } from '@/components/ui/DateField';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, PieChart, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
@@ -11,6 +12,7 @@ import { DynamicIcon } from '@/lib/icons';
 import { useLang, useT } from '@/lib/i18n';
 import type { Category, Transaction } from '@/lib/types';
 import { Card, EmptyState, Money, Segmented, dayLabel, inputCls, money, monthLabel, mutedCls, smallCls } from '@/components/more/ui';
+import { tagCopy, byTag, tagKey, type Breakdown } from './tags';
 import { ChartCard, CompareBars, DataTable, Donut, TrendBars, pctText } from './charts';
 import { useBackHandler } from '@/lib/ui/use-back';
 import { useSwipeX } from '@/lib/ui/swipe';
@@ -36,6 +38,9 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   const t = useT();
   const lang = useLang();
   const s = data.settings;
+  const [group, setGroup] = useState<Breakdown>('categories');
+  const copy = tagCopy[lang];
+  const groupLabel = group === 'categories' ? t('more.categories') : copy[group];
   const [kind, setKind] = useState<Kind>('expense');
   const [period, setPeriod] = useState<'week' | 'month' | 'year' | 'custom'>('month');
   const [fy, setFy] = useState(false);
@@ -47,7 +52,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   const eff: Period = period === 'year' && fy ? 'fy' : period;
   const range = useMemo(() => rangeFor(eff, offset, custom), [eff, offset, custom]);
   const prevRange = useMemo(() => previousRange(eff, offset, range, custom), [eff, offset, range, custom]);
-  const scope = `${kind}|${eff}|${range.from}|${range.to}`;
+  const scope = `${group}|${kind}|${eff}|${range.from}|${range.to}`;
   const selected = sel && sel.scope === scope ? sel.key : null;
   const [subSel, setSubSel] = useState<string | null>(null); // sub filter inside the selected parent
   const select = (key: string | null) => {
@@ -66,8 +71,8 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
     [lang]
   );
   const catMap = useMemo(() => new Map<number | undefined, Category>(data.categories.map((c) => [c.id, c])), [data.categories]);
-  const cats = useMemo(() => byCategory(txs, data.categories, noneLabel, catOpts), [txs, data.categories, noneLabel, catOpts]);
-  const prevCats = useMemo(() => byCategory(prevTxs, data.categories, noneLabel, catOpts), [prevTxs, data.categories, noneLabel, catOpts]);
+  const cats = useMemo(() => group === 'categories' ? byCategory(txs, data.categories, noneLabel, catOpts) : byTag(txs, group, copy.none), [txs, data.categories, noneLabel, catOpts, group, copy.none]);
+  const prevCats = useMemo(() => group === 'categories' ? byCategory(prevTxs, data.categories, noneLabel, catOpts) : byTag(prevTxs, group, copy.none), [prevTxs, data.categories, noneLabel, catOpts, group, copy.none]);
   const slices = useMemo(() => donutSlices(cats, otherLabel), [cats, otherLabel]);
   const total = cats.reduce((a, c) => a + c.total, 0);
   const prevTotal = prevCats.reduce((a, c) => a + c.total, 0);
@@ -92,7 +97,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
   const subPick = subSlices?.find((x) => x.key === subSel) ?? null;
   const selTxs = selKeys
     ? txs
-        .filter((tx) => selKeys.has(sliceKeyOf(tx, catMap)) && (!subPick || subKeyOf(tx, catMap) === subPick.key))
+        .filter((tx) => selKeys.has(group === 'categories' ? sliceKeyOf(tx, catMap) : tagKey(tx, group)) && (!subPick || subKeyOf(tx, catMap) === subPick.key))
         .sort((a, b) => (a.date === b.date ? (b.time || '').localeCompare(a.time || '') : a.date < b.date ? 1 : -1))
     : [];
 
@@ -163,11 +168,11 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
             <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.from')}</span>
-            <input type="date" className={inputCls} value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, from: e.target.value }))} />
+            <DateField className={inputCls} value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, from: e.target.value }))} />
           </label>
           <label className="block">
             <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.to')}</span>
-            <input type="date" className={inputCls} value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, to: e.target.value }))} />
+            <DateField className={inputCls} value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, to: e.target.value }))} />
           </label>
         </div>
       )}
@@ -193,7 +198,14 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
       </Card>
       </div>
 
-      {txs.length < 3 ? (
+      <Segmented ariaLabel={t('more.statsTitle')} value={group} onChange={v => { setGroup(v); select(null); }}
+        options={[
+          { value: 'categories', label: t('more.categories') },
+          { value: 'people', label: copy.people },
+          { value: 'places', label: copy.places },
+        ]} />
+      {group !== 'categories' && <p className={smallCls + ' ' + mutedCls}>{copy.hint}</p>}
+      {txs.length === 0 ? (
         <EmptyState
           icon={<PieChart className="h-7 w-7" strokeWidth={1.75} />}
           title={t('more.statsEmptyTitle')}
@@ -206,13 +218,13 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
           <ChartCard
             title={t('more.whereMoney', { kind: kindWord })}
             summary={
-              cats[0]
+              group !== 'categories' ? groupLabel : cats[0]
                 ? t('more.donutSummary', { cat: cats[0].name, amount: money(s, cats[0].total), pct: Math.round(cats[0].pct * 100), n: cats.length })
                 : ''
             }
             table={
               <DataTable
-                head={[t('more.category'), t('more.amount'), '%']}
+                head={[groupLabel, t('more.amount'), '%']}
                 rows={cats.map((c) => [c.name, money(s, c.total), pctText(c.pct)])}
               />
             }
@@ -358,7 +370,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
               })()}
               table={
                 <DataTable
-                  head={[t('more.category'), t('more.nowCol'), t('more.prevCol'), '±']}
+                  head={[groupLabel, t('more.nowCol'), t('more.prevCol'), '±']}
                   rows={compare.map((r) => [r.name, money(s, r.now), money(s, r.prev), `${r.delta > 0 ? '+' : ''}${money(s, r.delta)}`])}
                 />
               }
@@ -465,6 +477,5 @@ function labelForRange(p: Period, r: Range, lang: string, t: (k: string, v?: Rec
   if (p === 'year') return r.from.slice(0, 4);
   if (p === 'fy') return t('more.fyLabel', { a: r.from.slice(0, 4), b: r.to.slice(2, 4) });
   // same month: "13–19 Dec" (fits the one-row controls), else "28 Nov – 4 Dec"
-  if (lang !== 'ur' && r.from.slice(0, 7) === r.to.slice(0, 7)) return `${Number(r.from.slice(8))}–${dayLabel(r.to, lang)}`;
   return `${dayLabel(r.from, lang)} – ${dayLabel(r.to, lang)}`;
 }

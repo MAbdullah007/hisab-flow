@@ -14,13 +14,15 @@ export async function deleteTransactionWithUndo(tx: Transaction): Promise<boolea
   const id = tx.id;
   try {
     let receipt: string | undefined;
-    await db.transaction('rw', db.transactions, db.receipts, async () => {
+    await db.transaction('rw', db.transactions, db.receipts, db.trash, async () => {
       receipt = (await db.receipts.get(id))?.data;
+      await db.trash.put({ id, deletedAt: Date.now(), tx, image: receipt });
       await db.receipts.delete(id);
       await db.transactions.delete(id);
     });
     showUndo(tr('common.itemDeleted', { name: tx.title }), async () => {
-      await db.transaction('rw', db.transactions, db.receipts, async () => {
+      await db.transaction('rw', db.transactions, db.receipts, db.trash, async () => {
+        await db.trash.delete(id);
         await db.transactions.put({ ...tx, id });
         if (receipt) await db.receipts.put({ id, data: receipt });
       });

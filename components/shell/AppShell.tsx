@@ -8,7 +8,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
-import { ChartPie, DatabaseZap, History as HistoryIcon, House, LayoutGrid, Mic, Plus } from 'lucide-react';
+import { ChartPie, DatabaseZap, Wallet, House, LayoutGrid, Mic, Plus } from 'lucide-react';
 import { PinLockScreen } from '@/components/PinLockScreen';
 import { HomeView } from '@/components/home/HomeView';
 import { haptic } from '@/components/home/helpers';
@@ -106,8 +106,9 @@ export function AppShell() {
     const root = document.documentElement;
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
     const apply = () => {
-      const dark = settings.theme === 'dark' || (settings.theme !== 'light' && !!mq?.matches);
+      const dark = settings.theme === 'black' || settings.theme === 'dark' || (settings.theme !== 'light' && !!mq?.matches);
       root.classList.toggle('dark', dark);
+      root.classList.toggle('oled', settings.theme === 'black');
       root.style.colorScheme = dark ? 'dark' : 'light';
       applyThemeColor(dark);
     };
@@ -330,20 +331,21 @@ export function AppShell() {
     );
   }
 
-  const nav: { id: Tab; label: string; Icon: typeof House }[] = [
+  const nav: { id: Tab | 'budgets'; label: string; Icon: typeof House }[] = [
     { id: 'home', label: t('common.navHome'), Icon: House },
-    { id: 'history', label: t('common.navHistory'), Icon: HistoryIcon },
+    { id: 'budgets', label: t('more.budgetsTitle'), Icon: Wallet },
     { id: 'stats', label: t('common.navStats'), Icon: ChartPie },
     { id: 'more', label: t('common.navMore'), Icon: LayoutGrid },
   ];
 
+  const activeNav = tab === 'history' ? 'home' : tab === 'more' && morePage === 'budgets' ? 'budgets' : tab;
   const navBtn = (item: (typeof nav)[number]) => {
-    const active = tab === item.id;
+    const active = activeNav === item.id;
     return (
       <button
         key={item.id}
         type="button"
-        onClick={() => goTab(item.id)}
+        onClick={() => item.id === 'budgets' ? openMore('budgets') : item.id === 'more' ? openMore('hub') : goTab(item.id)}
         aria-current={active ? 'page' : undefined}
         className={`h-full flex flex-col items-center justify-center gap-0.5 text-[12px] font-medium transition-colors
           ${active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}
@@ -395,10 +397,10 @@ export function AppShell() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => goTab(item.id)}
-                  aria-current={tab === item.id ? 'page' : undefined}
+                  onClick={() => item.id === 'budgets' ? openMore('budgets') : item.id === 'more' ? openMore('hub') : goTab(item.id)}
+                  aria-current={activeNav === item.id ? 'page' : undefined}
                   className={`h-9 px-3.5 rounded-xl text-[14px] font-semibold inline-flex items-center gap-1.5 transition
-                    ${tab === item.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900'}`}
+                    ${activeNav === item.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900'}`}
                 >
                   <item.Icon className="w-4 h-4" strokeWidth={1.75} />
                   {item.label}

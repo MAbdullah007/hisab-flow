@@ -1,9 +1,8 @@
 // Pure helpers for the Add sheet, Voice sheet and Bulk add (no React, no DB writes).
 
 import { rootIdOf, rootsOf } from '@/lib/categories';
-import { addDays, parseLocalDate } from '@/lib/date';
+import { addDays, displayDate } from '@/lib/date';
 import { formatNumber, type NumberFormat } from '@/lib/format';
-import type { Lang } from '@/lib/i18n';
 import type { Category, Transaction, TransactionType } from '@/lib/types';
 
 export type AddMode = TransactionType | 'udhaar';
@@ -172,20 +171,7 @@ export function priceMemory(
 
 // ------------------------------------------------------------------ dates
 
-const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "12 Dec" (en/roman) or Urdu month name; falls back safely when Intl is missing. */
-export function shortDate(date: string, lang: Lang): string {
-  const d = parseLocalDate(date);
-  if (lang === 'ur') {
-    try {
-      return new Intl.DateTimeFormat('ur-PK', { day: 'numeric', month: 'short', numberingSystem: 'latn' }).format(d);
-    } catch {
-      /* old browser without ur locale */
-    }
-  }
-  return `${d.getDate()} ${MONTHS_EN[d.getMonth()]}`;
-}
+export const shortDate = displayDate;
 
 export type DateWord = 'today' | 'yesterday' | 'other';
 export function dateWord(date: string, today: string): DateWord {
@@ -196,7 +182,8 @@ export function dateWord(date: string, today: string): DateWord {
 
 // ------------------------------------------------------------------ remembered defaults
 
-const PREFS_KEY = 'hf:add:last';
+import { bookSuffix } from '@/lib/books';
+const PREFS_KEY = 'hf:add:last' + bookSuffix;
 export interface AddPrefs {
   type: AddMode;
   accountId?: number;

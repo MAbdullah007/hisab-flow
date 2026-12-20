@@ -1,15 +1,16 @@
 'use client';
 
+import { DateField } from '@/components/ui/DateField';
 import React, { useRef, useState } from 'react';
 import { DatabaseBackup, FileDown, FileSpreadsheet, FileText, FileUp, History, Share2, ShieldCheck } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
-import { addDays, localDate } from '@/lib/date';
+import { addDays, displayDate, localDate } from '@/lib/date';
 import type { DateRange } from '@/lib/excel';
 import { useT } from '@/lib/i18n';
 import { agoLabel, canShareFiles, isBackupStale, runExcel, runImport, runRestore, takeBackup } from './backup-actions';
 import { Btn, Card, PageHeader, SectionTitle, Toggle, mutedCls, smallCls, updateSettings } from './ui';
 
-type PeriodPreset = 'all' | '3d' | '4d' | '1m' | '1y' | 'custom';
+type PeriodPreset = 'today' | 'week' | 'month' | 'year' | 'all' | '3d' | '4d' | '1m' | '1y' | 'custom';
 
 export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void }) {
   const t = useT();
@@ -28,6 +29,10 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
   // [Antigravity] Shared date range for Custom Export (PDF / Excel / CSV) and Custom Import
   const activeRange: DateRange | undefined = (() => {
     if (preset === 'all') return undefined;
+    if (preset === 'today') return {from:today,to:today};
+    if (preset === 'week') return {from:addDays(today,-6),to:today};
+    if (preset === 'month') return {from:today.slice(0,7)+'-01',to:today};
+    if (preset === 'year') return {from:today.slice(0,4)+'-01-01',to:today};
     if (preset === '3d') return { from: addDays(today, -2), to: today };
     if (preset === '4d') return { from: addDays(today, -3), to: today };
     if (preset === '1m') return { from: addDays(today, -29), to: today };
@@ -84,13 +89,17 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">{t('more.exportPeriod')}</span>
           {activeRange && (
-            <span className={`${smallCls} ${mutedCls} tabular-nums`}>{activeRange.from} → {activeRange.to}</span>
+            <span className={`${smallCls} ${mutedCls} tabular-nums`}>{displayDate(activeRange.from ?? '')} → {displayDate(activeRange.to ?? '')}</span>
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {(
             [
               ['all', t('more.pAll')],
+              ['today', t('common.today')],
+              ['week', t('more.lastSeven')],
+              ['month', t('more.currentMonth')],
+              ['year', t('more.currentYear')],
               ['3d', t('more.p3d')],
               ['4d', t('more.p4d')],
               ['1m', t('more.p1m')],
@@ -116,8 +125,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             <label className="block">
               <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.pFrom')}</span>
-              <input
-                type="date"
+              <DateField
                 value={customFrom}
                 onChange={(e) => e.target.value && setCustomFrom(e.target.value)}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[14px] dark:border-slate-700 dark:bg-slate-800"
@@ -125,8 +133,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
             </label>
             <label className="block">
               <span className={`mb-1 block ${smallCls} ${mutedCls}`}>{t('more.pTo')}</span>
-              <input
-                type="date"
+              <DateField
                 value={customTo}
                 onChange={(e) => e.target.value && setCustomTo(e.target.value)}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[14px] dark:border-slate-700 dark:bg-slate-800"
@@ -139,7 +146,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
         <ActionRow icon={<FileText className="h-5 w-5" strokeWidth={1.75} />} title={t('more.pdfReport')} sub={t('more.pdfReportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'pdf', activeRange))} />
         <ActionRow icon={<FileSpreadsheet className="h-5 w-5" strokeWidth={1.75} />} title={t('more.excelReport')} sub={t('more.excelReportSub2')} disabled={busy} onClick={() => run(() => runExcel(s, 'xlsx', activeRange))} />
         <ActionRow icon={<FileDown className="h-5 w-5" strokeWidth={1.75} />} title={t('more.csvExport')} sub={t('more.csvExportSub')} disabled={busy} onClick={() => run(() => runExcel(s, 'csv', activeRange))} />
-        <ActionRow icon={<FileUp className="h-5 w-5" strokeWidth={1.75} />} title={t('more.importSheet')} sub={activeRange ? t('more.importOnly', { from: activeRange.from ?? '', to: activeRange.to ?? '' }) : t('more.importSheetSub')} disabled={busy} onClick={() => importRef.current?.click()} />
+        <ActionRow icon={<FileUp className="h-5 w-5" strokeWidth={1.75} />} title={t('more.importSheet')} sub={activeRange ? t('more.importOnly', { from: displayDate(activeRange.from ?? ''), to: displayDate(activeRange.to ?? '') }) : t('more.importSheetSub')} disabled={busy} onClick={() => importRef.current?.click()} />
       </Card>
 
       <SectionTitle>{t('more.restoreSection')}</SectionTitle>

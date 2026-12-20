@@ -404,16 +404,7 @@ export function monthLabel(ym: string, lang: string, short = false): string {
   }
 }
 
-export function dayLabel(date: string, lang: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  try {
-    return new Intl.DateTimeFormat(lang === 'ur' ? 'ur-PK' : 'en-GB', { day: 'numeric', month: 'short' }).format(
-      new Date(y, m - 1, d)
-    );
-  } catch {
-    return date;
-  }
-}
+export { displayDate as dayLabel } from '@/lib/date';
 
 export function daysInMonth(ym: string): number {
   const [y, m] = ym.split('-').map(Number);

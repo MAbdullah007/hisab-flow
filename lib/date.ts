@@ -30,3 +30,13 @@ export function addDays(s: string, days: number): string {
   d.setDate(d.getDate() + days);
   return localDate(d);
 }
+
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/** Stable display only. Keep ISO values for sorting, calculations and storage. */
+export function displayDate(iso: string, ...options: [lang?: string, withYear?: boolean]): string {
+  void options;
+  const month = months[Number(iso.slice(5,7))-1];
+  if (!month) return iso;
+  return (iso.length > 7 ? iso.slice(8,10) + '-' : '') + month + '-' + iso.slice(0,4);
+}

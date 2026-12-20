@@ -24,6 +24,9 @@ import type { AppData } from '@/lib/app-data';
 import { localMonth } from '@/lib/date';
 import { useT } from '@/lib/i18n';
 import { useBackHandler } from '@/lib/ui/use-back';
+import { useShell } from '@/components/shell/shell-context';
+import { ScanPage } from './ScanPage';
+import { FinancePage } from './FinancePage';
 import { AccountsPage, netWorth } from './AccountsPage';
 import { BackupPage } from './BackupPage';
 import { BillsPage, billStatus } from './BillsPage';
@@ -36,7 +39,7 @@ import { money, mutedCls, smallCls } from './ui';
 import { HelpPage } from '@/components/help/HelpPage';
 import { SettingsPage } from '@/components/settings/SettingsPage';
 
-export type MorePage = 'hub' | 'budgets' | 'accounts' | 'udhaar' | 'bills' | 'committee' | 'regular' | 'backup' | 'settings' | 'help';
+export type MorePage = 'scan' | 'planning' | 'hub' | 'budgets' | 'accounts' | 'udhaar' | 'bills' | 'committee' | 'regular' | 'backup' | 'settings' | 'help';
 
 interface Tile {
   id: Exclude<MorePage, 'hub'>;
@@ -51,6 +54,7 @@ interface Tile {
 
 export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initialPage?: MorePage }) {
   const t = useT();
+  const shell = useShell();
   const [page, setPage] = useState<MorePage>(initialPage);
   const [helpFocus, setHelpFocus] = useState<'share' | undefined>(undefined);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -67,7 +71,8 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   };
   const back = () => {
     setHelpFocus(undefined);
-    go('hub');
+    if (initialPage === 'budgets') shell.goTab('home');
+    else go('hub');
   };
   // Phone back button: a sub-page goes back to the hub first (the shell then takes Home).
   useBackHandler(page !== 'hub', back);
@@ -104,9 +109,17 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
         icon: <Target className="h-5 w-5" strokeWidth={1.75} />,
         title: t('more.budgetsTitle'),
         value: overall ? t('more.pctUsed', { pct: Math.round(overall.pct * 100) }) : budgets.length ? t('more.nLimits', { n: budgets.length }) : t('more.setIt'),
-        sub: over ? t('more.overCount', { n: over }) : t('more.budgetsTileSub'),
-        tone: over ? 'alert' : undefined,
+        sub: over ? t('more.overCount', { n: over }) : budgets.some(b => b.pct >= 0.9) ? t('more.budgetWarning') : t('more.budgetsTileSub'),
+        tone: over || budgets.some(b => b.pct >= 0.9) ? 'alert' : undefined,
         used: budgets.length > 0,
+      },
+      {
+        id: 'scan', icon: <Receipt size={20} />, title: t('more.scanTitle'),
+        value: t('more.reviewDraft'), sub: t('more.bankText'), used: true,
+      },
+      {
+        id: 'planning', icon: <Target size={20} />, title: t('more.planning'),
+        value: t('more.goals'), sub: t('more.events') + ' · ' + t('more.subscriptions'), used: true,
       },
       {
         id: 'accounts',
@@ -190,6 +203,8 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   const spare = tiles.filter((x) => !x.used && OPTIONAL.has(x.id));
 
   switch (page) {
+    case 'scan': return <ScanPage onBack={back} />;
+    case 'planning': return <FinancePage data={data} onBack={back} />;
     case 'budgets':
       return <BudgetsPage data={data} onBack={back} />;
     case 'accounts':

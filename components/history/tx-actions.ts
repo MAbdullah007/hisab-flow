@@ -46,7 +46,7 @@ export async function bulkDelete(txs: Transaction[], message?: string): Promise<
   const ids = rows.map((t) => t.id as number);
   try {
     let receipts: { id: number; data: string }[] = [];
-    await db.transaction('rw', db.transactions, db.receipts, async () => {
+    await db.transaction('rw', db.transactions, db.receipts, db.trash, async () => {
       const withReceipt = rows.filter((t) => t.hasReceipt).map((t) => t.id as number);
       if (withReceipt.length) {
         receipts = (await db.receipts.bulkGet(withReceipt)).filter(
@@ -54,12 +54,16 @@ export async function bulkDelete(txs: Transaction[], message?: string): Promise<
         );
         await db.receipts.bulkDelete(withReceipt);
       }
+      const images = new Map(receipts.map(r => [r.id,r.data]));
+      const deletedAt = Date.now();
+      await db.trash.bulkPut(rows.map(tx => ({id:tx.id!, tx, deletedAt, image:images.get(tx.id!)})));
       await db.transactions.bulkDelete(ids);
     });
     showUndo(
       message ?? translate('home.bulkDeleted', { n: rows.length }),
       async () => {
-        await db.transaction('rw', db.transactions, db.receipts, async () => {
+        await db.transaction('rw', db.transactions, db.receipts, db.trash, async () => {
+          await db.trash.bulkDelete(ids);
           await db.transactions.bulkPut(rows);
           if (receipts.length) await db.receipts.bulkPut(receipts);
         });
