@@ -153,6 +153,12 @@ export function useAppData(): AppDataState {
     return DEFAULT_SETTINGS;
   }, [settingsList, snapshot]);
 
+  // Settings, category and reminder changes do not affect the ledger.
+  const liveBalances = useMemo(
+    () => (accounts && transactions ? computeAccountBalances(accounts, transactions) : new Map<number, number>()),
+    [accounts, transactions]
+  );
+
   const data: AppData = useMemo(() => {
     if (dbUnavailable) {
       return {
@@ -181,7 +187,7 @@ export function useAppData(): AppDataState {
         bills,
         committees,
         settings,
-        balances: computeAccountBalances(accounts, transactions),
+        balances: liveBalances,
       };
     }
     const balances = new Map<number, number>();
@@ -201,6 +207,7 @@ export function useAppData(): AppDataState {
     };
   }, [
     dbUnavailable,
+    liveBalances,
     liveReady,
     transactions,
     categories,
@@ -232,9 +239,9 @@ export function useAppData(): AppDataState {
     if (!liveReady || !settingsList?.[0]) return;
     const s = settingsList[0];
     saveSnapshot(() =>
-      buildSnapshot({ settings: s, transactions, accounts, categories })
+      buildSnapshot({ settings: s, transactions, accounts, categories, balances: liveBalances })
     );
-  }, [liveReady, settingsList, transactions, accounts, categories]);
+  }, [liveReady, settingsList, transactions, accounts, categories, liveBalances]);
 
   const pinOn = liveReady ? !!settings.pinHash : !!snapshot?.hasPin;
 

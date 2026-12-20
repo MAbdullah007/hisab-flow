@@ -23,7 +23,7 @@ export interface SheetProps {
   pinned?: React.ReactNode;
   children: React.ReactNode;
   /** 'auto' = fit content up to 92vh, 'full' = 92vh always. */
-  size?: 'auto' | 'full';
+  size?: 'auto' | 'full' | 'screen';
   /** Disable swipe-to-close (e.g. while dragging a slider inside). */
   noSwipe?: boolean;
   className?: string;
@@ -150,8 +150,9 @@ export function Sheet({
           rounded-t-[28px] md:rounded-[28px] shadow-2xl overscroll-contain
           motion-safe:animate-[hf-sheet-up_200ms_cubic-bezier(0.2,0.8,0.2,1)] ${className}`}
         style={{
-          maxHeight: `calc(92dvh - ${kbInset}px)`,
-          height: size === 'full' ? `calc(92dvh - ${kbInset}px)` : undefined,
+          maxHeight: `calc(${size === 'screen' ? 100 : 92}dvh - ${kbInset}px)`,
+          height: size !== 'auto' ? `calc(${size === 'screen' ? 100 : 92}dvh - ${kbInset}px)` : undefined,
+          paddingTop: size === 'screen' ? 'env(safe-area-inset-top)' : undefined,
           marginBottom: kbInset,
           transform: dragY ? `translateY(${dragY}px)` : undefined,
           transition: dragY ? 'none' : 'transform 160ms ease-out',

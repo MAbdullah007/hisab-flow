@@ -4,7 +4,7 @@
 // (never deleted, so old entries keep their category); the user's own categories can be deleted safely.
 
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, CircleMinus, CirclePlus, CornerDownRight, EyeOff, Plus } from 'lucide-react';
+import { GripVertical, ChevronRight, CircleMinus, CirclePlus, CornerDownRight, EyeOff, Plus } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { childrenOf, displayName, rootsOf, sortCategories } from '@/lib/categories';
 import { db } from '@/lib/db';
@@ -53,8 +53,77 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
     await deleteCategorySafely(c, data.categories);
   };
 
+  const [moving, setMoving] = useState<number>();
+  const [target, setTarget] = useState<number>();
+  const drag = React.useRef<{ y: number; moved: boolean } | null>(null);
+
+  const siblings = (c: Category) => groups.find(g => g.root.id === c.parentId)?.subs ?? groups.map(g => g.root);
+
+  const move = async (c: Category, to: number) => {
+    const list = [...siblings(c)];
+    const from = list.findIndex(item => item.id === c.id);
+    if (from < 0 || to < 0 || to >= list.length || from === to) return;
+    list.splice(from, 1);
+    list.splice(to, 0, c);
+    // Negative positions distinguish an explicit order from the built-in defaults.
+    await tryWrite(() => db.transaction('rw', db.categories, async () => {
+      await Promise.all(list.map((item, i) => db.categories.update(item.id!, { order: i - list.length })));
+    }), t('common.saveFailed'));
+  };
+
+  const handle = (c: Category, sub: boolean) => {
+    const list = siblings(c);
+    if (list.length < 2) return null;
+    const pos = list.findIndex(item => item.id === c.id);
+    const label = t('add.reorder') + ' ' + displayName(c, lang);
+    const hit = (e: React.PointerEvent<HTMLButtonElement>) => {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const id = Number(el?.closest(sub ? '[data-sub]' : '[data-root]')?.getAttribute(sub ? 'data-sub' : 'data-root') ?? NaN);
+      return list.findIndex(item => item.id === id);
+    };
+    return (
+      <button type="button" aria-label={label} aria-expanded={moving === c.id}
+        className="grid h-11 w-11 shrink-0 touch-none select-none place-items-center rounded-xl text-slate-500 active:bg-emerald-100 cursor-grab"
+        onPointerDown={e => {
+          if (!e.isPrimary || e.button !== 0) return;
+          drag.current = { y: e.clientY, moved: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e => {
+          if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          if (Math.abs(e.clientY - drag.current.y) < 6 && !drag.current.moved) return;
+          drag.current.moved = true;
+          setTarget(list[hit(e)]?.id);
+          const scroll = e.currentTarget.closest('.overflow-y-auto');
+          if (scroll) {
+            const box = scroll.getBoundingClientRect();
+            scroll.scrollTop += e.clientY < box.top + 32 ? -12 : e.clientY > box.bottom - 32 ? 12 : 0;
+          }
+        }}
+        onPointerCancel={() => { drag.current = null; setTarget(undefined); }}
+        onPointerUp={e => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          if (drag.current?.moved) {
+            void move(c, hit(e));
+            setMoving(undefined);
+          }
+          setTarget(undefined);
+          if (drag.current) drag.current.y = e.clientY;
+        }}
+        onClick={e => {
+          if (!e.detail || !drag.current?.moved) setMoving(moving === c.id ? undefined : c.id);
+          drag.current = null;
+        }}
+        onKeyDown={e => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          void move(c, pos + (e.key === 'ArrowUp' ? -1 : 1));
+        }}
+      ><GripVertical size={20} /></button>
+    );
+  };
   const row = (c: Category, sub: boolean, n: number) => (
-    <div className="flex items-center gap-1">
+    <><div className={target === c.id ? "flex items-center gap-1 ring-2 ring-emerald-500 rounded-xl" : "flex items-center gap-1"}>
     <button
       type="button"
       onClick={() => setEdit(c)}
@@ -87,7 +156,17 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
       >
         {c.hidden ? <CirclePlus className="h-6 w-6" strokeWidth={1.75} /> : <CircleMinus className="h-6 w-6" strokeWidth={1.75} />}
       </button>
+      {handle(c, sub)}
     </div>
+    {moving === c.id && (
+      <label className="flex items-center justify-between gap-2 p-2">
+        {t('add.reorder')}
+        <select className="min-h-11 min-w-20 rounded-xl bg-slate-100 dark:bg-slate-800 px-3" value={c.id}
+          onChange={e => { void move(c, e.target.selectedIndex); setMoving(undefined); }}>
+          {siblings(c).map((item, i) => <option key={item.id} value={item.id}>{i + 1}</option>)}
+        </select>
+      </label>
+    )}</>
   );
 
   return (
@@ -115,12 +194,12 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
           />
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {groups.map(({ root, subs }) => (
-              <li key={root.id}>
+              <li key={root.id} data-root={root.id}>
                 {row(root, false, counts.get(root.id ?? -1) ?? 0)}
                 {subs.length > 0 && (
                   <ul className="pb-2">
                     {subs.map((c) => (
-                      <li key={c.id}>{row(c, true, counts.get(c.id ?? -1) ?? 0)}</li>
+                      <li key={c.id} data-sub={c.id}>{row(c, true, counts.get(c.id ?? -1) ?? 0)}</li>
                     ))}
                   </ul>
                 )}

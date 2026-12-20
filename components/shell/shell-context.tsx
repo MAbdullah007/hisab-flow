@@ -15,7 +15,7 @@ export interface AddOpts {
   defaultType?: TransactionType | 'udhaar';
   startInBulk?: boolean;
   /** quick-repeat long-press: open pre-filled, not saved until the user confirms */
-  prefill?: { title: string; amount: number; categoryId?: number; accountId?: number; type?: TransactionType };
+  prefill?: { note?: string; title: string; amount: number; categoryId?: number; accountId?: number; type?: TransactionType };
 }
 
 export interface VoiceOpts {

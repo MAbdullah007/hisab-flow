@@ -120,6 +120,7 @@ export function rankCategories(
     score.set(id, (score.get(id) ?? 0) + w);
   }
   const list = rootsOf(categories, kind).filter((c) => c.id != null);
+  if (list.some(c => (c.order ?? 0) < 0)) return list;
   const order = new Map(list.map((c, i) => [c.id as number, i]));
   return list.sort(
     (a, b) =>

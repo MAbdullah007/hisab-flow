@@ -122,7 +122,9 @@ docs/                  v7-spec.md, progress.md, this file
 - An Add sheet patch (sticky amount, hide keypad on text focus). This was later **replaced** by Claude's 3-step Add sheet, which solves the same problems.
 
 ### ChatGPT
-- (add your work here)
+- Full-screen manual entry with optional early note, date picker, category-first recovery, and optional subcategories in Details. Voice drafts missing an amount open the keypad.
+- Home calendar with daily totals, History links and dated entry. Compact summary and faster recent-row selection. Category order via drag or position controls.
+- Offline synthetic load harness in scripts/load-test.cjs. No database version change.
 
 ## 6. Voice parser — how it works
 

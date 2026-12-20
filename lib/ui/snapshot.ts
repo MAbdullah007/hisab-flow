@@ -44,6 +44,7 @@ export interface Prefs {
 export function buildSnapshot(input: {
   settings: AppSettings;
   transactions: Transaction[];
+  balances?: ReadonlyMap<number, number>;
   accounts: Account[];
   categories: Category[];
 }): HomeSnapshot {
@@ -75,14 +76,22 @@ export function buildSnapshot(input: {
     if (t.type === 'income') income += t.amount;
     else if (t.type === 'expense') expense += t.amount;
   }
-  const balMap = computeAccountBalances(accounts, transactions);
+  const balMap = input.balances ?? computeAccountBalances(accounts, transactions);
   const balances: Record<number, number> = {};
   for (const [k, v] of balMap) balances[k] = v;
 
-  const recent = [...transactions]
-    .sort((a, b) => (b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt - a.createdAt))
-    .slice(0, 30)
-    .map((t) => {
+  // A snapshot stores only 30 rows. Avoid copying and sorting the entire ledger.
+  const latest: Transaction[] = [];
+  const compare = (a: Transaction, b: Transaction) =>
+    b.date !== a.date ? (b.date > a.date ? 1 : -1) : b.createdAt - a.createdAt;
+  for (const tx of transactions) {
+    if (latest.length === 30 && compare(tx, latest[29]) >= 0) continue;
+    let i = latest.length;
+    while (i && compare(tx, latest[i - 1]) < 0) i--;
+    latest.splice(i, 0, tx);
+    if (latest.length > 30) latest.pop();
+  }
+  const recent = latest.map((t) => {
       const copy: Transaction = { ...t, description: (t.description || '').slice(0, 140) };
       delete copy.receiptImage;
       return copy;

@@ -79,7 +79,7 @@ export function HeroCard({
       aria-label={t('home.heroLabel')}
       data-hf-current-month={current ? '' : undefined}
       {...swipe.handlers}
-      className="rounded-[24px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 pt-3 select-none [touch-action:pan-y]"
+      className="rounded-[24px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 pb-3 pt-1 select-none [touch-action:pan-y]"
     >
       <div className="flex items-center justify-between gap-2 -me-2">
         <div className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -115,14 +115,14 @@ export function HeroCard({
             bg: 'bg-slate-50 dark:bg-slate-800/60',
           },
         ].map((x) => ({ ...x, text: m.money(x.v) }));
-        const fits = items.every((x) => x.text.length <= 9);
+        const fits = items.every((x) => m.compact(x.v).length <= 12);
         if (fits) {
           return (
-            <div className="mt-4 grid grid-cols-3 gap-2" aria-label={t('common.thisMonth')}>
+            <div className="mt-1 grid grid-cols-3 gap-2" aria-label={t('common.thisMonth')}>
               {items.map((x) => (
-                <div key={x.k} className={`min-w-0 rounded-2xl px-2.5 py-2 ${x.bg}`}>
+                <div key={x.k} className={`min-w-0 rounded-2xl px-1 text-center py-2 ${x.bg}`}>
                   <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">{t(`common.${x.k}`)}</div>
-                  <Amount className={`block text-[15px] font-bold ${x.c}`}>{x.text}</Amount>
+                  <Amount className={`block text-[clamp(11px,3.25vw,15px)] font-bold ${x.c}`}>{x.text.length > 9 ? m.compact(x.v) : x.text}</Amount>
                 </div>
               ))}
             </div>

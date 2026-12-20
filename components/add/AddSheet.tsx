@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db, getReceipt } from '@/lib/db';
-import { addDays, localDate, localTime } from '@/lib/date';
+import { localDate, localTime } from '@/lib/date';
 import { useLang, useT } from '@/lib/i18n';
 import { compressReceiptImage } from '@/lib/smart-suggest';
 import { deleteTransactionWithUndo } from '@/lib/ui/delete-actions';
@@ -56,7 +56,7 @@ export interface AddSheetProps {
   defaultType?: TransactionType | 'udhaar';
   startInBulk?: boolean;
   /** Open pre-filled (e.g. long-press on a quick-repeat chip). Ignored in edit mode. */
-  prefill?: { title: string; amount: number; categoryId?: number; accountId?: number; type?: TransactionType };
+  prefill?: { note?: string; title: string; amount: number; categoryId?: number; accountId?: number; type?: TransactionType };
 }
 
 type View = 'main' | 'allCats' | 'newCat' | 'account' | 'fromAccount' | 'toAccount' | 'bulk' | 'voice';
@@ -122,7 +122,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       mode: (prefill?.type ?? defaultType ?? recent ?? 'expense') as AddMode,
       expr: prefill && prefill.amount > 0 ? String(prefill.amount) : '',
       title: prefill?.title ?? '',
-      note: '',
+      note: prefill?.note ?? '',
       categoryId: prefill?.categoryId as number | undefined,
       accountId,
       toAccountId,
@@ -134,8 +134,9 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   const [mode, setMode] = useState<AddMode>(init.mode);
   const [expr, setExpr] = useState(init.expr);
-  const [amountError, setAmountError] = useState(false);
+  const [amountError, setAmountError] = useState(prefill?.amount === 0);
   const [title, setTitle] = useState(init.title);
+  const [typingNote, setTypingNote] = useState(false);
   const [note, setNote] = useState(init.note);
   // The "Name" field only appears when the entry already has its own name (edit / pre-filled),
   // otherwise the name is the category's and the note holds the details.
@@ -224,11 +225,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   // the grid shows parents only; a selected sub highlights its parent and shows the sub chips
   const selectedRoot = rootOf(selectedCat, categories);
   const subs = useMemo(() => childrenOf(selectedRoot?.id, categories), [selectedRoot?.id, categories]);
-  const top = useMemo(() => {
-    const list = ranked.slice(0, 8);
-    if (selectedRoot && !list.some((c) => c.id === selectedRoot.id)) list[list.length - 1] = selectedRoot;
-    return list;
-  }, [ranked, selectedRoot]);
+  const top = ranked;
 
   const amount = evaluateExpression(expr);
   const accountsById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
@@ -288,6 +285,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     const amt = evaluateExpression(expr);
     if (!(amt > 0)) {
       haptic('error');
+      goStep(1);
       setAmountError(true);
       toast(t('add.needAmount'));
       return;
@@ -450,22 +448,17 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [view, step, onKey]);
 
-  /** Tap on a category: a parent with sub-categories shows its subs first, anything else goes to details. */
-  const pickCategory = (c: Category, direct = false) => {
+  const pickCategory = (c: Category) => {
     haptic('select');
-    const hasSubs = c.parentId == null && childrenOf(c.id, categories).length > 0;
     setCategoryId(c.id);
-    if (view !== 'main') setView('main');
-    if (!direct && hasSubs && c.id !== selectedCat?.id) {
-      if (step !== 2) goStep(2);
-      return;
-    }
-    goStep(3);
+    setView('main');
+    setAmountError(!(amount > 0));
+    goStep(amount > 0 ? 3 : 1);
   };
 
   /** Long-press on a category: add at once (power users), when there is an amount. */
   const longPickCategory = (c: Category) => {
-    if (isEdit || !(amount > 0)) return pickCategory(c, true);
+    if (isEdit || !(amount > 0)) return pickCategory(c);
     haptic('select');
     setCategoryId(c.id);
     void submit(c);
@@ -479,25 +472,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   const onDateTap = () => {
     haptic('select');
-    if (dw === 'today') {
-      setDate(addDays(today, -1));
-      return;
+    const input = dateRef.current;
+    if (input?.showPicker) {
+      try { input.showPicker(); return; } catch { /* inline fallback */ }
     }
-    if (dw === 'yesterday') {
-      const el = dateRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-      try {
-        if (el?.showPicker) {
-          el.showPicker();
-          return;
-        }
-      } catch {
-        /* not allowed here: show the visible field */
-      }
-      setDatePickOpen(true);
-      return;
-    }
-    setDate(today);
-    setDatePickOpen(false);
+    setDatePickOpen(true);
   };
 
   const onReceiptFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -582,7 +561,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         categories={categories}
         kind={kind}
         selectedId={categoryId}
-        onPick={(c) => pickCategory(c, true)}
+        onPick={(c) => pickCategory(c)}
         onBack={backToMain}
         onNew={(name) => {
           setNewCatName(name);
@@ -601,7 +580,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         onBack={backToMain}
         onCreated={(c) => {
           setCreated((list) => [...list, c]);
-          pickCategory(c, true);
+          pickCategory(c);
         }}
       />
     );
@@ -642,7 +621,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   if (sub) {
     return (
-      <Sheet open onClose={backToMain} ariaLabel={sheetLabel}>
+      <Sheet size="screen" open onClose={backToMain} ariaLabel={sheetLabel}>
         {sub}
       </Sheet>
     );
@@ -758,6 +737,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         </div>
         <div className="mt-2 min-w-0" aria-live="polite" data-testid="add-amount">
           {amountText}
+          {amountError && <p role="alert" className="text-sm text-rose-600">{t('add.needAmount')}</p>}
         </div>
         {memory && (
           <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-slate-400">
@@ -892,7 +872,12 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         </div>
         {datePicker}
         {hasCategory && categoryRow}
-        {quick.length > 0 && (
+        {hasCategory && <input aria-label={t('add.note')} maxLength={500} placeholder={t('add.note')} value={note}
+          onChange={e => setNote(e.target.value)} onFocus={() => setTypingNote(true)}
+          onBlur={() => setTypingNote(false)} enterKeyHint="done"
+          onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.currentTarget.blur(); primary(); } }}
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-base" />}
+        {!note && !selectedCat && quick.length > 0 && (
           <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5" aria-label={t('add.quickTitle')} role="group">
             {quick.map((q) => (
               <QuickChip key={`${q.title}|${q.amount}`} item={q} label={money(q.amount)} onTap={(x) => void onQuickTap(x)} onLong={onQuickLong} />
@@ -901,7 +886,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         )}
       </div>
     );
-    footer = (
+    footer = typingNote ? null : (
       <>
         {/* switch to voice right above the keypad, where the thumb already is */}
         {!isEdit && (
@@ -936,7 +921,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         <CategoryGrid
           top={top}
           total={ranked.length}
-          selectedId={selectedCat?.id}
+          selectedId={selectedRoot?.id}
           onPick={(c) => pickCategory(c)}
           onLong={longPickCategory}
           onMore={() => setView('allCats')}
@@ -945,7 +930,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             setNewCatParent(undefined);
             setView('newCat');
           }}
-        >
+        />
+      </div>
+    );
+  } else {
+    body = (
+      <div className="space-y-3 pt-1">
+        {hasCategory && categoryRow}
           {selectedRoot && subs.length > 0 && (
             <SubChips
               parent={selectedRoot}
@@ -959,13 +950,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               }}
             />
           )}
-        </CategoryGrid>
-      </div>
-    );
-  } else {
-    body = (
-      <div className="space-y-3 pt-1">
-        {hasCategory && categoryRow}
         {mode === 'transfer' && (
           <TransferCards
             from={account}
@@ -1088,6 +1072,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.note')}</span>
           <textarea
+            enterKeyHint="done"
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={2}
@@ -1129,14 +1115,14 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   return (
     <Sheet
-      open
+      open size="screen"
       // back button / swipe down / backdrop: one step back (3 -> 2 -> 1), then close
       onClose={() => (steps.length > 1 ? setSteps((st) => st.slice(0, -1)) : onClose())}
       ariaLabel={sheetLabel}
       pinned={pinned}
       footer={footer}
     >
-      {body}
+      <React.Fragment key={step}>{body}</React.Fragment>
     </Sheet>
   );
 }

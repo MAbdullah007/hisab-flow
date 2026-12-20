@@ -18,8 +18,9 @@ import { toastError } from '@/lib/ui/toast';
 import type { HomePreview } from '@/lib/use-app-data';
 import { BudgetRings } from './BudgetRings';
 import { EmptyState } from './EmptyState';
+import { CashCalendar } from './CashCalendar';
 import { HeroCard } from './HeroCard';
-import { compareTxDesc, groupByDay } from './helpers';
+import { compareTxDesc, type DayGroup } from './helpers';
 import { QuickRepeatChips } from './QuickRepeatChips';
 import { SmartCards } from './SmartCards';
 
@@ -43,8 +44,25 @@ export function HomeView({
   const current = month === localMonth();
 
   const groups = useMemo(() => {
-    const list = data.transactions.filter((tx) => tx.date.startsWith(month)).sort(compareTxDesc);
-    const all = groupByDay(list);
+    // Keep exact daily totals, but only rank rows that could appear on Home.
+    const days = new Map<string, DayGroup>();
+    for (const tx of data.transactions) {
+      if (!tx.date.startsWith(month)) continue;
+      let day = days.get(tx.date);
+      if (!day) {
+        day = { date: tx.date, expense: 0, income: 0, items: [] };
+        days.set(tx.date, day);
+      }
+      if (tx.type === 'expense') day.expense += tx.amount;
+      if (tx.type === 'income') day.income += tx.amount;
+      const items = day.items;
+      if (items.length === RECENT_ROWS && compareTxDesc(tx, items[RECENT_ROWS - 1]) >= 0) continue;
+      let i = items.length;
+      while (i && compareTxDesc(tx, items[i - 1]) < 0) i--;
+      items.splice(i, 0, tx);
+      if (items.length > RECENT_ROWS) items.pop();
+    }
+    const all = Array.from(days.values()).sort((a, b) => b.date.localeCompare(a.date));
     const out = [];
     let rows = 0;
     for (const g of all) {
@@ -80,6 +98,7 @@ export function HomeView({
         <span className="text-[15px] font-bold tracking-tight text-slate-800 dark:text-slate-100" dir="ltr">
           HisabFlow
         </span>
+        <CashCalendar data={data} month={month} onChange={setMonth} />
         <LangSwitch className="md:hidden -me-2" compact />
       </header>
 

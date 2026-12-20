@@ -5,6 +5,7 @@
 // The text box ALWAYS works (unsupported / blocked / denied / no speech / offline), with identical parsing.
 // The mic is released on close, tab hide and unmount.
 
+import { useShell } from '@/components/shell/shell-context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowRightLeft, Calendar, Check, CircleHelp, FolderPlus, ListPlus, Mic, MicOff, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
@@ -249,6 +250,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+  const { openAdd } = useShell();
   const aliveRef = useRef(true);
   const dataRef = useRef(data);
   useEffect(() => {
@@ -285,6 +287,19 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
         console.warn('[HisabFlow] parse failed', err);
         p = { transcript: s, intents: [{ kind: 'unknown', message: '' }] };
       }
+      const only = p.intents.length === 1 ? p.intents[0] : null;
+      if (only?.kind === 'unknown' && /^[\p{L}\p{M} ]{1,80}$/u.test(s)) {
+        openAdd({ defaultDate: localDate(), prefill: { title: '', note: s, amount: 0, type: 'expense' } });
+        return;
+      }
+      const entry = only?.kind === 'add' && only.entries.length === 1 ? only.entries[0] : null;
+      if (entry && !entry.amount && !entry.foreignAmount && !entry.newCategory && entry.type !== 'transfer') {
+        openAdd({ defaultDate: entry.date || localDate(), prefill: {
+          amount: 0, type: entry.type, categoryId: entry.categoryId, accountId: entry.accountId,
+          title: entry.title, note: entry.note || s,
+        } });
+        return;
+      }
       setPlan(p);
       setIntents(p.intents);
       setStash({});
@@ -292,7 +307,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
       setPhase('review');
       setCountdown(autoSaveable(p.intents) ? 3 : null);
     },
-    [ctx]
+    [ctx, openAdd]
   );
 
   const parseText = useCallback(
