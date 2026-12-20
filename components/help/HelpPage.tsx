@@ -9,11 +9,14 @@ import { ShareCard } from './ShareCard';
 type Illo = 'tap' | 'chips' | 'bulk' | 'swipe' | 'mic' | 'type' | 'chat' | 'bell' | 'calendar' | 'ticks' | 'repeat' | 'file' | 'restore' | 'sheet' | 'lock' | 'reset' | 'share';
 
 const GROUPS: { id: string; cards: { id: string; illo: Illo }[] }[] = [
-  { id: 'likhna', cards: [{ id: 'add2tap', illo: 'tap' }, { id: 'quick', illo: 'chips' }, { id: 'bulk', illo: 'bulk' }, { id: 'edit', illo: 'swipe' }] },
+  { id: 'likhna', cards: [{ id: 'add2tap', illo: 'tap' }, { id: 'fast', illo: 'tap' }, { id: 'scan', illo: 'file' }, { id: 'quick', illo: 'chips' }, { id: 'bulk', illo: 'bulk' }, { id: 'edit', illo: 'swipe' }] },
+  { id: 'find', cards: [{ id: 'calendar', illo: 'calendar' }, { id: 'find', illo: 'type' }, { id: 'cash', illo: 'sheet' }, { id: 'charts', illo: 'chips' }] },
+  { id: 'plan', cards: [{ id: 'account', illo: 'repeat' }, { id: 'budget', illo: 'chips' }, { id: 'goals', illo: 'ticks' }, { id: 'event', illo: 'calendar' }] },
+  { id: 'setup', cards: [{ id: 'customize', illo: 'tap' }, { id: 'books', illo: 'sheet' }, { id: 'trash', illo: 'restore' }] },
   { id: 'voice', cards: [{ id: 'voice', illo: 'mic' }, { id: 'voiceNoMic', illo: 'type' }] },
   { id: 'udhaar', cards: [{ id: 'udhaarAdd', illo: 'chat' }, { id: 'udhaarRemind', illo: 'bell' }] },
   { id: 'bills', cards: [{ id: 'bills', illo: 'calendar' }, { id: 'committee', illo: 'ticks' }, { id: 'regular', illo: 'repeat' }] },
-  { id: 'backup', cards: [{ id: 'backup', illo: 'file' }, { id: 'restore', illo: 'restore' }, { id: 'excel', illo: 'sheet' }] },
+  { id: 'backup', cards: [{ id: 'backup', illo: 'file' }, { id: 'restore', illo: 'restore' }, { id: 'excel', illo: 'sheet' }, { id: 'reports', illo: 'file' }] },
   { id: 'pin', cards: [{ id: 'pin', illo: 'lock' }, { id: 'pinForgot', illo: 'reset' }] },
   { id: 'share', cards: [{ id: 'share', illo: 'share' }] },
 ];
@@ -199,7 +202,7 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
                     onClick={() => setOpen(isOpen ? null : c.id)}
                     className="flex min-h-16 w-full items-center gap-3 p-3 text-start"
                   >
-                    <Illustration kind={c.illo} />
+                    {isOpen && <Illustration kind={c.illo} />}
                     <span className="min-w-0 flex-1 font-semibold text-slate-900 dark:text-slate-100">{t(`more.hq_${c.id}`)}</span>
                     <ChevronDown className={`h-5 w-5 shrink-0 text-slate-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} strokeWidth={1.75} aria-hidden="true" />
                   </button>

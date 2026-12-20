@@ -3,7 +3,7 @@
 // Multi-select mode UI: a top bar ("3 selected", Select all, close) and a bottom action bar
 // (Delete, Category, Account, Date, Duplicate). Used by Home and History.
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CopyPlus, Layers, Shapes, Trash2, Wallet, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { useT } from '@/lib/i18n';
@@ -12,36 +12,7 @@ import { AccountPickerSheet, CategoryPickerSheet, DatePickerSheet } from './Pick
 import { bulkDelete, bulkDuplicate, bulkPatch } from './tx-actions';
 import { useBackHandler } from '@/lib/ui/use-back';
 
-export function useSelection() {
-  const [ids, setIds] = useState<Set<number>>(() => new Set());
-  const start = useCallback((tx: Transaction) => {
-    if (tx.id == null) return;
-    setIds(new Set([tx.id]));
-  }, []);
-  const toggle = useCallback((tx: Transaction) => {
-    if (tx.id == null) return;
-    const id = tx.id;
-    setIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-  const setMany = useCallback((list: Transaction[], on: boolean) => {
-    setIds((prev) => {
-      const next = new Set(prev);
-      for (const t of list) {
-        if (t.id == null) continue;
-        if (on) next.add(t.id);
-        else next.delete(t.id);
-      }
-      return next;
-    });
-  }, []);
-  const clear = useCallback(() => setIds(new Set()), []);
-  return { ids, selecting: ids.size > 0, start, toggle, setMany, clear };
-}
+export { useSelection } from './useSelection';
 
 type Picker = null | 'category' | 'account' | 'date';
 
@@ -106,7 +77,7 @@ export function BulkBar({
   return (
     <>
       <div
-        className="fixed inset-x-0 top-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800"
+        className="fixed inset-x-0 top-0 z-40 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-3xl mx-auto h-14 px-2 flex items-center gap-1">

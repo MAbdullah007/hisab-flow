@@ -47,7 +47,7 @@ export function Sheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<Element | null>(null);
   const dragStart = useRef<number | null>(null);
-  const [dragY, setDragY] = useState(0);
+  const dragY = useRef(0);
   const [kbInset, setKbInset] = useState(0);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -124,19 +124,29 @@ export function Sheet({
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (dragStart.current == null) return;
-    setDragY(Math.max(0, e.clientY - dragStart.current));
+    dragY.current = Math.max(0, e.clientY - dragStart.current);
+    const panel = panelRef.current;
+    if (panel) {
+      panel.style.transition = 'none';
+      panel.style.transform = 'translate3d(0,' + dragY.current + 'px,0)';
+    }
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
     if (dragStart.current == null) return;
     dragStart.current = null;
-    if (dragY > 90) onClose();
-    setDragY(0);
+    const close = dragY.current > 90 && e.type !== 'pointercancel';
+    dragY.current = 0;
+    if (panelRef.current) {
+      panelRef.current.style.transition = '';
+      panelRef.current.style.transform = '';
+    }
+    if (close) onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" role="presentation">
       <div
-        className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px] motion-safe:animate-[hf-fade_150ms_ease-out]"
+        className="absolute inset-0 bg-slate-950/45 motion-safe:animate-[hf-fade_150ms_ease-out]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -147,15 +157,13 @@ export function Sheet({
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : ariaLabel}
         className={`relative w-full md:max-w-lg flex flex-col bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100
-          rounded-t-[28px] md:rounded-[28px] shadow-2xl overscroll-contain
-          motion-safe:animate-[hf-sheet-up_200ms_cubic-bezier(0.2,0.8,0.2,1)] ${className}`}
+          rounded-t-[28px] md:rounded-[28px] shadow-lg transition-transform duration-150 overscroll-contain
+          ${size === 'screen' ? '' : 'motion-safe:animate-[hf-sheet-up_140ms_cubic-bezier(0.2,0.8,0.2,1)]'} ${className}`}
         style={{
           maxHeight: `calc(${size === 'screen' ? 100 : 92}dvh - ${kbInset}px)`,
           height: size !== 'auto' ? `calc(${size === 'screen' ? 100 : 92}dvh - ${kbInset}px)` : undefined,
           paddingTop: size === 'screen' ? 'env(safe-area-inset-top)' : undefined,
           marginBottom: kbInset,
-          transform: dragY ? `translateY(${dragY}px)` : undefined,
-          transition: dragY ? 'none' : 'transform 160ms ease-out',
           paddingBottom: footer ? undefined : 'env(safe-area-inset-bottom)',
         }}
       >

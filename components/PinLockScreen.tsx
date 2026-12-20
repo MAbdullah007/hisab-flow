@@ -113,7 +113,7 @@ export function PinLockScreen({
         {Array.from({ length }, (_, i) => (
           <div
             key={i}
-            className={`w-4 h-4 rounded-full transition-all ${
+            className={`w-4 h-4 rounded-full transition-colors duration-100 ${
               i < pin.length
                 ? error
                   ? 'bg-rose-500 scale-110'
@@ -131,7 +131,7 @@ export function PinLockScreen({
             type="button"
             disabled={lockedFor > 0}
             onClick={() => handleDigit(d)}
-            className="h-16 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-2xl font-medium transition disabled:opacity-40"
+            className="h-16 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-2xl font-medium transition-transform duration-100 disabled:opacity-40"
           >
             {d}
           </button>
@@ -141,7 +141,7 @@ export function PinLockScreen({
           type="button"
           disabled={lockedFor > 0}
           onClick={() => handleDigit('0')}
-          className="h-16 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-2xl font-medium transition disabled:opacity-40"
+          className="h-16 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-2xl font-medium transition-transform duration-100 disabled:opacity-40"
         >
           0
         </button>

@@ -2,7 +2,7 @@
 // Each UI area owns ONE strings file in lib/i18n/strings/ so agents never edit the same file.
 // Usage in components:  const t = useT();  t('add.saveButton')  /  t('home.todaySpent', { amount: 'Rs 50' })
 
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { common } from './strings/common';
 import { add } from './strings/add';
 import { home } from './strings/home';
@@ -75,5 +75,5 @@ export function useLang(): Lang {
 
 export function useT() {
   const lang = useLang();
-  return (key: string, vars?: Record<string, string | number>) => translate(key, vars, lang);
+  return useCallback((key: string, vars?: Record<string, string | number>) => translate(key, vars, lang), [lang]);
 }

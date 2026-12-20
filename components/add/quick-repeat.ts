@@ -19,6 +19,7 @@ export interface QuickRepeat {
 
 const WINDOW_DAYS = 60;
 const MIN_ENTRIES = 5;
+const byRevision = new WeakMap<Transaction[], { day: string; items: QuickRepeat[] }>();
 
 /**
  * Top `limit` repeated entries (same title + amount, used 2+ times) in the last 60 days,
@@ -32,18 +33,29 @@ export function getQuickRepeats(
 ): QuickRepeat[] {
   if (transactions.length < MIN_ENTRIES) return [];
   const today = localDate();
+  if (type !== 'transfer') {
+    const cached = byRevision.get(transactions);
+    if (cached?.day === today) {
+      return (type ? cached.items.filter(item => item.type === type) : cached.items).slice(0, limit);
+    }
+  }
   const from = addDays(today, -WINDOW_DAYS);
   const todayMs = parseLocalDate(today).getTime();
   const groups = new Map<string, QuickRepeat & { count: number; score: number; last: number }>();
 
+  const weights = new Map<string, number>();
   for (const tx of transactions) {
     if (tx.date < from || tx.date > today) continue;
-    if (type ? tx.type !== type : tx.type === 'transfer') continue;
+    if ((type === 'transfer') !== (tx.type === 'transfer')) continue;
     const title = tx.title?.trim();
     if (!title || !(tx.amount > 0)) continue;
     const key = `${tx.type}|${title.toLowerCase()}|${tx.amount}`;
-    const daysAgo = Math.max(0, Math.round((todayMs - parseLocalDate(tx.date).getTime()) / 86400000));
-    const weight = 1 / (1 + daysAgo / 14); // recent repeats count more
+    let weight = weights.get(tx.date);
+    if (weight == null) {
+      const daysAgo = Math.max(0, Math.round((todayMs - parseLocalDate(tx.date).getTime()) / 86400000));
+      weight = 1 / (1 + daysAgo / 14);
+      weights.set(tx.date, weight);
+    }
     const g = groups.get(key);
     if (!g) {
       groups.set(key, {
@@ -69,11 +81,12 @@ export function getQuickRepeats(
     }
   }
 
-  return Array.from(groups.values())
+  const items = Array.from(groups.values())
     .filter((g) => g.count >= 2)
     .sort((a, b) => b.score - a.score || b.last - a.last)
-    .slice(0, limit)
     .map(({ title, amount, categoryId, accountId, type: tp }) => ({ title, amount, categoryId, accountId, type: tp }));
+  if (type !== 'transfer') byRevision.set(transactions, {day: today, items});
+  return (type ? items.filter(item => item.type === type) : items).slice(0,limit);
 }
 
 /** Save a quick-repeat item for `today` (YYYY-MM-DD) and show "Likh diya" with Undo. Never throws. */

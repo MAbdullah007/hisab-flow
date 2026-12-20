@@ -36,6 +36,7 @@ export const CategoryTile = memo(function CategoryTile({
     <button
       type="button"
       {...lp}
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 84px' }}
       aria-pressed={selected}
       className={`flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 active:scale-[0.97] ${
         selected
@@ -194,7 +195,9 @@ export function CategoryPicker({
     () => rootsOf(categories, kind).map((root) => ({ root, subs: childrenOf(root.id, categories) })),
     [categories, kind]
   );
-  const k = normalizeName(q);
+  const deferred = React.useDeferredValue(q);
+  const { shown, exact, k } = useMemo(() => {
+  const k = normalizeName(deferred);
   const matches = (c: Category) => {
     const shown = displayName(c, lang).toLowerCase();
     return shown.includes(k) || c.name.toLowerCase().includes(k);
@@ -212,6 +215,8 @@ export function CategoryPicker({
         normalizeName(g.root.name) === k ||
         g.subs.some((c) => normalizeName(displayName(c, lang)) === k || normalizeName(c.name) === k)
     );
+  return { shown, exact, k };
+  }, [groups, lang, deferred]);
 
   return (
     <div>
@@ -232,11 +237,11 @@ export function CategoryPicker({
           className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 ps-10 pe-3 text-[15px] placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
         />
       </label>
-      <ul className="space-y-1">
+      <ul className="space-y-1" inert={deferred !== q}>
         {shown.map(({ root, subs }) => {
           const on = root.id === selectedId;
           return (
-            <li key={root.id}>
+            <li key={root.id} style={{contentVisibility:'auto', containIntrinsicSize: 'auto 96px'}}>
               <button
                 type="button"
                 onClick={() => onPick(root)}
@@ -285,7 +290,7 @@ export function CategoryPicker({
         })}
       </ul>
       {k && shown.length === 0 && <p className="py-3 text-center text-[13px] text-slate-500 dark:text-slate-400">{t('add.noMatch')}</p>}
-      {q.trim() && !exact && (
+      {q === deferred && q.trim() && !exact && (
         <button
           type="button"
           onClick={() => onNew(q.trim())}

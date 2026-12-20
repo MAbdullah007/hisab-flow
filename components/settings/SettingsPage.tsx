@@ -34,7 +34,7 @@ export function LanguagePicker({ big = false, onPick }: { big?: boolean; onPick?
               setLang(l.id);
               onPick?.(l.id);
             }}
-            className={`rounded-2xl border font-semibold transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-500 ${
+            className={`rounded-2xl border font-semibold transition-transform duration-100 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-500 ${
               big ? 'min-h-16 px-5 text-lg' : 'min-h-11 px-2 text-sm'
             } ${
               on

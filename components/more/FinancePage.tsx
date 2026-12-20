@@ -1,5 +1,6 @@
 'use client';
 
+import { Target, CalendarDays, Repeat2, Plus } from 'lucide-react';
 import { DateField } from '@/components/ui/DateField';
 import { useMemo, useState } from 'react';
 import type { AppData } from '@/lib/app-data';
@@ -61,21 +62,34 @@ export function FinancePage({data,onBack}: {data: AppData; onBack: () => void}) 
   }
   const btn = 'min-h-11 rounded-xl px-3 text-sm font-semibold bg-slate-100 dark:bg-slate-800';
   const primary = 'w-full min-h-12 bg-emerald-700 text-white font-semibold rounded-xl';
-  return <div className="space-y-3 pb-6">
+  const planIcons = {goals: Target, events: CalendarDays, subscriptions: Repeat2};
+  const Icon = planIcons[kind];
+  const addLabel = t('more.create_'+kind);
+  const newPlan = () => setDraft({id:crypto.randomUUID(), name:'',kind,amount:0,saved:0,start:today,end:today,yearly:false});
+  const addButton = <button className={primary+' flex items-center justify-center gap-2 px-2'}
+    onClick={newPlan}><Plus size={18}/>{addLabel}</button>;
+  return <div className="space-y-4 pb-6">
     <PageHeader title={t('more.planning')} subtitle={t('more.planHint')} onBack={onBack} />
-    <Card className="space-y-2 p-4 text-sm">
-      <div className="font-semibold">{displayDate(current)}</div>
-      {[[t('common.income'),totals.income],[t('common.expense'),totals.now],[t('more.lastOut'),totals.prev],
-        [t('more.netFlow'),totals.income-totals.now]].map(([label,value]) =>
-        <div key={label} className="flex justify-between gap-2"><span>{label}</span><b dir="ltr">{m(Number(value))}</b></div>)}
-    </Card>
-    <div className="flex flex-wrap gap-1">
-      {modes.map(k=><button key={k} disabled={busy} aria-pressed={kind===k}
-        className={btn + ' flex-1 aria-pressed:bg-emerald-700 aria-pressed:text-white'}
-        onClick={()=>{setKind(k);setDraft(null);}}>{t('more.'+k)}</button>)}
-    </div>
-    {kind === 'events' && <p className={smallCls+' '+mutedCls}>{t('more.tagHint')}</p>}
-    {kind === 'subscriptions' && <div className="text-sm">{t('more.monthCost')} {m(annual/12)} · {t('more.yearCost')} {m(annual)}</div>}
+    {!draft && <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1">
+      {modes.map(k=>{
+        const ModeIcon = planIcons[k];
+        return <button key={k} disabled={busy} aria-pressed={kind===k}
+          className="min-w-0 flex flex-col items-center justify-center gap-1.5 rounded-xl px-0.5 py-3 text-[12px] min-[390px]:text-[13px] font-semibold leading-tight aria-pressed:bg-emerald-700 aria-pressed:text-white"
+          onClick={()=>setKind(k)}><ModeIcon size={19}/><span className="max-w-full [overflow-wrap:anywhere]">{t('more.tab_'+k)}</span></button>;
+      })}
+    </div>}
+    {!draft && !grouped.length && <Card className="px-4 py-5 text-center">
+      <span className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"><Icon size={25}/></span>
+      <h2 className="mt-3 text-lg font-bold">{t('more.'+kind)}</h2>
+      <p className={'mx-auto mb-4 mt-1 max-w-sm text-sm leading-6 '+mutedCls}>{t('more.guide_'+kind)}</p>
+      {addButton}
+    </Card>}
+    {kind === 'events' && (draft || grouped.length>0) && <p className={smallCls+' '+mutedCls}>{t('more.tagHint')}</p>}
+    {kind === 'subscriptions' && !draft && grouped.length>0 && <Card className="grid grid-cols-2 gap-2 p-3 text-sm">
+      <div>{t('more.monthCost')}<b className="block break-words" dir="ltr">{m(annual/12)}</b></div>
+      <div>{t('more.yearCost')}<b className="block break-words" dir="ltr">{m(annual)}</b></div>
+    </Card>}
+    {draft && <h2 className="font-semibold">{plans.some(p=>p.id===draft.id)?t('common.edit')+' · '+t('more.'+kind):addLabel}</h2>}
     {draft ? <form className="space-y-3" onSubmit={e=>{
       e.preventDefault();
       const form = new FormData(e.currentTarget);
@@ -92,7 +106,7 @@ export function FinancePage({data,onBack}: {data: AppData; onBack: () => void}) 
       <label className="block">{t(kind==='goals'?'more.goalAmount':kind==='events'?'more.eventCap':'more.amount')}
         <input className={inputCls} type="number" step=".01" min=".01" required name="amount" defaultValue={draft.amount||''}/></label>
       {kind==='goals' && <label className="block">{t('more.setAside')}<input name="saved" type="number" min="0" step=".01" className={inputCls} defaultValue={draft.saved}/></label>}
-      {kind==='events' && <div className="grid grid-cols-2 gap-2">
+      {kind==='events' && <div className="grid gap-2 min-[400px]:grid-cols-2">
         <label>{t('more.startDay')}<DateField  name="start" required className={inputCls} defaultValue={draft.start}/></label>
         <label>{t('more.endDay')}<DateField  name="end" required className={inputCls} defaultValue={draft.end}/></label>
       </div>}
@@ -100,7 +114,7 @@ export function FinancePage({data,onBack}: {data: AppData; onBack: () => void}) 
       <button disabled={busy} className={primary}>{t('common.save')}</button>
       <button type="button" className={btn} onClick={()=>setDraft(null)}>{t('common.cancel')}</button>
     </form> : <>
-      <button className={primary} onClick={()=>setDraft({id:crypto.randomUUID(),name:'',kind,amount:0,saved:0,start:today,end:today,yearly:false})}>+ {t('common.add')}</button>
+      {grouped.length>0 && addButton}
       {grouped.map(p=>{
         const n = kind==='events' ? eventTotals.get(p.id)??0 : p.saved;
         return <Card key={p.id} className="space-y-2 p-4">
@@ -118,5 +132,11 @@ export function FinancePage({data,onBack}: {data: AppData; onBack: () => void}) 
         </Card>;
       })}
     </>}
-  </div>;
+    {!draft && <details className="rounded-2xl border border-slate-200 dark:border-slate-700 px-4 text-sm">
+      <summary className="cursor-pointer py-4 font-semibold">{t('more.netFlow')} · <bdi>{m(totals.income-totals.now)}</bdi></summary>
+      <p className={mutedCls}>{displayDate(current)}</p>
+      {[[t('common.income'),totals.income],[t('common.expense'),totals.now],[t('more.lastOut'),totals.prev]].map(([label,value]) =>
+        <div key={label} className="flex flex-wrap justify-between gap-1 py-2"><span>{label}</span><b dir="ltr">{m(Number(value))}</b></div>)}
+    </details>}
+      </div>;
 }

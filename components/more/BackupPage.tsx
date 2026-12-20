@@ -111,7 +111,7 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
               key={id}
               type="button"
               onClick={() => setPreset(id)}
-              className={`h-8 rounded-full px-3 text-[12px] font-semibold transition ${
+              className={`h-8 rounded-full px-3 text-[12px] font-semibold transition-colors duration-100 ${
                 preset === id
                   ? 'bg-emerald-600 text-white'
                   : 'bg-slate-100 text-slate-700 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'

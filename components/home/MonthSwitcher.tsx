@@ -3,7 +3,7 @@
 // ‹ Dec 2026 › with a month/year picker sheet on tap. Shared by Home and History.
 
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
 import { localMonth } from '@/lib/date';
 import { useLang, useT } from '@/lib/i18n';
@@ -51,7 +51,7 @@ function MonthSheet({ open, onClose, value, onPick }: { open: boolean; onClose: 
               disabled={future}
               onClick={() => onPick(ym)}
               aria-pressed={active}
-              className={`h-12 rounded-2xl text-[15px] font-semibold transition active:scale-95 disabled:opacity-35
+              className={`h-12 rounded-2xl text-[15px] font-semibold transition-transform duration-100 active:scale-95 disabled:opacity-35
                 ${active ? 'bg-emerald-600 text-white' : ym === now ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800'}`}
             >
               {monthName(i, lang)}
@@ -76,12 +76,14 @@ export function MonthSwitcher({
   value,
   onChange,
   compact,
+  onCalendar,
   dense,
 }: {
   value: string;
   onChange: (ym: string) => void;
   compact?: boolean;
   /** small inline version (inside the Home summary card) */
+  onCalendar?: () => void;
   dense?: boolean;
 }) {
   const t = useT();
@@ -100,11 +102,11 @@ export function MonthSwitcher({
       </button>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        aria-label={t('home.pickMonth')}
+        onClick={onCalendar ?? (() => setOpen(true))}
+        aria-label={onCalendar ? t("add.calendar") : t("home.pickMonth")}
         className={`${dense ? 'h-10 px-1 text-[13px] text-slate-600 dark:text-slate-300' : `h-11 px-2 ${compact ? 'text-[15px]' : 'text-[16px]'}`} rounded-xl font-semibold tracking-tight whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-900`}
       >
-        {monthLabel(value, lang, true)}
+        {onCalendar && <CalendarDays size={15} className="inline me-1 text-emerald-600" />}{monthLabel(value, lang, true)}
       </button>
       <button
         type="button"

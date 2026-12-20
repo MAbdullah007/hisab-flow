@@ -65,14 +65,14 @@ export function CategoryPickerSheet({
   return (
     <Sheet open={open} onClose={onClose} title={title} size="full">
       {categories.length > 12 && (
-        <div className="relative mb-3">
+        <div className="relative mb-3 mt-1">
           <input
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t('home.searchCategory')}
             aria-label={t('home.searchCategory')}
-            className="h-11 w-full rounded-2xl bg-slate-100 ps-4 pe-10 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-slate-800"
+            className="h-11 w-full rounded-2xl bg-slate-100 ps-4 pe-10 text-[15px] outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-slate-800"
           />
           {q && (
             <button
@@ -121,7 +121,7 @@ export function CategoryPickerSheet({
                         >
                           <DynamicIcon name={root.icon} className="h-3.5 w-3.5" />
                         </span>
-                        <span className="truncate">{displayName(root, lang)}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{displayName(root, lang)}</span>
                         {subs.length > 0 && <span className="text-[11px] font-normal text-slate-400">({subs.length})</span>}
                       </button>
                       {subs.length > 0 && !query && (
@@ -136,7 +136,7 @@ export function CategoryPickerSheet({
                       )}
                     </div>
                     {!isCollapsed && (
-                      <div className="grid grid-cols-3 min-[380px]:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2">
                         {tiles.map((c, idx) => (
                           <button
                             key={c.id ?? idx}
@@ -152,7 +152,7 @@ export function CategoryPickerSheet({
                             >
                               <DynamicIcon name={c.icon} className="h-4 w-4" />
                             </span>
-                            <span className="line-clamp-2 text-[12px] font-medium leading-tight">
+                            <span className="[overflow-wrap:anywhere] text-[13px] font-medium leading-tight">
                               {idx === 0 && subs.length > 0 ? t('home.allOf', { name: displayName(c, lang) }) : displayName(c, lang)}
                             </span>
                           </button>

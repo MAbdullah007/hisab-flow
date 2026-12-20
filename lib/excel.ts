@@ -72,7 +72,10 @@ function openingBefore(all: Transaction[], range?: DateRange): number {
 function withRunningBalance(transactions: Transaction[], opening = 0) {
   // Sort oldest -> newest so running balance flows forward naturally, then return with cashIn / cashOut / balance.
   const asc = [...transactions].sort((a, b) =>
-    a.date !== b.date ? a.date.localeCompare(b.date) : (a.time || '').localeCompare(b.time || '')
+    a.date.localeCompare(b.date) ||
+    (a.time || '').localeCompare(b.time || '') ||
+    (a.createdAt ?? 0) - (b.createdAt ?? 0) ||
+    (a.id ?? 0) - (b.id ?? 0)
   );
   let bal = opening;
   return asc.map((tx) => {
@@ -94,7 +97,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
 
   const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
-  const liveBalances = computeAccountBalances(accounts, transactions);
+  const liveBalances = computeAccountBalances(accounts, allTransactions);
 
   // 1. Monthly Summary Sheet
   const monthlyMap = new Map<string, { income: number; expense: number; count: number }>();
@@ -157,7 +160,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
     Type: tx.type.toUpperCase(),
     Description: tx.title,
     Notes: tx.description || '',
-    Category: tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer',
+    Category: tx.type === 'transfer' ? 'Transfer' : catMap.get(tx.categoryId) || 'Other',
     Account: accMap.get(tx.accountId) || 'Cash',
     'To Account': tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
     [`Cash In (${currency})`]: cashIn || '',
@@ -175,6 +178,21 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   }));
 
   const wb = XLSX.utils.book_new();
+  const opening = openingBefore(allTransactions, range);
+  const cashIn = ledgers.reduce((sum, row) => sum + row.cashIn, 0);
+  const cashOut = ledgers.reduce((sum, row) => sum + row.cashOut, 0);
+  const overview = XLSX.utils.aoa_to_sheet([
+    ['HisabFlow · Cash report', currency],
+    ['From', range?.from ? displayDate(range.from) : 'Start'],
+    ['Through', range?.to ? displayDate(range.to) : 'All entries'],
+    ['Entries', ledgers.length],
+    ['Opening balance', opening],
+    ['Cash In', cashIn],
+    ['Cash Out', cashOut],
+    ['Closing balance', opening + cashIn - cashOut],
+  ]);
+  overview['!cols'] = [{wch: 32}, {wch: 24}];
+  XLSX.utils.book_append_sheet(wb, overview, 'Overview');
 
   const wsMonthly = XLSX.utils.json_to_sheet(
     monthlyRows.length ? monthlyRows : [{ Info: 'No transactions yet' }]
@@ -194,18 +212,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
     txRows.length ? txRows : [{ Info: 'No transactions yet' }]
   );
   wsTx['!cols'] = [
-    { wch: 12 },
-    { wch: 8 },
-    { wch: 10 },
-    { wch: 28 },
-    { wch: 26 },
-    { wch: 20 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
+    ...[17, 10, 14, 32, 42, 32, 20, 20, 21, 21, 21, 21].map(wch => ({ wch })),
   ];
   if (wsTx['!ref']) wsTx['!autofilter'] = { ref: wsTx['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
@@ -216,10 +223,22 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
 
   const today = displayDate(localDate());
+  for (const [sheet, columns, start] of [
+    [overview, [1], 4], [wsMonthly, [1,2,3], 1], [wsCat, [3], 1],
+    [wsTx, [8,9,10,11], 1], [wsAcc, [2,3], 1],
+  ] as const) {
+    sheet['!rows'] = [{hpt: 24}];
+    sheet['!margins'] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+    const end = XLSX.utils.decode_range(sheet['!ref'] ?? 'A1').e.r;
+    for (let r = start; r <= end; r++) for (const c of columns) {
+      const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+      if (cell?.t === 'n') cell.z = '#,##0.00;[Red](#,##0.00);0.00';
+    }
+  }
   XLSX.writeFile(wb, `hisabflow-report${rangeTag(range) || `-${today}`}.xlsx`);
 }
 
-export async function exportToCSV(range?: DateRange) {
+export async function exportToCSV(range?: DateRange, currency = 'Rs') {
   const XLSX = await loadXLSX();
   const [allTransactions, categories, accounts] = await Promise.all([
     db.transactions.orderBy('date').reverse().toArray(),
@@ -235,21 +254,21 @@ export async function exportToCSV(range?: DateRange) {
   const rows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: displayDate(tx.date),
     Time: tx.time || '12:00',
-    Type: tx.type,
+    Type: tx.type.toUpperCase(),
     Description: tx.title,
     Notes: tx.description || '',
-    Category: tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer',
+    Category: tx.type === 'transfer' ? 'Transfer' : catMap.get(tx.categoryId) || 'Other',
     Account: accMap.get(tx.accountId) || 'Cash',
-    ToAccount: tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
-    CashIn: cashIn || '',
-    CashOut: cashOut || '',
-    Balance: balance,
-    Amount: tx.amount,
+    'To Account': tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
+    [`Cash In (${currency})`]: cashIn || '',
+    [`Cash Out (${currency})`]: cashOut || '',
+    [`Balance (${currency})`]: balance,
+    [`Amount (${currency})`]: tx.amount,
   }));
 
   const ws = XLSX.utils.json_to_sheet(rows);
   const csv = XLSX.utils.sheet_to_csv(ws);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
   const today = displayDate(localDate());
   downloadBlob(blob, `hisabflow-google-sheets${rangeTag(range) || `-${today}`}.csv`);
 }
@@ -279,7 +298,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
     totalOut += r.cashOut;
   }
   const net = opening + totalIn - totalOut;
-  const fmt = (n: number) => `${n < 0 ? '-' : ''}${currency} ${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
+  const fmt = (n: number) => `${n < 0 ? '-' : ''}${escHtml(currency)} ${Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
   const periodLabel = range?.from || range?.to ? `${range.from ? displayDate(range.from) : 'Start'} to ${displayDate(range.to || localDate())}` : 'All entries';
 
   const rowsHtml = ledgers.length
@@ -287,13 +306,13 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
         .slice()
         .reverse()
         .map(({ tx, cashIn, cashOut, balance }) => {
-          const cat = tx.categoryId ? catMap.get(tx.categoryId) || 'Other' : 'Transfer';
+          const cat = tx.type === 'transfer' ? 'Transfer' : catMap.get(tx.categoryId) || 'Other';
           const acc = accMap.get(tx.accountId) || 'Cash';
           return `<tr>
-            <td>${escHtml(displayDate(tx.date))}</td>
+            <td>${escHtml(displayDate(tx.date))}<div class="sub">${escHtml(tx.time || '12:00')}</div></td>
             <td><strong>${escHtml(tx.title)}</strong>${tx.description ? `<div class="sub">${escHtml(tx.description)}</div>` : ''}</td>
             <td>${escHtml(cat)}</td>
-            <td>${escHtml(acc)}</td>
+            <td>${escHtml(acc)}${tx.type === 'transfer' ? `<div class="sub">→ ${escHtml(accMap.get(tx.toAccountId) || '—')} · ${fmt(tx.amount)}</div>` : ''}</td>
             <td class="num in">${cashIn ? fmt(cashIn) : '–'}</td>
             <td class="num out">${cashOut ? fmt(cashOut) : '–'}</td>
             <td class="num bal">${fmt(balance)}</td>
@@ -318,18 +337,28 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   td{padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
   th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   .sub{font-size:11px;color:#64748b;margin-top:2px} .empty{text-align:center;color:#64748b;padding:24px}
-  @media print{.btn{display:none} body{margin:10px}}
+  .ledger{overflow:auto} tr:nth-child(even){background:#f8fafc}
+  td:not(.num){overflow-wrap:anywhere;min-width:7em}td:nth-child(2){min-width:12em}
+  .card{border-top:3px solid #047857;overflow-wrap:anywhere}
+  @page{size:A4 landscape;margin:12mm}
+  @media print{.btn{display:none} body{margin:0} .ledger{overflow:visible}
+    thead{display:table-header-group}tr,.cards{break-inside:avoid}
+    table{font-size:9pt}th,td{padding:5pt} .val{font-size:12pt}
+    .cards{grid-template-columns:repeat(4,1fr)}
+    td:not(.num){min-width:0}td:first-child{white-space:nowrap}
+    th.num,td.num{white-space:normal;overflow-wrap:anywhere}
+  }
 </style></head><body>
 <div class="top"><div><h1>HisabFlow — Cash Report</h1><div class="period">Period: ${escHtml(periodLabel)} · ${ledgers.length} entries</div></div>
 <button class="btn" onclick="window.print()">Print / Save PDF</button></div>
 <div class="cards">
-  ${opening ? `<div class="card"><div class="lbl">Opening balance</div><div class="val">${fmt(opening)}</div></div>` : ''}
+  <div class="card"><div class="lbl">Opening balance</div><div class="val">${fmt(opening)}</div></div>
   <div class="card"><div class="lbl">Cash In</div><div class="val in">${fmt(totalIn)}</div></div>
   <div class="card"><div class="lbl">Cash Out</div><div class="val out">${fmt(totalOut)}</div></div>
   <div class="card"><div class="lbl">Balance</div><div class="val">${fmt(net)}</div></div>
 </div>
-<table><thead><tr><th>Date</th><th>Item</th><th>Category</th><th>Account</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Balance</th></tr></thead>
-<tbody>${rowsHtml}</tbody></table></body></html>`;
+<div class="ledger"><table><thead><tr><th>Date</th><th>Item</th><th>Category</th><th>Account</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Balance</th></tr></thead>
+<tbody>${rowsHtml}</tbody></table></div></body></html>`;
 
   if (w && !w.closed) {
     w.document.open();
@@ -500,7 +529,22 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
       accByName.set(accName.toLowerCase(), acc);
     }
 
+    let toAccountId: number | undefined;
+    if (type === 'transfer') {
+      const dest = String(pickField(row, ['to account', 'toaccount']) ?? '').trim();
+      if (dest && dest.toLowerCase() !== accName.toLowerCase()) {
+        const existing = accByName.get(dest.toLowerCase());
+        if (existing) toAccountId = existing.id;
+        else {
+          const target: Account = {name: dest, type: 'cash', openingBalance: 0, includeInNetWorth: true, icon: 'Wallet', color: '#3b82f6'};
+          toAccountId = await db.accounts.add(target);
+          accByName.set(dest.toLowerCase(), {...target, id: toAccountId});
+        }
+      }
+    }
+
     toInsert.push({
+      toAccountId,
       type,
       amount: amountNum,
       title,

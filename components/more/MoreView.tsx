@@ -57,7 +57,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   const shell = useShell();
   const [page, setPage] = useState<MorePage>(initialPage);
   const [helpFocus, setHelpFocus] = useState<'share' | undefined>(undefined);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(true);
   // follow the shell when it deep-links into a page (smart cards), without an effect
   const [lastInitial, setLastInitial] = useState(initialPage);
   if (initialPage !== lastInitial) {
@@ -228,16 +228,17 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   return (
     <div>
       <div className="pb-3">
+        <button type="button" onClick={() => go('help')} className="float-end inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><LifeBuoy size={17}/>{t('more.helpTitle')}</button>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t('more.hubTitle')}</h1>
         <p className={`${smallCls} ${mutedCls}`}>{t('more.hubSub')}</p>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {top.map((tile) => (
+        {top.filter(tile => tile.id !== 'help').map((tile) => (
           <button
             key={tile.id}
             type="button"
             onClick={() => go(tile.id)}
-            className="flex min-h-[8.5rem] flex-col rounded-[22px] border border-slate-200 bg-white p-4 text-start transition active:scale-[0.98] hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+            className="flex min-h-[8.5rem] flex-col rounded-[22px] border border-slate-200 bg-white p-4 text-start transition-transform duration-100 active:scale-[0.98] hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
           >
             <span className="flex items-center justify-between">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">{tile.icon}</span>

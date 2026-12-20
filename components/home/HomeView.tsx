@@ -4,9 +4,11 @@
 // → quick-repeat chips → recent days (one-time swipe nudge) → budget rings.
 // No controls in the hard-to-reach top corners: search lives in History's bottom bar.
 
+import { monthData } from './month-data';
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
-import { BulkBar, useSelection } from '@/components/history/BulkBar';
+import dynamic from 'next/dynamic';
+import { useSelection } from '@/components/history/useSelection';
 import { DayList } from '@/components/history/DayList';
 import { LangSwitch } from '@/components/shell/LangSwitch';
 import { useShell } from '@/components/shell/shell-context';
@@ -26,6 +28,7 @@ import { compareTxDesc, type DayGroup } from './helpers';
 import { QuickRepeatChips } from './QuickRepeatChips';
 import { SmartCards } from './SmartCards';
 
+const BulkBar = dynamic(() => import('@/components/history/BulkBar').then(m => m.BulkBar));
 const RECENT_DAYS = 3;
 const RECENT_ROWS = 20;
 
@@ -41,6 +44,7 @@ export function HomeView({
 }) {
   const t = useT();
   const shell = useShell();
+  const [calendar, setCalendar] = useState(false);
   const [month, setMonth] = useState(localMonth);
   const selection = useSelection();
   const current = month === localMonth();
@@ -48,8 +52,7 @@ export function HomeView({
   const groups = useMemo(() => {
     // Keep exact daily totals, but only rank rows that could appear on Home.
     const days = new Map<string, DayGroup>();
-    for (const tx of data.transactions) {
-      if (!tx.date.startsWith(month)) continue;
+    for (const tx of monthData(data.transactions,month).items) {
       let day = days.get(tx.date);
       if (!day) {
         day = { date: tx.date, expense: 0, income: 0, items: [] };
@@ -103,7 +106,7 @@ export function HomeView({
         <div className="ms-auto flex items-center">
           <button data-testid="open-ledger" className="grid size-11 place-items-center" aria-label={t('common.navHistory')} onClick={() => shell.openHistory()}><Search size={20} /></button>
         </div>
-        <CashCalendar data={data} month={month} onChange={setMonth} />
+        <CashCalendar empty={noEntries} open={calendar} setOpen={setCalendar} data={data} month={month} onChange={setMonth} />
         <LangSwitch className="md:hidden -me-2" compact />
       </header>
 
@@ -112,7 +115,7 @@ export function HomeView({
         <EmptyState />
       ) : (
         <>
-          <HeroCard data={data} preview={preview} month={month} onMonthChange={setMonth} onToggleHidden={() => void toggleHidden()} />
+          <HeroCard onCalendar={() => setCalendar(true)} data={data} preview={preview} month={month} onMonthChange={setMonth} onToggleHidden={() => void toggleHidden()} />
           {current && !data.settings.hideSmart && <SmartCards data={data} />}
           {current && !data.settings.hideQuick && <QuickRepeatChips data={data} />}
 

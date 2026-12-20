@@ -2,6 +2,7 @@
 
 // Top 3 budgets by % used, as small rings. Only renders when budgets exist.
 
+import { monthData } from './month-data';
 import React, { useMemo } from 'react';
 import { useShell } from '@/components/shell/shell-context';
 import type { AppData } from '@/lib/app-data';
@@ -38,13 +39,7 @@ export function BudgetRings({ data, month }: { data: AppData; month: string }) {
 
   const rows = useMemo(() => {
     if (!data.budgets.length) return [];
-    const spentByCat = new Map<number, number>();
-    let total = 0;
-    for (const tx of data.transactions) {
-      if (tx.type !== 'expense' || !tx.date.startsWith(month)) continue;
-      total += tx.amount;
-      if (tx.categoryId != null) spentByCat.set(tx.categoryId, (spentByCat.get(tx.categoryId) ?? 0) + tx.amount);
-    }
+    const { byCategory: spentByCat, expense: total } = monthData(data.transactions, month);
     return data.budgets
       .filter((b) => b.amount > 0)
       .map((b) => {

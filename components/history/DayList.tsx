@@ -10,7 +10,7 @@ import { Amount, dayTitle, haptic, useMoney, type DayGroup } from '@/components/
 import { TxRow } from '@/components/home/TxRow';
 import type { AppData } from '@/lib/app-data';
 import { localDate } from '@/lib/date';
-import { useLang, useT } from '@/lib/i18n';
+import { useLang, translate } from '@/lib/i18n';
 import type { Account, Category, Transaction } from '@/lib/types';
 import { deleteOne, duplicateToToday } from './tx-actions';
 import { confirmSheet } from '@/lib/ui/confirm';
@@ -36,8 +36,9 @@ const markNudgeSeen = () => {
   }
 };
 
-export function DayList({
+function DayListImpl({
   groups,
+  visibleRows = Infinity,
   data,
   selection,
   stickyTop = '0px',
@@ -46,6 +47,7 @@ export function DayList({
   nudgeFirst = false,
 }: {
   groups: DayGroup[];
+  visibleRows?: number;
   data: AppData;
   selection: Selection;
   /** CSS length for the sticky day header offset */
@@ -56,8 +58,8 @@ export function DayList({
   /** play the one-time swipe nudge on the first row */
   nudgeFirst?: boolean;
 }) {
-  const t = useT();
   const lang = useLang();
+  const t = useCallback((key: string, vars?: Record<string, string | number>) => translate(key, vars, lang), [lang]);
   const shell = useShell();
   const m = useMoney(data.settings);
   const today = localDate();
@@ -113,6 +115,22 @@ export function DayList({
     },
     [ready, settings, selecting, toggle, start]
   );
+  const [removing, setRemoving] = useState<Set<number>>(() => new Set());
+  // Hide a confirmed deletion immediately, and bring it back if the write fails.
+  useEffect(() => {
+    if (!removing.size) return;
+    // A rapid Undo can coalesce the removal and restoration into a single live query.
+    const visible = new Set(groups.flatMap(g => g.items.map(tx => tx.id)));
+    if ([...removing].some(id => !visible.has(id))) {
+      const timer = setTimeout(() => setRemoving(prev => new Set([...prev].filter(id => visible.has(id)))), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [groups, removing]);
+  useEffect(() => {
+    if (!removing.size) return;
+    const timer = setTimeout(() => setRemoving(new Set()), 1200);
+    return () => clearTimeout(timer);
+  }, [removing]);
   const onSwipeDelete = useCallback(
     (tx: Transaction) => {
       if (!ready) return;
@@ -125,7 +143,14 @@ export function DayList({
           confirmLabel: t('common.delete'),
           tone: 'danger',
         });
-        if (ok) await deleteOne(tx);
+        if (!ok || tx.id == null) return;
+        const id = tx.id;
+        setRemoving(prev => new Set(prev).add(id));
+        if (!await deleteOne(tx)) setRemoving(prev => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
       })();
     },
     [ready, settings, t, m]
@@ -155,6 +180,15 @@ export function DayList({
     [t]
   );
 
+  const offsets = useMemo(() => {
+    let index = 0;
+    const starts = [];
+    for (const group of groups) {
+      starts.push(index);
+      index += group.items.length;
+    }
+    return starts;
+  }, [groups]);
   return (
     <div className="flex flex-col gap-3">
       {groups.map((g, gi) => {
@@ -166,10 +200,10 @@ export function DayList({
             aria-label={dayTitle(g.date, lang, t, today)}
           >
             <div
-              className="sticky z-10 flex items-center gap-2 px-4 h-10 rounded-t-[22px] bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800"
+              className="sticky z-10 flex flex-wrap items-center gap-x-2 px-3 min-h-10 rounded-t-[22px] bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800"
               style={{ top: stickyTop }}
             >
-              <h3 data-hf-day="" className="flex-1 text-[13px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+              <h3 data-hf-day="" className="grow text-[13px] font-semibold text-slate-600 dark:text-slate-300 truncate">
                 {dayTitle(g.date, lang, t, today)}
               </h3>
               {selecting ? (
@@ -182,7 +216,7 @@ export function DayList({
                   {allOn ? t('home.selectNone') : t('home.selectDay')}
                 </button>
               ) : (
-                <span className="text-[13px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <span className="text-[13px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2">
                   {g.income > 0 && (
                     <Amount className="text-emerald-600 dark:text-emerald-400 font-medium">+{m.money(g.income)}</Amount>
                   )}
@@ -206,7 +240,8 @@ export function DayList({
               </p>
             )}
             <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-b-[22px] overflow-hidden">
-              {g.items.map((tx, ti) => {
+              {g.items.slice(0, Math.max(0, visibleRows - offsets[gi])).map((tx, ti) => {
+                if (tx.id != null && removing.has(tx.id)) return null;
                 return (
                   <div key={tx.id ?? `${tx.createdAt}-${tx.title}`}>
                     <TxRow
@@ -235,3 +270,5 @@ export function DayList({
     </div>
   );
 }
+
+export const DayList = React.memo(DayListImpl);

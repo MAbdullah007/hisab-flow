@@ -50,3 +50,12 @@ html:not([data-hf-snap]) .hf-boot-ret { display: none; }
 
 html.oled { --color-slate-950: #000; --color-slate-900: #090909; background: #000; }
 html.oled body { background: #000; }
+
+@layer base {
+  button, a, [role="button"], summary, select { touch-action: manipulation; }
+}
+.hf-today { font-size: clamp(28px, 10cqi, 38px); }
+.hf-total { white-space: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  button, [role="dialog"] { transition-duration: 0s; }
+}

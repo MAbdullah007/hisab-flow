@@ -95,7 +95,7 @@ export function CalendarHeatmap({
               onClick={() => onPickDay(d)}
               aria-label={`${i + 1}: ${m.money(v)}${over ? ' · ' + t('home.overDaily') : ''}`}
               aria-pressed={selectedDay === d}
-              className={`relative aspect-square min-h-[40px] rounded-xl flex items-center justify-center text-[13px] font-semibold tabular-nums transition active:scale-95 disabled:opacity-40
+              className={`relative aspect-square min-h-[40px] rounded-xl flex items-center justify-center text-[13px] font-semibold tabular-nums transition-transform duration-100 active:scale-95 disabled:opacity-40
                 ${shade(v)} ${selectedDay === d ? 'ring-2 ring-slate-900 dark:ring-white' : d === today ? 'ring-1 ring-emerald-500' : ''}`}
             >
               {i + 1}

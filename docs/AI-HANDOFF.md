@@ -122,8 +122,10 @@ docs/                  v7-spec.md, progress.md, this file
 - An Add sheet patch (sticky amount, hide keypad on text focus). This was later **replaced** by Claude's 3-step Add sheet, which solves the same problems.
 
 ### ChatGPT
+- Home keeps exact monthly amounts side by side. Tap totals to expand. Month summaries share a revision-scoped cache. History pages long days and defers search. Report export formatting updated for CSV, XLSX and PDF/print.
 - Home search opens full History and Cashbook. Budgets replaces History in the bottom bar. More includes Planning and Receipt & SMS. Settings includes personal display, local cashbooks and recovery.
 - DB v5 adds a 30-day trash store. Each extra book uses its own IndexedDB name, snapshot, voice keywords and draft. Back up each individually. No server sync or analytics.
+- Home month opens Calendar. Entry order is under Settings. History search has a Filters sheet. Cashbook shows balance after each entry. Receipt & SMS and Planning have guided layouts. See docs/performance-audit.md.
 - Category favourites, recent prices, calculator, entry order, session drafts, voice keywords, duplicates, save-and-continue, tag reports and no-spend days.
 
 - Full-screen manual entry with optional early note, date picker, category-first recovery, and optional subcategories in Details. Voice drafts missing an amount open the keypad.

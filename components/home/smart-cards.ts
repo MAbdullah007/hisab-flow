@@ -1,6 +1,7 @@
 // Decides which smart cards Home shows (max 2 cards + the slim udhaar row, most urgent first, hidden for today when dismissed).
 // Pure: no DB writes here.
 
+import { monthData } from './month-data';
 import type { AppData } from '@/lib/app-data';
 import { localDate, localMonth } from '@/lib/date';
 import type { Bill, Committee } from '@/lib/types';
@@ -115,17 +116,11 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
 
   // 4. Salary-day plan: on the 1st, or the day a big income (>= 50% of last month's income) is logged
   const lastMonth = shiftMonth(month, -1);
-  let lastIncome = 0;
-  let todayIncome = 0;
-  let monthExpense = 0;
-  let monthIncome = 0;
-  for (const t of txs) {
-    if (t.type === 'income') {
-      if (t.date.startsWith(lastMonth)) lastIncome += t.amount;
-      if (t.date === today) todayIncome = Math.max(todayIncome, t.amount);
-      if (t.date.startsWith(month)) monthIncome += t.amount;
-    } else if (t.type === 'expense' && t.date.startsWith(month)) monthExpense += t.amount;
-  }
+  const previous = monthData(txs,lastMonth);
+  const current = monthData(txs,month);
+  const lastIncome = previous.income;
+  const todayIncome = current.largestIncome.get(today) ?? 0;
+  const { expense: monthExpense, income: monthIncome } = current;
   const bigIncomeToday = todayIncome > 0 && lastIncome > 0 && todayIncome >= lastIncome * 0.5;
   if ((day === 1 && txs.length > 0) || bigIncomeToday) {
     const billsLeft = data.bills
@@ -163,16 +158,7 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
   // 6. Month summary: last day of the month (this month) and the 1st (last month)
   if (day === dim || day === 1) {
     const sm = day === 1 ? lastMonth : month;
-    let expense = 0;
-    let income = 0;
-    const byCat = new Map<number, number>();
-    for (const t of txs) {
-      if (!t.date.startsWith(sm)) continue;
-      if (t.type === 'expense') {
-        expense += t.amount;
-        if (t.categoryId != null) byCat.set(t.categoryId, (byCat.get(t.categoryId) ?? 0) + t.amount);
-      } else if (t.type === 'income') income += t.amount;
-    }
+    const { expense, income, byCategory: byCat } = monthData(txs,sm);
     if (expense > 0) {
       let topId: number | undefined;
       let topAmt = 0;
@@ -191,13 +177,8 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
 
   // 7. Spending spike vs last month (gentle insight, lowest priority)
   if (day >= 7 && monthExpense > 0) {
-    const cur = new Map<number, number>();
-    const prev = new Map<number, number>();
-    for (const t of txs) {
-      if (t.type !== 'expense' || t.categoryId == null) continue;
-      if (t.date.startsWith(month)) cur.set(t.categoryId, (cur.get(t.categoryId) ?? 0) + t.amount);
-      else if (t.date.startsWith(lastMonth)) prev.set(t.categoryId, (prev.get(t.categoryId) ?? 0) + t.amount);
-    }
+    const cur = current.byCategory;
+    const prev = previous.byCategory;
     let best: { id: number; pct: number; amount: number } | null = null;
     for (const [id, amt] of cur) {
       const p = prev.get(id) ?? 0;

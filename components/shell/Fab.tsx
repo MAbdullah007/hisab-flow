@@ -4,6 +4,7 @@
 
 import React, { useRef } from 'react';
 import { Mic, Plus } from 'lucide-react';
+import { warmAdd } from './externals';
 import { Tip } from '@/components/ui/Tip';
 import { useT } from '@/lib/i18n';
 
@@ -39,6 +40,7 @@ export function Fab({
         aria-label={t('home.fabLabel')}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
+          warmAdd();
           fired.current = false;
           clear();
           // keep receiving pointerup even when the voice sheet opens on top of the FAB
@@ -69,9 +71,9 @@ export function Fab({
           }
           onTap();
         }}
-        className="relative w-14 h-14 rounded-[20px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/30
+        className="relative w-14 h-14 rounded-[20px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20
           flex items-center justify-center select-none [-webkit-touch-callout:none] [touch-action:manipulation]
-          active:scale-95 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+          active:scale-95 transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
       >
         <Plus className="w-7 h-7" strokeWidth={2} />
         <span

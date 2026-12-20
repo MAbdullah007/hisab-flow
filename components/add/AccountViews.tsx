@@ -71,7 +71,7 @@ export function AccountPicker({
   );
 }
 
-function AccountCard({
+const AccountCard = React.memo(function AccountCard({
   label,
   account,
   balance,
@@ -108,7 +108,7 @@ function AccountCard({
       </Num>
     </button>
   );
-}
+});
 
 export function TransferCards({
   from,

@@ -6,6 +6,7 @@
 import dynamic from 'next/dynamic';
 
 const loadAdd = () => import('@/components/add/AddSheet');
+export const warmAdd = () => { void loadAdd().catch(() => {}); };
 const loadVoice = () => import('@/components/voice/VoiceSheet');
 const loadStats = () => import('@/components/stats/StatsView');
 const loadMore = () => import('@/components/more/MoreView');
@@ -32,8 +33,7 @@ export const MoreView = dynamic(() => loadMore().then((m) => m.MoreView), { load
 export function preloadExternals(): void {
   void loadAdd().catch(() => {});
   void loadVoice().catch(() => {});
-  void loadStats().catch(() => {});
-  void loadMore().catch(() => {});
+  // Charts and More stay split until requested. The service worker caches them for offline use.
 }
 
 export { getQuickRepeats, saveQuickRepeat } from '@/components/add/quick-repeat';

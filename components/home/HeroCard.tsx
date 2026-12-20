@@ -5,9 +5,11 @@
 //   swipe the card left/right = next/previous month (small ‹ › arrows stay next to the month label),
 //   tap the big amount = hide/show amounts (tiny eye hint next to it).
 
+import { monthData } from './month-data';
 import React, { useMemo } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
+import { formatNumber } from '@/lib/format';
 import { localDate, localMonth } from '@/lib/date';
 import { useT } from '@/lib/i18n';
 import { useSwipeX } from '@/lib/ui/swipe';
@@ -19,16 +21,19 @@ export function HeroCard({
   data,
   preview,
   month,
+  onCalendar,
   onMonthChange,
   onToggleHidden,
 }: {
   data: AppData;
   preview: HomePreview | null;
   month: string;
+  onCalendar: () => void;
   onMonthChange: (ym: string) => void;
   onToggleHidden: () => void;
 }) {
   const t = useT();
+  const [expanded, setExpanded] = React.useState(false);
   const m = useMoney(data.settings);
   const now = localMonth();
   const current = month === now;
@@ -45,20 +50,8 @@ export function HeroCard({
     if (!data.ready && preview && current) {
       return { today: preview.todayExpense, expense: preview.monthExpense, income: preview.monthIncome };
     }
-    const today = localDate();
-    let todaySpend = 0;
-    let expense = 0;
-    let income = 0;
-    const spendDays = new Set<string>();
-    for (const tx of data.transactions) {
-      if (!tx.date.startsWith(month)) continue;
-      if (tx.type === 'expense') {
-        expense += tx.amount;
-        spendDays.add(tx.date);
-        if (tx.date === today) todaySpend += tx.amount;
-      } else if (tx.type === 'income') income += tx.amount;
-    }
-    return { today: todaySpend, expense, income, spendDays: spendDays.size };
+    const { expense, income, byDay } = monthData(data.transactions, month);
+    return { today: byDay.get(localDate()) ?? 0, expense, income, spendDays: byDay.size };
   }, [data.ready, data.transactions, preview, current, month]);
 
   const budget = data.budgets.find((b) => b.categoryId === null)?.amount ?? 0;
@@ -72,20 +65,20 @@ export function HeroCard({
   const projected = current && day >= 5 && enoughData && stats.expense > 0 ? Math.round((stats.expense / day) * dim) : 0;
 
   const big = current ? stats.today : stats.expense;
-  const bigText = Math.abs(big) >= 1e6 ? m.compact(big) : m.money(big);
+  const bigText = m.money(big);
 
   return (
     <section
       aria-label={t('home.heroLabel')}
       data-hf-current-month={current ? '' : undefined}
       {...swipe.handlers}
-      className="rounded-[24px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 pb-3 pt-1 select-none [touch-action:pan-y]"
+      className="[container-type:inline-size] rounded-[24px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 pb-3 pt-1 select-none [touch-action:pan-y]"
     >
       <div className="flex items-center justify-between gap-2 -me-2">
         <div className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate">
           {current ? t('home.todaySpent') : t('home.monthSpent')}
         </div>
-        <MonthSwitcher value={month} onChange={onMonthChange} dense />
+        <MonthSwitcher onCalendar={onCalendar} value={month} onChange={onMonthChange} dense />
       </div>
       <button
         type="button"
@@ -96,55 +89,28 @@ export function HeroCard({
         data-hf-day=""
         className="-mt-1 max-w-full inline-flex items-center gap-2 rounded-xl text-start active:opacity-70 focus-visible:outline-2 focus-visible:outline-emerald-500"
       >
-        <Amount className="block text-[34px] min-[380px]:text-[38px] leading-tight font-bold tracking-tight text-slate-900 dark:text-white">
-          {bigText}
+        <Amount className="min-w-0 overflow-x-auto no-scrollbar block hf-today leading-tight font-bold tracking-tight text-slate-900 dark:text-white">
+          <span style={{fontSize: bigText.length > 11 ? "clamp(15px," + (129 / bigText.length) + "cqi,34px)" : undefined}}>{bigText}</span>
         </Amount>
         <EyeIcon className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" strokeWidth={1.75} aria-hidden="true" />
       </button>
 
-      {/* Income · Expense · Balance for the month: 3 boxes while the numbers fit, full-width rows when they are big */}
-      {(() => {
-        const bal = stats.income - stats.expense;
-        const items = [
-          { k: 'income', v: stats.income, c: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40' },
-          { k: 'expense', v: stats.expense, c: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50 dark:bg-rose-950/40' },
-          {
-            k: 'balance',
-            v: bal,
-            c: bal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white',
-            bg: 'bg-slate-50 dark:bg-slate-800/60',
-          },
-        ].map((x) => ({ ...x, text: m.money(x.v) }));
-        const fits = items.every((x) => m.compact(x.v).length <= 12);
-        if (fits) {
-          return (
-            <div className="mt-1 grid grid-cols-3 gap-2" aria-label={t('common.thisMonth')}>
-              {items.map((x) => (
-                <div key={x.k} className={`min-w-0 rounded-2xl px-1 text-center py-2 ${x.bg}`}>
-                  <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">{t(`common.${x.k}`)}</div>
-                  <Amount className={`block text-[clamp(11px,3.25vw,15px)] font-bold ${x.c}`}>{x.text.length > 9 ? m.compact(x.v) : x.text}</Amount>
-                </div>
-              ))}
-            </div>
-          );
-        }
-        return (
-          <div className="mt-4 divide-y divide-slate-200/70 dark:divide-slate-700/60 rounded-2xl bg-slate-50 dark:bg-slate-800/60" aria-label={t('common.thisMonth')}>
-            {items.map((x) => (
-              <div key={x.k} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <span className="flex items-center gap-2 text-[14px] font-medium text-slate-600 dark:text-slate-300">
-                  <span
-                    aria-hidden="true"
-                    className={`h-2.5 w-2.5 rounded-full ${x.k === 'income' ? 'bg-emerald-500' : x.k === 'expense' ? 'bg-rose-500' : 'bg-slate-400'}`}
-                  />
-                  {t(`common.${x.k}`)}
-                </span>
-                <Amount className={`text-[17px] font-bold tabular-nums ${x.c}`}>{x.text}</Amount>
-              </div>
-            ))}
-          </div>
-        );
-      })()}
+      {/* Show the currency once above. Never round different totals to the same lakh. */}
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} data-testid="totals" className={"mt-2 grid w-full gap-1 " + (expanded ? "grid-cols-1" : "grid-cols-3")} aria-label={[t('common.thisMonth'), t('common.income'),m.money(stats.income),t('common.expense'),m.money(stats.expense),t('common.balance'),m.money(stats.income-stats.expense)].join(' ')}>
+        {(['income','expense','balance'] as const).map(key => {
+          const n = key === 'balance' ? stats.income - stats.expense : stats[key];
+          const text = hidden ? '••••' : formatNumber(n,m.fmt);
+          const tone = key === 'income' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+            : key === 'expense' || n < 0 ? 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+            : 'bg-slate-100 dark:bg-slate-800';
+          return <span key={key} className={'min-w-0 rounded-xl py-2 text-center [container-type:inline-size] '+(expanded ? 'flex items-center justify-between px-3 ' : 'block ')+tone}>
+            <span className="block text-xs font-medium">{t('common.'+key)}</span>
+            <span dir="ltr" className="block hf-total mt-0.5 font-semibold tabular-nums"
+              style={{fontSize:'clamp(12px,'+(153/Math.max(text.length,1))+'cqi,16px)'}}
+              aria-label={m.money(n)}>{expanded ? m.money(n) : text}</span>
+          </span>;
+        })}
+      </button>
 
       {current && budget > 0 && data.ready && (
         <div

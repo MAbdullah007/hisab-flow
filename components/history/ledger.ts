@@ -2,9 +2,9 @@ import type { Transaction, Account } from '@/lib/types';
 import { addDays, localDate } from '@/lib/date';
 
 export const labels = {
-  en: { book:'Cashbook', receipt:'With receipt', note:'With note', desc:'Newest', asc:'Oldest', high:'Highest', low:'Lowest', hint:'Balance includes earlier entries, even when you filter the list.', in:'In', out:'Out', example:'Chai last month · 100 to 500' },
-  roman: { book:'Khata', receipt:'Raseed wali', note:'Note wali', desc:'Nayi pehle', asc:'Purani pehle', high:'Bari raqam', low:'Choti raqam', hint:'Har entry ke baad balance mein chhupi entries aur shuru ki raqam bhi hain.', in:'Aaya', out:'Gaya', example:'Chai pichle mahine · 100 se 500' },
-  ur: { book:'کھاتہ', receipt:'رسید والی', note:'نوٹ والی', desc:'نئی پہلے', asc:'پرانی پہلے', high:'زیادہ رقم', low:'کم رقم', hint:'ہر اندراج کے بعد بیلنس میں چھپے اندراجات اور ابتدائی رقم بھی شامل ہیں۔', in:'آمد', out:'خرچ', example:'چائے پچھلے مہینے · 100 سے 500' }
+  en: { book:'Cashbook', sort:'Sort by', after:'Balance after', receipt:'With receipt', note:'With note', desc:'Newest', asc:'Oldest', high:'Highest', low:'Lowest', hint:'Balance includes earlier entries, even when you filter the list.', in:'In', out:'Out', example:'Chai last month · 100 to 500' },
+  roman: { book:'Khata', sort:'Tarteeb', after:'Baqi raqam', receipt:'Raseed wali', note:'Note wali', desc:'Nayi pehle', asc:'Purani pehle', high:'Bari raqam', low:'Choti raqam', hint:'Har entry ke baad balance mein chhupi entries aur shuru ki raqam bhi hain.', in:'Aaya', out:'Gaya', example:'Chai pichle mahine · 100 se 500' },
+  ur: { book:'کھاتہ', sort:'ترتیب', after:'باقی رقم', receipt:'رسید والی', note:'نوٹ والی', desc:'نئی پہلے', asc:'پرانی پہلے', high:'زیادہ رقم', low:'کم رقم', hint:'ہر اندراج کے بعد بیلنس میں چھپے اندراجات اور ابتدائی رقم بھی شامل ہیں۔', in:'آمد', out:'خرچ', example:'چائے پچھلے مہینے · 100 سے 500' }
 };
 
 export type Order = 'desc' | 'asc' | 'high' | 'low';

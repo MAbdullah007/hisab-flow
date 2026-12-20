@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { displayDate } from '@/lib/date';
-import { books, activeBook, createBook, switchBook } from '@/lib/books';
+import { Calculator, LayoutGrid, Mic, Pencil } from 'lucide-react';
+import { bookSuffix, books, activeBook, createBook, switchBook } from '@/lib/books';
 import { db } from '@/lib/db';
 import { useT } from '@/lib/i18n';
 import type { AppData } from '@/lib/app-data';
@@ -12,6 +13,39 @@ import { confirmSheet } from '@/lib/ui/confirm';
 import { toastError } from '@/lib/ui/toast';
 import { Card, Toggle, updateSettings } from '@/components/more/ui';
 import { Sheet } from '@/components/ui/Sheet';
+
+const startModes = [
+  ['amount', Calculator], ['category', LayoutGrid], ['note', Pencil], ['voice', Mic],
+] as const;
+const prefKey = 'hisabflow:entry-options' + bookSuffix;
+
+function StartPreference() {
+  const t = useT();
+  const [first, setFirst] = useState(() => {
+    try {
+      const current = JSON.parse(localStorage.getItem(prefKey) || '{}').first;
+      return startModes.find(([id]) => id === current)?.[0] ?? 'amount';
+    } catch { return 'amount'; }
+  });
+  return <fieldset className="py-3">
+    <legend className="pt-3 font-medium">{t('add.firstField')}</legend>
+    <div className="grid grid-cols-2 gap-2">
+      {startModes.map(([id,Icon]) => <label key={id}
+        className="flex min-h-14 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-2 py-2 text-sm has-checked:border-emerald-600 has-checked:bg-emerald-50 dark:border-slate-700 dark:has-checked:bg-emerald-950">
+        <Icon size={17} className="shrink-0" aria-hidden="true"/>
+        <span className="min-w-0 flex-1">{t('add.first_' + id)}</span>
+        <input type="radio" name="entryStart" value={id} checked={first === id} className="size-4 shrink-0 accent-emerald-600"
+          onChange={() => {
+            try {
+              const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
+              localStorage.setItem(prefKey, JSON.stringify({ ...prefs, first: id }));
+              setFirst(id);
+            } catch { toastError(t('common.saveFailed')); }
+          }} />
+      </label>)}
+    </div>
+  </fieldset>;
+}
 
 export function Personal({data}:{data:AppData}) {
   const s = data.settings;
@@ -66,6 +100,7 @@ export function Personal({data}:{data:AppData}) {
       </label>
       {s.avatar && <button className="size-11" aria-label={t('common.delete')} onClick={async()=>{if(await confirmSheet({title:t('common.delete')+'?',tone:'danger'}))patch({avatar:''});}}>×</button>}
     </div>
+    <StartPreference />
     {(['greeting','compactHome','hideSmart','hideQuick','hideRings'] as const).map(k =>
       <Toggle key={k} label={t('home.'+k)} checked={!!s[k]} onChange={v=>patch({[k]:v})} />)}
     <Toggle label={t('home.dailyCheck')} checked={!!s.dailyCheck} onChange={v=>patch({dailyCheck:v?'20:00':''})}/>

@@ -232,7 +232,7 @@ export function SmartCards({ data }: { data: AppData }) {
             type="button"
             disabled={busy === c.id}
             onClick={() => void act(c.id, action!.run)}
-            className={`self-start h-10 px-4 rounded-2xl text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition disabled:opacity-60
+            className={`self-start h-10 px-4 rounded-2xl text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform duration-100 disabled:opacity-60
               ${tone === 'red' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'}`}
           >
             {ActIcon && <ActIcon className="w-4 h-4" strokeWidth={1.75} />}

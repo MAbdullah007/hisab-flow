@@ -108,6 +108,8 @@ function TxRowImpl({
     }
   };
 
+  useEffect(() => () => clearTimer(), []);
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -200,7 +202,7 @@ function TxRowImpl({
   const color = isTransfer ? '#64748b' : category?.color || '#64748b';
 
   return (
-    <div className="relative overflow-hidden" data-tx-row={tx.id}>
+    <div className="relative overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_62px]" data-tx-row={tx.id}>
       {/* left swipe: Edit + Delete buttons sit behind the row's right edge */}
       {dx < 0 && (
         <div className="absolute inset-y-0 right-0 flex" style={{ width: ACTIONS_W }}>

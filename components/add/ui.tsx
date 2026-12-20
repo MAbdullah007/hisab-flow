@@ -208,7 +208,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       }`}
     >
       <span
-        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all duration-150 ${checked ? 'start-[1.375rem]' : 'start-0.5'}`}
+        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow motion-safe:transition-[inset-inline-start] duration-150 ${checked ? 'start-[1.375rem]' : 'start-0.5'}`}
       />
     </button>
   );

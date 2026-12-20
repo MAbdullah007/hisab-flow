@@ -45,7 +45,10 @@ function TabSkeleton() {
 }
 
 const loadHistory = () => import('@/components/history/HistoryView');
-const HistoryView = dynamic(() => loadHistory().then((m) => m.HistoryView), { loading: TabSkeleton });
+const HistoryView = React.memo(dynamic(() => loadHistory().then((m) => m.HistoryView), { loading: TabSkeleton }));
+const MemoHome = React.memo(HomeView);
+const MemoStats = React.memo(StatsView);
+const MemoMore = React.memo(MoreView);
 
 function applyThemeColor(dark: boolean) {
   // same colour as the app background (and the manifest splash), so the status bar never flashes
@@ -229,7 +232,7 @@ export function AppShell() {
   useEffect(() => {
     if (!data.ready) return;
     const run = () => {
-      void loadHistory();
+      void loadHistory().catch(() => {});
       preloadExternals();
     };
     const w = window as Window & {
@@ -275,6 +278,7 @@ export function AppShell() {
     [data.ready]
   );
 
+  const editTx = useCallback((tx: NonNullable<AddOpts['editingTx']>) => openAdd({editingTx:tx}),[openAdd]);
   const openVoice = useCallback(
     (o: VoiceOpts = {}) => {
       if (!data.ready) {
@@ -309,7 +313,8 @@ export function AppShell() {
     () => ({ openAdd, openVoice, openMore, goTab, openHistory, historyIntent, tipsEnabled: tipsBase }),
     [openAdd, openVoice, openMore, goTab, openHistory, historyIntent, tipsBase]
   );
-  const tabApi = useCallback((id: Tab): ShellApi => ({ ...api, tipsEnabled: api.tipsEnabled && tab === id }), [api, tab]);
+  // Avoid sending a fresh context to every visited screen on unrelated shell updates.
+  const inactive = useMemo(() => ({ ...api, tipsEnabled: false }), [api]);
 
   const hosts = (
     <>
@@ -361,7 +366,7 @@ export function AppShell() {
   const panel = (id: Tab, node: React.ReactNode) =>
     visited.has(id) || tab === id ? (
       <div key={id} hidden={tab !== id} data-hf-panel={id}>
-        <ShellContext.Provider value={tabApi(id)}>
+        <ShellContext.Provider value={tab === id ? api : inactive}>
           <ErrorBoundary resetKey={`${id}-${tab === id}`}>{node}</ErrorBoundary>
         </ShellContext.Provider>
       </div>
@@ -382,7 +387,7 @@ export function AppShell() {
 
         {/* Desktop top bar */}
         <header
-          className="hidden md:block sticky top-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800"
+          className="hidden md:block sticky top-0 z-30 bg-white/95 dark:bg-slate-950/95 border-b border-slate-200 dark:border-slate-800"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-4">
@@ -461,10 +466,10 @@ export function AppShell() {
             <TabSkeleton />
           ) : (
             <>
-              {panel('home', <HomeView data={data} preview={preview} fresh={fresh} />)}
+              {panel('home', <MemoHome data={data} preview={preview} fresh={fresh} />)}
               {panel('history', <HistoryView data={data} />)}
-              {panel('stats', <StatsView data={data} onEditTx={(tx) => openAdd({ editingTx: tx })} />)}
-              {panel('more', <MoreView key={moreKey} data={data} initialPage={morePage} />)}
+              {panel('stats', <MemoStats data={data} onEditTx={editTx} />)}
+              {panel('more', <MemoMore key={moreKey} data={data} initialPage={morePage} />)}
             </>
           )}
         </main>
@@ -472,7 +477,7 @@ export function AppShell() {
         {/* Mobile bottom navigation */}
         <nav
           aria-label={t('home.mainNav')}
-          className="md:hidden in-data-[selecting=1]:invisible in-data-[typing=1]:invisible fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800"
+          className="md:hidden in-data-[selecting=1]:invisible in-data-[typing=1]:invisible fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 border-t border-slate-200 dark:border-slate-800"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <div className="max-w-md mx-auto h-16 grid grid-cols-5 items-center">
@@ -482,7 +487,7 @@ export function AppShell() {
                 className="-mt-6"
                 onTap={() => {
                   haptic(settings, 10);
-                  openAdd();
+                  React.startTransition(() => openAdd());
                 }}
                 onHold={() => {
                   haptic(settings, [15, 40, 15]);

@@ -69,7 +69,7 @@ export async function takeBackup(settings: AppSettings, mode: 'auto' | 'download
 export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv' | 'pdf', range?: DateRange): Promise<void> {
   try {
     if (kind === 'xlsx') await exportToExcel(settings.currency || 'Rs', range);
-    else if (kind === 'csv') await exportToCSV(range);
+    else if (kind === 'csv') await exportToCSV(range, settings.currency || 'Rs');
     else await exportPrintReport(settings.currency || 'Rs', range);
     toast(tr('more.exportDone'), { kind: 'success' });
   } catch (err) {

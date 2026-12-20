@@ -39,7 +39,7 @@ import {
   hasOperator,
   kindOf,
   pressKey,
-  priceMemory,
+  latestPrice, comparePrice,
   rankCategories,
   readPrefs,
   shortDate,
@@ -111,7 +111,7 @@ function forgetDraft() {
 function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, startInBulk, prefill }: AddSheetProps) {
   const t = useT();
   const lang = useLang();
-  const money = moneyFmt(data);
+  const money = useMemo(() => moneyFmt(data), [data]);
   const hidden = !!data.settings?.hideBalances;
   const fmt = data.settings?.numberFormat ?? 'pk';
   const isEdit = editingTx?.id != null;
@@ -180,7 +180,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     isEdit ? [3] : prefill && prefill.amount > 0 && prefill.categoryId != null ? [1, 3] : first === 'category' ? [1, 2] : [1]
   );
   const step = steps[steps.length - 1];
-  const goStep = (s: Step) => setSteps((st) => (st.includes(s) ? st.slice(0, st.indexOf(s) + 1) : [...st, s]));
+  const goStep = useCallback((s: Step) => setSteps((st) => (st.includes(s) ? st.slice(0, st.indexOf(s) + 1) : [...st, s])), []);
   const [categoryId, setCategoryId] = useState<number | undefined>(init.categoryId);
   const [accountId, setAccountId] = useState<number | undefined>(init.accountId);
   const [toAccountId, setToAccountId] = useState<number | undefined>(init.toAccountId);
@@ -205,6 +205,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [newCatName, setNewCatName] = useState('');
   const [newCatParent, setNewCatParent] = useState<number | undefined>(undefined);
   const [created, setCreated] = useState<Category[]>([]);
+  const [previewRow, setPreviewRow] = useState<Transaction | null>(null);
   const [busy, setBusy] = useState(false);
 
   const personRef = useRef<HTMLInputElement>(null);
@@ -250,12 +251,17 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     const ids = new Set(data.categories.map((c) => c.id));
     return [...data.categories, ...created.filter((c) => !ids.has(c.id))];
   }, [data.categories, created]);
-  const ranked = useMemo(() => rankCategories(categories, data.transactions, kind, today), [categories, data.transactions, kind, today]);
-  const selectedCat = categories.find((c) => c.id === categoryId && c.type === kind);
+  const showGrid = step === 2 && view === 'main';
+  const ranked = useMemo(() => showGrid ? rankCategories(categories, data.transactions, kind, today) : [], [showGrid, categories, data.transactions, kind, today]);
+  const selectedCat = useMemo(() => categories.find((c) => c.id === categoryId && c.type === kind), [categories, categoryId, kind]);
   // the grid shows parents only; a selected sub highlights its parent and shows the sub chips
   const selectedRoot = rootOf(selectedCat, categories);
   const subs = useMemo(() => childrenOf(selectedRoot?.id, categories), [selectedRoot?.id, categories]);
-  const top = options.pins.length ? [...ranked].sort((a,b) => Number(options.pins.includes(b.id!)) - Number(options.pins.includes(a.id!))) : ranked;
+  const top = useMemo(() => {
+    if (!options.pins.length) return ranked;
+    const pins = new Set(options.pins);
+    return [...ranked].sort((a,b) => Number(pins.has(b.id!)) - Number(pins.has(a.id!)));
+  }, [ranked, options.pins]);
   const prices = useMemo(() => {
     if (!selectedCat || isEdit) return [];
     const recent = new Map<number, number>();
@@ -292,11 +298,14 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     () => (isEdit || mode === 'transfer' || mode === 'udhaar' ? [] : getQuickRepeats(data.transactions, mode, 6)),
     [isEdit, mode, data.transactions]
   );
-  const memory = useMemo(
-    () => (mode === 'udhaar' || mode === 'transfer' ? null : priceMemory(title, amount, mode, data.transactions, editingTx?.id)),
-    [title, amount, mode, data.transactions, editingTx?.id]
+  const lookupTitle = React.useDeferredValue(title);
+  const lastPrice = useMemo(
+    () => mode === 'udhaar' || mode === 'transfer' ? undefined : latestPrice(lookupTitle, mode, data.transactions, editingTx?.id),
+    [lookupTitle, mode, data.transactions, editingTx?.id]
   );
+  const memory = lookupTitle === title ? comparePrice(amount, lastPrice) : null;
   const people = useMemo(() => {
+    if (mode !== 'udhaar') return [];
     const seen = new Map<string, { name: string; date: string }>();
     for (const d of data.debts as DebtRecord[]) {
       const k = d.personName.trim().toLowerCase();
@@ -307,7 +316,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     const all = Array.from(seen.values()).sort((a, b) => (a.date < b.date ? 1 : -1)).map((p) => p.name);
     const q = person.trim().toLowerCase();
     return (q ? all.filter((n) => n.toLowerCase().includes(q) && n.toLowerCase() !== q) : all).slice(0, 8);
-  }, [data.debts, person]);
+  }, [data.debts, person, mode]);
   const personBalance = useMemo(() => {
     const q = person.trim().toLowerCase();
     if (!q) return 0;
@@ -412,6 +421,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       tx.title === finalTitle && tx.description === row.description &&
       Math.abs(Date.now() - tx.createdAt) < 120000
     ) && !window.confirm(t('add.duplicateWarn'))) return;
+    setPreviewRow(row);
     setBusy(true);
     try {
       if (isEdit && editingTx?.id != null) {
@@ -462,12 +472,14 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         haptic('save');
         setExpr(''); setTitle(''); setNote(''); setCategoryId(undefined);
         setReceiptState(undefined); setReceiptChanged(false); setShowTitle(false);
+        setPreviewRow(null);
         setSteps(options.first === 'category' ? [1, 2] : [1]);
         setBusy(false);
         return;
       }
       finish({ accountId: accId, toAccountId: mode === 'transfer' ? toAccount?.id : undefined });
     } catch (err) {
+      setPreviewRow(null);
       console.warn('[HisabFlow] save tx failed', err);
       haptic('error');
       toastError(t('common.saveFailed'));
@@ -489,17 +501,20 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     else goStep(2);
   };
   const primaryRef = useRef(primary);
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     primaryRef.current = primary;
   });
 
   // keyboard on desktop / hardware keyboards
   const submitRef = useRef(submit);
-  useEffect(() => {
+  const runPrimary = useCallback(() => primaryRef.current(), []);
+  const pickFrom = useCallback(() => setView('fromAccount'), []);
+  const pickTo = useCallback(() => setView('toAccount'), []);
+  React.useLayoutEffect(() => {
     submitRef.current = submit;
   });
   useEffect(() => {
-    if (view !== 'main' || step !== 1) return;
+    if (busy || view !== 'main' || step !== 1) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
@@ -518,23 +533,24 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [view, step, onKey]);
+  }, [view, step, onKey, busy]);
 
-  const pickCategory = (c: Category) => {
+  const positive = amount > 0;
+  const pickCategory = useCallback((c: Category) => {
     haptic('select');
     setCategoryId(c.id);
     setView('main');
-    setAmountError(!(amount > 0));
-    goStep(amount > 0 ? 3 : 1);
-  };
+    setAmountError(!positive);
+    goStep(positive ? 3 : 1);
+  }, [positive, goStep]);
 
   /** Long-press on a category: add at once (power users), when there is an amount. */
-  const longPickCategory = (c: Category) => {
-    if (isEdit || !(amount > 0)) return pickCategory(c);
+  const longPickCategory = useCallback((c: Category) => {
+    if (isEdit || !positive) return pickCategory(c);
     haptic('select');
     setCategoryId(c.id);
-    void submit(c);
-  };
+    void submitRef.current(c);
+  }, [isEdit, positive, pickCategory]);
 
   const pickSub = (c: Category) => {
     haptic('select');
@@ -633,7 +649,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         categories={categories}
         kind={kind}
         selectedId={categoryId}
-        onPick={(c) => pickCategory(c)}
+        onPick={pickCategory}
         onBack={backToMain}
         onNew={(name) => {
           setNewCatName(name);
@@ -864,12 +880,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   // ---- shared bits
   const favorite = selectedRoot && options.pins.includes(selectedRoot.id!);
-  const startPicker = !isEdit && hasCategory && (
-    <select className="ms-auto min-w-0 max-w-24 min-h-11 text-xs font-semibold bg-transparent dark:bg-slate-900" aria-label={t('add.firstField')}
-      value={options.first} onChange={e => updateOptions({ ...options, first: e.target.value as StartMode })}>
-      {(['amount','category','note','voice'] as const).map(k => <option key={k} value={k}>{t('add.first_' + k)}</option>)}
-    </select>
-  );
   const categoryRow = (
     <div className="flex gap-1">
     <button
@@ -953,7 +963,6 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         <div className="flex gap-2">
           {datePill}
           {accountPill}
-          {startPicker}
         </div>
         {pending && <div className="rounded-xl p-2 bg-amber-50 dark:bg-amber-950 text-sm">
           {t('add.restoreDraft')} · {shortDate(pending.date, lang)}
@@ -1016,7 +1025,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         </div>
         <Keypad
           onKey={onKey}
-          onSubmit={primary}
+          onSubmit={runPrimary}
           submitLabel={keypadNext ? t('add.next') : saveLabel}
           next={keypadNext}
           busy={busy}
@@ -1034,7 +1043,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
           top={top}
           total={ranked.length}
           selectedId={selectedRoot?.id}
-          onPick={(c) => pickCategory(c)}
+          onPick={pickCategory}
           onLong={longPickCategory}
           onMore={() => setView('allCats')}
           onNew={() => {
@@ -1069,8 +1078,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             balances={data.balances}
             money={money}
             hidden={hidden}
-            onPickFrom={() => setView('fromAccount')}
-            onPickTo={() => setView('toAccount')}
+            onPickFrom={pickFrom}
+            onPickTo={pickTo}
             onSwap={() => {
               haptic('select');
               const a = account?.id;
@@ -1229,6 +1238,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     );
   }
 
+  // Render the pending entry immediately. Keep the draft mounted until commit so failures can roll back.
+  if (previewRow) return (
+    <Sheet open ariaLabel={sheetLabel} noSwipe onClose={() => {}}>
+      <div role="status" aria-busy="true" className="flex items-center gap-3 py-4">
+        <span className="size-5 rounded-full border-2 border-emerald-600 border-t-transparent motion-safe:animate-spin" />
+        <span className="min-w-0 flex-1 truncate font-semibold">{previewRow.title}</span>
+        <span dir="ltr" className="font-semibold tabular-nums">{hidden ? '••••' : money(previewRow.amount)}</span>
+      </div>
+    </Sheet>
+  );
   return (
     <Sheet
       open size="screen"
@@ -1238,7 +1257,10 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       pinned={pinned}
       footer={footer}
     >
-      <React.Fragment key={step}>{body}</React.Fragment>
+      <div key={step} aria-busy={busy} inert={busy}>{body}</div>
+      {busy && <div role="status" aria-label={saveLabel} className="absolute inset-0 z-40 grid place-items-center bg-black/10">
+        <span className="size-7 rounded-full border-4 border-emerald-600 border-t-transparent motion-safe:animate-spin" />
+      </div>}
     </Sheet>
   );
 }

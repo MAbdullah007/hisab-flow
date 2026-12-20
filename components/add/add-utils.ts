@@ -157,16 +157,24 @@ export function priceMemory(
   transactions: Transaction[],
   excludeId?: number
 ): PriceMemory | null {
+  return comparePrice(amount, latestPrice(title, type, transactions, excludeId));
+}
+
+export function latestPrice(title: string, type: TransactionType, transactions: Transaction[], excludeId?: number) {
   const key = normalizeName(title);
-  if (!key || !(amount > 0)) return null;
+  if (!key) return undefined;
   let best: Transaction | undefined;
   for (const tx of transactions) {
     if (tx.type !== type || tx.id === excludeId) continue;
     if (normalizeName(tx.title) !== key) continue;
     if (!best || tx.date > best.date || (tx.date === best.date && tx.createdAt > best.createdAt)) best = tx;
   }
-  if (!best || best.amount === amount || !(best.amount > 0)) return null;
-  return { lastAmount: best.amount, pct: Math.round(((amount - best.amount) / best.amount) * 100) };
+  return best?.amount;
+}
+
+export function comparePrice(amount: number, lastAmount?: number): PriceMemory | null {
+  if (!lastAmount || lastAmount < 0 || !(amount > 0) || lastAmount === amount) return null;
+  return { lastAmount, pct: Math.round(((amount - lastAmount) / lastAmount) * 100) };
 }
 
 // ------------------------------------------------------------------ dates

@@ -113,7 +113,7 @@ export function PageHeader({
 }) {
   const t = useT();
   return (
-    <div className="flex items-center gap-2 pb-3">
+    <div className="flex items-start gap-2 pb-3">
       {onBack && (
         <button
           type="button"
@@ -125,8 +125,8 @@ export function PageHeader({
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h1>
-        {subtitle && <p className={`${smallCls} ${mutedCls} truncate`}>{subtitle}</p>}
+        <h1 className="[overflow-wrap:anywhere] text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h1>
+        {subtitle && <p className={`${smallCls} ${mutedCls} leading-relaxed [overflow-wrap:anywhere]`}>{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -151,7 +151,7 @@ export function Btn({
   return (
     <button
       type="button"
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-[0.9375rem] font-semibold transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-60 ${btnVariant[variant]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-[0.9375rem] font-semibold transition-transform duration-100 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-60 ${btnVariant[variant]} ${className}`}
       {...rest}
     >
       {children}
@@ -276,7 +276,7 @@ export function Segmented<T extends string>({
             aria-checked={active}
             aria-label={o.aria}
             onClick={() => onChange(o.value)}
-            className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 font-semibold transition focus-visible:outline-2 focus-visible:outline-emerald-500 ${
+            className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 font-semibold transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-emerald-500 ${
               size === 'lg' ? 'min-h-12 text-base' : 'min-h-10 text-sm'
             } ${
               active
