@@ -457,7 +457,15 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             throw Error('Account no longer available');
           if (row.type !== 'transfer' && (row.categoryId == null || (await db.categories.get(row.categoryId))?.type !== row.type))
             throw Error('Category no longer available');
-          const recent = await db.transactions.where('createdAt').between(Date.now()-120000,Date.now()+120000).toArray();
+          // Bulk imports can put thousands of rows in the duplicate window.
+          // Use the narrower index, keeping the exact same duplicate criteria.
+          const now = Date.now();
+          const windowRows = db.transactions.where('createdAt').between(now-120000, now+120000);
+          const count = await windowRows.count();
+          const matchingTitle = db.transactions.where('title').equals(finalTitle);
+          const recent = count > 256 && await matchingTitle.count() < count
+            ? (await matchingTitle.toArray()).filter(tx => tx.createdAt >= now-120000 && tx.createdAt < now+120000)
+            : await windowRows.toArray();
           if (recent.some(tx => tx.date === date && tx.accountId === accId && tx.toAccountId === row.toAccountId &&
             tx.type === mode && tx.categoryId === row.categoryId && tx.amount === amt &&
             tx.title === finalTitle && tx.description === row.description) && !window.confirm(t('add.duplicateWarn'))) return;

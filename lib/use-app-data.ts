@@ -5,6 +5,7 @@
 // data.ready flips to true once every Dexie live query has answered.
 // If IndexedDB cannot open (some private modes), the app runs on in-memory defaults instead of crashing.
 
+import { createLedgerReader } from './ledger-reader';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { localDate, localMonth } from './date';
@@ -86,19 +87,6 @@ function idbMissing(): boolean {
   }
 }
 
-// Keep each readonly transaction short so a tap to save can acquire a write lock.
-// Dexie liveQuery observes the ranges and retries if concurrent writes affect them.
-async function readLedger() {
-  const rows: Transaction[] = [];
-  let key: number | undefined;
-  for (;;) {
-    const page: Transaction[] = await (key === undefined ? db.transactions.toCollection()
-      : db.transactions.where(':id').above(key)).limit(4096).toArray();
-    rows.push(...page);
-    if (page.length < 4096) return rows;
-    key = page[page.length-1].id!;
-  }
-}
 
 export function useAppData(): AppDataState {
   const [firstPage, setFirstPage] = useState<{
@@ -167,10 +155,11 @@ export function useAppData(): AppDataState {
     window.addEventListener('hf-draft-saved',onSave);
     return () => {active = false; window.removeEventListener('hf-draft-saved',onSave);};
   },[coreLoaded]);
+  const [readLedger] = useState(() => createLedgerReader(db));
   const canReadLedger = coreLoaded && firstPage !== undefined;
   const transactions = useLiveQuery<Transaction[] | undefined>(
     () => canReadLedger ? readLedger() : undefined,
-    [canReadLedger]
+    [canReadLedger, readLedger]
   );
   const liveReady =
     transactions !== undefined &&

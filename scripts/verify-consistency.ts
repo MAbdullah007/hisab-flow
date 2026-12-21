@@ -2,6 +2,7 @@
 // Every write targets a fresh, process-local IndexedDB factory.
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
+import { createLedgerReader } from '../lib/ledger-reader';
 import Dexie from 'dexie';
 import { MoneyTrackerDB } from '../lib/db';
 import type { Account, Transaction } from '../lib/types';
@@ -86,7 +87,11 @@ async function run() {
   const start = performance.now();
   await store.open();
   const tx = store.transactions;
-  const verify = (step:string) => verifyConsistency(store, step);
+  const read = createLedgerReader(store);
+  const verify = async (step:string) => {
+    await verifyConsistency(store, step);
+    assert.deepEqual(await read(), await store.transactions.toArray(), step);
+  };
   if (benchmark) {
     console.log('fake-indexeddb v5 to v6 open (ms)', Math.round(performance.now()-start));
     assert.equal(await tx.count(),50000);

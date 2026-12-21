@@ -1,4 +1,4 @@
-import { rebuild, withSummaries, type Summary } from './summaries';
+import { revision, revisionKey, rebuild, withSummaries, type Summary } from './summaries';
 import { bookSuffix } from './books';
 import Dexie, { type Table } from 'dexie';
 import type {
@@ -151,7 +151,8 @@ export async function ensureSeeded(): Promise<void> {
       } catch (err) {
         console.warn('[HisabFlow] category seed failed', err);
       }
-      await db.transaction('rw',db.accounts,db.settings,async () => {
+      await db.transaction('rw',db.accounts,db.settings,db.summaries,async () => {
+      if (!await db.summaries.get(revisionKey)) await db.summaries.add(revision());
       if (await db.accounts.count() === 0) {
         await db.accounts.bulkAdd(DEFAULT_ACCOUNTS);
       }

@@ -6,6 +6,14 @@ export interface Summary {
   balance: number;
   income: number;
   expense: number;
+  rev?: string;
+  previous?: string;
+  ids?: number[];
+}
+
+export const revisionKey = 'ledger:revision';
+export function revision(): Summary {
+  return {key:revisionKey, balance:0, income:0, expense:0, rev:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
 }
 
 function row(rows: Map<string, Summary>, key: string) {
@@ -90,17 +98,19 @@ export function withSummaries(core: DBCore): DBCore {
         if (req.type !== 'delete') apply(delta,req.values[i],1);
         before.set(id,req.type === 'delete' ? undefined : req.values[i]);
       }
-      await flush(trans,delta);
+      const changed = keys.length <= 64 ? keys.map((k,i) => k ?? response.results?.[i] ?? (keys.length === 1 ? response.lastResult : undefined)) : undefined;
+      await flush(trans,delta,changed?.every(Number.isSafeInteger) ? changed : undefined);
       return response;
     } catch (error) {
       trans.abort();
       throw error;
     }
   }
-  async function flush(trans: DBCoreTransaction, delta: Map<string,Summary>) {
+  async function flush(trans: DBCoreTransaction, delta: Map<string,Summary>, ids?: number[]) {
     const values = Array.from(delta.values()).filter(r => r.balance || r.income || r.expense);
-    if (!values.length) return;
+    values.push({...revision(),ids});
     const prior = await summaries.getMany({trans,keys:values.map(r=>r.key)});
+    values[values.length-1].previous = prior[values.length-1]?.rev;
     values.forEach((v,i) => {
       if (!prior[i]) return;
       for (const k of ['balance','income','expense'] as const) v[k] += prior[i][k];

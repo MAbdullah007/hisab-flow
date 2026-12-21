@@ -3,6 +3,12 @@
 Read this whole file before you change anything.
 Owner: Abdullah. Last updated: 2026-12-21.
 
+### Fast saves and Add
+- lib/summaries.ts atomically writes ledger:revision in the v6 summaries store. It has zero money fields. Keep all ledger writes on the Dexie middleware path. Never include this internal record in reports.
+- lib/ledger-reader.ts patches a copy of the last ID-ordered array only for the very next revision with at most 64 known keys. A gap, rebuild, clear or larger write falls back to paged reads. Initial full history and derived views still cost work proportional to ledger size.
+- scripts/verify-consistency.ts compares the reader with a full scan after each fixture. Check a live save without reloading as well.
+- The shell warms the Add module. Preserve the date and amount prompts, hold-to-speak, and the duplicate check when changing the entry path.
+
 ---
 
 ## 21-Dec-2026 • v6 performance and data safety
