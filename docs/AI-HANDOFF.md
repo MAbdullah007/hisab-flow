@@ -5,6 +5,17 @@ Owner: Abdullah. Last updated: 2026-12-21.
 
 ---
 
+## 21-Dec-2026 • v6 performance and data safety
+
+Baseline tag pre-perf-v6 points to 4f4224b. This is a source reference. A v5 build cannot safely roll back a v6 browser database. Preserve browser storage and ship a forward-compatible fix if needed.
+
+- lib/summaries.ts intercepts Dexie transaction writes through DBCore. Keep account movements exclusive of the account opening balance. Include daily and monthly income and expense, excluding transfers. Rebuild from original transactions through db.rebuildSummaries(). Raw IndexedDB writes bypass this boundary. Never seed a user database.
+- npm run test:finance checks independent full-table totals using fake-indexeddb. It is a Pages build gate. Also run npm run test:finance -- --50k to exercise migration. Run tsc, ESLint, test:voice and build as usual.
+- lib/use-app-data.ts loads small tables, a 30-row current month preview and matching summary rows before reading the full ledger in chunks. This is progressive loading. Reports and History still need the full collection. The preview is not a complete cashbook. Manual Add can verify recent duplicates using createdAt before history is ready.
+- Backup v4 identifies its cashbook and excludes PIN fields. A user must confirm saving a safety file before reset or restore. A download click cannot prove the file was saved. Keep a copy outside browser storage. PIN protects the screen only. Current JSON limit 256 MiB and sheet import limits 12 MiB / 50k rows.
+- Exercise scripts/load-test.cjs only on isolated localhost. HF_STRESS=1 runs 4x throttling after fixture generation. HF_LIGHT_RECEIPTS=1 uses one photo per 200 transactions instead of 20. Home timing measures first matching row. fullLedgerMs is sampled after trying Add and closing it, an upper bound. Do not compare either directly with field INP.
+- Follow-up work includes full on-demand ledger queries, bounded long-list rendering, receipt Blob migration, streaming large backups and remaining audit items. Re-test on Android before making refresh-rate claims.
+
 ## 1. What the app is
 
 - HisabFlow is a personal money tracker for Pakistan, built as a PWA: it installs from the browser and works offline.

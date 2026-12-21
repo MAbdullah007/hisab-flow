@@ -74,10 +74,10 @@ export function HomeView({
       if (out.length >= RECENT_DAYS || rows >= RECENT_ROWS) break;
       const items = g.items.slice(0, RECENT_ROWS - rows);
       rows += items.length;
-      out.push({ ...g, items });
+      out.push({ ...g, ...data.previewDays?.get(g.date), items });
     }
     return out;
-  }, [data.transactions, month]);
+  }, [data.transactions, data.previewDays, month]);
 
   const visible = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const selected = useMemo(
@@ -101,10 +101,10 @@ export function HomeView({
     <div className={data.settings.compactHome ? "flex flex-col gap-1" : "flex flex-col gap-4"}>
       <header className="flex items-center justify-between -mt-1 -mb-1 h-9">
         <span className="min-w-0 truncate text-[15px] font-bold tracking-tight text-slate-800 dark:text-slate-100" dir="ltr">
-          {data.ready && activeBook ? activeBook.name : "HisabFlow"}
+          {activeBook && (data.entryReady || data.ready) ? activeBook.name : "HisabFlow"}
         </span>
         <div className="ms-auto flex items-center">
-          <button data-testid="open-ledger" className="grid size-11 place-items-center" aria-label={t('common.navHistory')} onClick={() => shell.openHistory()}><Search size={20} /></button>
+          <button data-testid="open-ledger" className="flex gap-1 min-h-11 px-2 items-center text-sm font-semibold" aria-label={t('common.navHistory')} onClick={() => shell.openHistory()}><Search size={17} />{t('common.navHistory')}</button>
         </div>
         <CashCalendar empty={noEntries} open={calendar} setOpen={setCalendar} data={data} month={month} onChange={setMonth} />
         <LangSwitch className="md:hidden -me-2" compact />
@@ -116,10 +116,10 @@ export function HomeView({
       ) : (
         <>
           <HeroCard onCalendar={() => setCalendar(true)} data={data} preview={preview} month={month} onMonthChange={setMonth} onToggleHidden={() => void toggleHidden()} />
-          {current && !data.settings.hideSmart && <SmartCards data={data} />}
+          {data.ready && current && !data.settings.hideSmart && <SmartCards data={data} />}
           {current && !data.settings.hideQuick && <QuickRepeatChips data={data} />}
 
-          <section aria-label={t('home.recent')} className="flex flex-col gap-2">
+          <section inert={!data.ready} aria-busy={!data.ready} aria-label={t('home.recent')} className="flex flex-col gap-2">
             {groups.length > 0 ? (
               <DayList
                 groups={groups}

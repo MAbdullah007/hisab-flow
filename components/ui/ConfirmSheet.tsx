@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useModalFocus } from './Sheet';
+import React, { useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   getConfirmRequest,
   subscribeConfirm,
@@ -36,16 +37,8 @@ export function ConfirmSheet({
   const descId = useId();
   const [value, setValue] = useState(choices?.defaultValue ?? choices?.options[0]?.value ?? '');
   const [typed, setTyped] = useState('');
-  const cancelRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    return () => {
-      prev?.focus?.();
-    };
-  }, [open]);
+  const panel = useRef<HTMLDivElement>(null);
+  useModalFocus(open, panel);
   // Back button / Escape = cancel.
   useBackHandler(open, () => onResult({ ok: false }), { escape: true });
 
@@ -66,11 +59,11 @@ export function ConfirmSheet({
       }}
     >
       <div
-        role="alertdialog"
+        role="alertdialog" ref={panel} tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={message ? descId : undefined}
-        className="w-full md:max-w-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-t-3xl md:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4"
+        className="max-h-[92dvh] overflow-y-auto w-full md:max-w-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-t-3xl md:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4"
       >
         <div className="mx-auto w-10 h-1 rounded-full bg-slate-200 dark:bg-slate-700 md:hidden" aria-hidden />
         <div className="space-y-1.5">
@@ -121,7 +114,7 @@ export function ConfirmSheet({
 
         <div className={`grid gap-2 ${hideConfirm ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <button
-            ref={cancelRef}
+            data-autofocus
             type="button"
             onClick={() => onResult({ ok: false })}
             className="py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold"

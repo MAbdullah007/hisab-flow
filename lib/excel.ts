@@ -1,4 +1,5 @@
 // xlsx (~400 KB) is loaded only when the user exports/imports, never on app open.
+import { activeBook } from './books';
 import { computeAccountBalances, db } from './db';
 import { categoryLabel } from './categories';
 import { displayDate, localDate } from './date';
@@ -36,7 +37,7 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
 // [Antigravity] Date-range filter + Cash In / Cash Out / Running Balance helpers for custom export & import
@@ -58,9 +59,9 @@ function rangeTag(range?: DateRange): string {
 }
 
 /** Net (cash in - cash out) of every entry before the period starts, so a period's running balance carries on from it. */
-function openingBefore(all: Transaction[], range?: DateRange): number {
-  if (!range?.from) return 0;
-  let bal = 0;
+function openingBefore(all: Transaction[], accounts: Account[], range?: DateRange): number {
+  let bal = accounts.reduce((n,a)=> n + (a.openingBalance ?? 0),0);
+  if (!range?.from) return bal;
   for (const tx of all) {
     if (tx.date >= range.from) continue;
     if (tx.type === 'income') bal += tx.amount;
@@ -84,6 +85,14 @@ function withRunningBalance(transactions: Transaction[], opening = 0) {
     bal += cashIn - cashOut;
     return { tx, cashIn, cashOut, balance: bal };
   });
+}
+
+function safeRows<T extends object>(rows: T[]): T[] {
+  for (const row of rows) for (const key of Object.keys(row) as (keyof T)[]) {
+    const value = row[key];
+    if (typeof value === 'string' && /^\s*[=+@-]|^[\t\r\n]/.test(value)) row[key] = ("'" + value) as T[keyof T];
+  }
+  return rows;
 }
 
 export async function exportToExcel(currency = 'Rs', range?: DateRange) {
@@ -153,7 +162,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
       Entries: r.count,
     }));
 
-  const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, range)).reverse();
+  const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, accounts, range)).reverse();
   const txRows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: displayDate(tx.date),
     Time: tx.time || '12:00',
@@ -178,7 +187,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   }));
 
   const wb = XLSX.utils.book_new();
-  const opening = openingBefore(allTransactions, range);
+  const opening = openingBefore(allTransactions, accounts, range);
   const cashIn = ledgers.reduce((sum, row) => sum + row.cashIn, 0);
   const cashOut = ledgers.reduce((sum, row) => sum + row.cashOut, 0);
   const overview = XLSX.utils.aoa_to_sheet([
@@ -202,14 +211,14 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   XLSX.utils.book_append_sheet(wb, wsMonthly, 'Monthly Summary');
 
   const wsCat = XLSX.utils.json_to_sheet(
-    catMonthlyRows.length ? catMonthlyRows : [{ Info: 'No category data yet' }]
+    catMonthlyRows.length ? safeRows(catMonthlyRows) : [{ Info: 'No category data yet' }]
   );
   wsCat['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 18 }, { wch: 10 }];
   if (wsCat['!ref']) wsCat['!autofilter'] = { ref: wsCat['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsCat, 'Category Summary');
 
   const wsTx = XLSX.utils.json_to_sheet(
-    txRows.length ? txRows : [{ Info: 'No transactions yet' }]
+    txRows.length ? safeRows(txRows) : [{ Info: 'No transactions yet' }]
   );
   wsTx['!cols'] = [
     ...[17, 10, 14, 32, 42, 32, 20, 20, 21, 21, 21, 21].map(wch => ({ wch })),
@@ -217,7 +226,7 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
   if (wsTx['!ref']) wsTx['!autofilter'] = { ref: wsTx['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
 
-  const wsAcc = XLSX.utils.json_to_sheet(accRows);
+  const wsAcc = XLSX.utils.json_to_sheet(safeRows(accRows));
   wsAcc['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 22 }, { wch: 22 }, { wch: 20 }];
   if (wsAcc['!ref']) wsAcc['!autofilter'] = { ref: wsAcc['!ref'] };
   XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
@@ -250,7 +259,7 @@ export async function exportToCSV(range?: DateRange, currency = 'Rs') {
   const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
 
-  const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, range)).reverse();
+  const ledgers = withRunningBalance(transactions, openingBefore(allTransactions, accounts, range)).reverse();
   const rows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
     Date: displayDate(tx.date),
     Time: tx.time || '12:00',
@@ -266,7 +275,7 @@ export async function exportToCSV(range?: DateRange, currency = 'Rs') {
     [`Amount (${currency})`]: tx.amount,
   }));
 
-  const ws = XLSX.utils.json_to_sheet(rows);
+  const ws = XLSX.utils.json_to_sheet(safeRows(rows));
   const csv = XLSX.utils.sheet_to_csv(ws);
   const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
   const today = displayDate(localDate());
@@ -289,7 +298,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   const transactions = allTransactions.filter((tx) => inRange(tx.date, range));
   const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
-  const opening = openingBefore(allTransactions, range);
+  const opening = openingBefore(allTransactions, accounts, range);
   const ledgers = withRunningBalance(transactions, opening);
   let totalIn = 0;
   let totalOut = 0;
@@ -369,6 +378,9 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   }
 }
 
+function validDate(s: unknown): boolean {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && localDate(new Date(s+'T12:00:00'))===s;
+}
 function normalizeDate(XLSX: XLSXModule, raw: unknown): string {
   if (typeof raw === 'number') {
     const parsed = XLSX.SSF.parse_date_code(raw);
@@ -388,13 +400,11 @@ function normalizeDate(XLSX: XLSXModule, raw: unknown): string {
   }
   const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (dmy) {
-    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    const [,a,b,y] = dmy;
+    const [day,month] = Number(b)>12 ? [b,a] : [a,b];
+    return `${y}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`;
   }
-  const d = new Date(str);
-  if (!Number.isNaN(d.getTime())) {
-    return localDate(d);
-  }
-  return localDate();
+  return '';
 }
 
 function pickField(row: Record<string, unknown>, candidates: string[]): unknown {
@@ -414,25 +424,31 @@ export interface ImportResult {
   skipped: number;
 }
 
-const dupKey = (t: Pick<Transaction, 'date' | 'amount' | 'title' | 'type'>) =>
-  `${t.date}|${Math.round(t.amount * 100)}|${t.title.trim().toLowerCase()}|${t.type}`;
+const dupKey = (t: Omit<Transaction,'createdAt'>) =>
+  JSON.stringify([t.date,t.time,t.type,Math.round(t.amount*100),t.title.trim(),t.description?.trim() || '',t.accountId,t.categoryId,t.toAccountId]);
 
 export async function importFromSpreadsheet(file: File, range?: DateRange): Promise<ImportResult> {
   const XLSX = await loadXLSX();
+  if (file.size > 12*1024*1024) throw Error('LIMIT');
   const buffer = await file.arrayBuffer();
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const wb = XLSX.read(buffer, { type: 'array', raw:true, sheetRows:50002 });
   const sheetName = wb.SheetNames.includes('Transactions')
     ? 'Transactions'
     : wb.SheetNames[0];
+  const sheet = wb.Sheets[sheetName];
+  const end = XLSX.utils.decode_range(sheet['!fullref'] || sheet['!ref'] || 'A1').e;
+  if (end.r > 50000 || end.c >= 100) throw Error('LIMIT');
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName]);
 
   if (!rows.length) return { imported: 0, skipped: 0 };
 
+  return db.transaction('rw',db.transactions,db.accounts,db.categories,async()=>{
   const existingCats = await db.categories.toArray();
   const existingAccs = await db.accounts.toArray();
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   await db.transactions.each((t) => {
-    seen.add(dupKey(t));
+    const key = dupKey(t);
+    seen.set(key, (seen.get(key) ?? 0)+1);
   });
   let skipped = 0;
 
@@ -445,33 +461,28 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
     existingAccs.map((a) => [a.name.toLowerCase(), a])
   );
 
-  let defaultAccountId = existingAccs[0]?.id;
-  if (!defaultAccountId) {
-    defaultAccountId = await db.accounts.add({
-      name: 'Cash',
-      type: 'cash',
-      openingBalance: 0,
-      includeInNetWorth: true,
-      icon: 'Wallet',
-      color: '#10b981',
-    });
-  }
-
   const toInsert: Omit<Transaction, 'id'>[] = [];
   const now = Date.now();
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const rawAmount = pickField(row, ['amount', 'price', 'value', 'total']);
-    const amountNum = Math.abs(
-      parseFloat(String(rawAmount ?? '0').replace(/[^\d.-]/g, ''))
-    );
-    if (!Number.isFinite(amountNum) || amountNum <= 0) continue;
-
-    const rawType = String(pickField(row, ['type', 'kind']) || 'expense').toLowerCase();
+    const cashInCell = pickField(row,['cash in','cashin']);
+    const cashOutCell = pickField(row,['cash out','cashout']);
+    const incoming = Number(cashInCell)===0 ? undefined : cashInCell;
+    const outgoing = Number(cashOutCell)===0 ? undefined : cashOutCell;
+    if (incoming != null && outgoing != null) {skipped++; continue;}
+    const raw = String(pickField(row,['amount','price','value','total']) ?? incoming ?? outgoing ?? '').trim();
+    const amountText = raw.replace(/^(?:rs\.?|pkr|₨|\$)\s*/i,'').replace(/^\((.+)\)$/,'-$1');
+    if(!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d{1,2})?$/.test(amountText)) {skipped++; continue;}
+    const amountNum = Math.abs(Number(amountText.replaceAll(',','')));
+    if (!(amountNum>0 && amountNum<=9999999999)) {skipped++;continue;}
+    const rawType = String(pickField(row,['type','kind']) || '').toLowerCase();
     let type: TransactionType = 'expense';
-    if (rawType.includes('income') || rawType.includes('credit')) type = 'income';
-    else if (rawType.includes('transfer')) type = 'transfer';
+    if (rawType.includes('transfer')) type = 'transfer';
+    else if (!amountText.startsWith('-') && (rawType.includes('income') || rawType.includes('credit') || (!rawType && incoming!=null))) type = 'income';
+    const accName = String(pickField(row,['account','wallet','payment']) || 'Cash').trim();
+    const dest = String(pickField(row,['to account','toaccount']) ?? '').trim();
+    if (type==='transfer' && (!dest || dest.toLowerCase()===accName.toLowerCase())) {skipped++;continue;}
 
     const title = String(
       pickField(row, ['description', 'title', 'note', 'memo', 'item', 'name', 'remark']) ||
@@ -480,20 +491,14 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
     const description = String(
       pickField(row, ['notes', 'details', 'comment']) || ''
     ).trim();
-    const date = normalizeDate(XLSX, pickField(row, ['date', 'day', 'time']));
-    if (!date || !inRange(date, range)) {
+    const date = normalizeDate(XLSX, pickField(row, ['date', 'day']));
+    if (!validDate(date) || !inRange(date, range)) {
       skipped++;
       continue;
     }
-    const time = String(pickField(row, ['time']) || '12:00').slice(0, 5);
-
-    const key = dupKey({ date, amount: amountNum, title, type });
-    if (seen.has(key)) {
-      skipped++;
-      continue;
-    }
-    seen.add(key);
-
+    const rawTime = pickField(row,['time']);
+    const time = typeof rawTime==='number' && rawTime>=0 && rawTime<1 ?
+      new Date(Math.round(rawTime*86400000)).toISOString().slice(11,16) : String(rawTime||'12:00').slice(0,5);
     const catName = String(pickField(row, ['category', 'group']) || 'Other').trim();
     let categoryId: number | undefined;
     if (type !== 'transfer') {
@@ -513,7 +518,6 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
       categoryId = cat.id;
     }
 
-    const accName = String(pickField(row, ['account', 'wallet', 'payment']) || 'Cash').trim();
     let acc = accByName.get(accName.toLowerCase());
     if (!acc) {
       const newAcc: Account = {
@@ -531,7 +535,6 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
 
     let toAccountId: number | undefined;
     if (type === 'transfer') {
-      const dest = String(pickField(row, ['to account', 'toaccount']) ?? '').trim();
       if (dest && dest.toLowerCase() !== accName.toLowerCase()) {
         const existing = accByName.get(dest.toLowerCase());
         if (existing) toAccountId = existing.id;
@@ -543,27 +546,34 @@ export async function importFromSpreadsheet(file: File, range?: DateRange): Prom
       }
     }
 
-    toInsert.push({
+    const entry = {
       toAccountId,
       type,
       amount: amountNum,
       title,
       description,
       categoryId,
-      accountId: acc.id ?? defaultAccountId,
+      accountId: acc.id!,
       date,
       time: /^\d{2}:\d{2}$/.test(time) ? time : '12:00',
       createdAt: now - i,
-    });
+    };
+    const key = dupKey(entry);
+    const count = seen.get(key) ?? 0;
+    if (count) { seen.set(key,count-1); skipped++; continue; }
+    toInsert.push(entry);
   }
 
   if (toInsert.length > 0) {
     await db.transactions.bulkAdd(toInsert);
   }
   return { imported: toInsert.length, skipped };
+  });
 }
 
+export const backupBook = activeBook ?? { id: 'main', name: 'Personal' };
 export interface BackupData {
+  trash?: {id:number;deletedAt:number;tx:Transaction;image?:string}[];
   transactions: Transaction[];
   categories: Category[];
   accounts: Account[];
@@ -578,6 +588,8 @@ export interface BackupData {
 }
 
 export interface BackupFile {
+  bookId?:string;
+  bookName?:string;
   version: number;
   exportedAt: string;
   data: BackupData;
@@ -587,8 +599,8 @@ export interface BackupFile {
 export async function buildFullJsonBackup(
   filenamePrefix = 'hisabflow-backup'
 ): Promise<{ blob: Blob; filename: string; count: number }> {
-  const [transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees] =
-    await Promise.all([
+  const [transactions, categories, accounts, budgets, debts, recurring, rawSettings, receipts, bills, committees, trash] =
+    await db.transaction('r', db.tables, () => Promise.all([
       db.transactions.toArray(),
       db.categories.toArray(),
       db.accounts.toArray(),
@@ -599,24 +611,29 @@ export async function buildFullJsonBackup(
       db.receipts.toArray(),
       db.bills.toArray(),
       db.committees.toArray(),
-    ]);
+      db.trash.toArray(),
+    ]));
+  const settings = rawSettings.map(s=>Object.fromEntries(Object.entries(s).filter(([k])=>!/^pin/i.test(k))) as AppSettings);
 
   const payload: BackupFile = {
-    version: 3,
+    version: 4, bookId:backupBook.id, bookName:backupBook.name,
     exportedAt: new Date().toISOString(),
-    data: { transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees },
+    data: { trash, transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees },
   };
   const blob = new Blob([JSON.stringify(payload)], {
     type: 'application/json',
   });
+  if(blob.size > 256*1024*1024) throw Error('BACKUP_LIMIT');
   const stamp = `${displayDate(localDate())}-${String(Date.now()).slice(-6)}`;
   const prefix = typeof filenamePrefix === 'string' ? filenamePrefix : 'hisabflow-backup';
-  return { blob, filename: `${prefix}-${stamp}.json`, count: transactions.length };
+  return { blob, filename: `${prefix}-${backupBook.name.replace(/[^\p{L}\d_-]/gu,'_').slice(0,32)}-${backupBook.id}-${stamp}-${crypto.randomUUID().slice(0,8)}.json`, count: transactions.length };
 }
 
 /** Download a full JSON backup. `filenamePrefix` lets the restore flow save a safety copy. */
 export async function exportFullJsonBackup(filenamePrefix = 'hisabflow-backup'): Promise<void> {
   const { blob, filename } = await buildFullJsonBackup(filenamePrefix);
+  // A safety copy must pass the same checks as a later restore.
+  if (filenamePrefix !== 'hisabflow-backup') await readBackupFile(new File([blob], filename));
   downloadBlob(blob, filename);
 }
 
@@ -628,6 +645,7 @@ const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
  * Throws an Error with a user-readable message when the file is not a HisabFlow backup.
  */
 export async function readBackupFile(file: File): Promise<BackupFile> {
+  if(file.size > 256*1024*1024) throw Error('BACKUP_LIMIT');
   let parsed: unknown;
   try {
     parsed = JSON.parse(await file.text());
@@ -638,33 +656,56 @@ export async function readBackupFile(file: File): Promise<BackupFile> {
     throw new Error('Ye HisabFlow backup file nahi lagti.');
   }
   const d = parsed.data;
-  const txs = arr(d.transactions);
-  const badTx = txs.find(
-    (t) =>
-      !isObj(t) ||
-      typeof t.amount !== 'number' ||
-      !Number.isFinite(t.amount) ||
-      typeof t.date !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(t.date) ||
-      !['expense', 'income', 'transfer'].includes(String(t.type)) ||
-      typeof t.accountId !== 'number'
-  );
-  if (badTx) throw new Error('Backup file kharab hai (kuch entries ghalat hain).');
-  const cats = arr(d.categories);
-  const accs = arr(d.accounts);
-  if (cats.some((c) => !isObj(c) || typeof c.name !== 'string')) {
-    throw new Error('Backup file kharab hai (categories ghalat hain).');
-  }
-  if (accs.some((a) => !isObj(a) || typeof a.name !== 'string')) {
-    throw new Error('Backup file kharab hai (accounts ghalat hain).');
-  }
-  if (txs.length > 0 && accs.length === 0) {
-    throw new Error('Backup file mein accounts nahi hain.');
-  }
+  const fail = () => {throw Error('INVALID');};
+  if (parsed.bookId != null && typeof parsed.bookId !== 'string') fail();
+  if (Number(parsed.version)>4 || (Number(parsed.version)>=4 && !parsed.bookId)) fail();
+  const ids = (key:string, required=false) => {
+    const set = new Set<number>();
+    if ((required || key in d) && !Array.isArray(d[key])) fail();
+    for (const row of arr(d[key])) {
+      if (!isObj(row) || typeof row.id!=='number' || !Number.isSafeInteger(row.id) || row.id<=0 || set.has(row.id)) throw Error('INVALID');
+      set.add(row.id);
+    }
+    return set;
+  };
+  const accounts = ids('accounts',true), categories = ids('categories',true), entries = ids('transactions',true);
+  for(const key of ['debts','budgets','recurring','receipts','bills','committees','trash']) ids(key,Number(parsed.version)>=4);
+  const data = d as unknown as BackupData;
+  const text = (v:unknown) => typeof v==='string' && v.trim().length>0;
+  const positive = (v:number) => Number.isFinite(v) && v>0 && v<=Number.MAX_SAFE_INTEGER/100;
+  const named = [...data.accounts,...data.categories,...data.bills??[],...data.committees??[]];
+  if (named.some(r=>!text(r.name)) || data.accounts.some(a=>!Number.isFinite(a.openingBalance)||!text(a.type))) fail();
+  for(const c of data.categories) if(!['income','expense'].includes(c.type) || (c.parentId!=null && (!categories.has(c.parentId)||c.parentId===c.id))) fail();
+  const validTx = (t:Transaction) => t && text(t.title) && positive(t.amount) && validDate(t.date) && ['income','expense','transfer'].includes(t.type)
+    && (t.description==null || typeof t.description==='string') && (t.time==null || typeof t.time==='string');
+  for (const t of data.transactions) if (!validTx(t) || !accounts.has(t.accountId) || (t.categoryId!=null&&!categories.has(t.categoryId))
+    || (t.type==='transfer' && (!accounts.has(t.toAccountId!)||t.toAccountId===t.accountId))) fail();
+  for(const r of data.receipts??[]) if(!entries.has(r.id)||!text(r.data)) fail();
+  for(const r of data.trash??[]) if(!validTx(r.tx)||r.id!==r.tx.id||!Number.isFinite(r.deletedAt)) fail();
+  for(const r of data.debts??[]) if(!text(r.personName)||!positive(r.amount)||!validDate(r.date)||!Number.isFinite(r.paidAmount)||r.paidAmount<0||
+    !['lent','borrowed'].includes(r.type)|| (r.payments!=null && (!Array.isArray(r.payments)||r.payments.some(p=>!positive(p.amount)||!validDate(p.date))))) fail();
+  for(const r of [...data.budgets??[],...data.recurring??[]]) if(!positive(r.amount) || (r.categoryId!=null&&!categories.has(r.categoryId))) fail();
+  for(const r of [...data.bills??[],...data.committees??[],...data.recurring??[]]) if(r.accountId!=null&&!accounts.has(r.accountId)) fail();
+  const day = (n:number)=> Number.isInteger(n)&&n>=1&&n<=31;
+  for(const r of data.bills??[]) if(!day(r.dueDay) || !(r.amount===0 || positive(r.amount)) || (r.categoryId!=null&&!categories.has(r.categoryId))) fail();
+  for(const r of data.recurring??[]) if(!day(r.dayOfMonth)||!text(r.title)||!accounts.has(r.accountId)||!categories.has(r.categoryId)) fail();
+  for(const r of data.committees??[]) if(!positive(r.monthlyAmount)||!Number.isInteger(r.members)||r.members<1||!validDate(r.startMonth+'-01')||
+    !Array.isArray(r.paidMonths)||r.paidMonths.some(m=>!validDate(m+'-01'))) fail();
+  if (d.settings!=null && (!Array.isArray(d.settings)||d.settings.length>1||d.settings.some(s=>!isObj(s)))) fail();
+  const settings = data.settings?.[0] as {financePlans?:unknown[]; noSpend?:unknown[]} | undefined;
+  if (settings?.financePlans != null && (!Array.isArray(settings.financePlans) || settings.financePlans.some(p =>
+    !isObj(p) || !['goals','events','subscriptions'].includes(String(p.kind)) || !text(p.id) || !text(p.name) ||
+    typeof p.amount !== 'number' || !positive(p.amount) || typeof p.saved !== 'number' || !Number.isFinite(p.saved) ||
+    !validDate(p.start) || !validDate(p.end) || typeof p.yearly!=='boolean'))) fail();
+  if (settings?.noSpend != null && (!Array.isArray(settings.noSpend) || settings.noSpend.some(v=>!validDate(v)))) fail();
+  const txs=arr(d.transactions), cats=arr(d.categories), accs=arr(d.accounts);
   return {
+    bookId: typeof parsed.bookId==='string'?parsed.bookId:undefined,
+    bookName: typeof parsed.bookName==='string'?parsed.bookName:undefined,
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
     data: {
+      trash: data.trash ?? [],
       settings: arr(d.settings).slice(0,1) as AppSettings[],
       transactions: txs as Transaction[],
       categories: cats as Category[],
@@ -673,15 +714,15 @@ export async function readBackupFile(file: File): Promise<BackupFile> {
       debts: arr(d.debts) as DebtRecord[],
       recurring: arr(d.recurring) as RecurringRule[],
       receipts: arr(d.receipts) as ReceiptRecord[],
-      // only present in v3+ backups; undefined = keep this phone's bills/committees
-      bills: Array.isArray(d.bills) ? (d.bills as Bill[]) : undefined,
-      committees: Array.isArray(d.committees) ? (d.committees as Committee[]) : undefined,
+      bills: data.bills??[],
+      committees: data.committees??[],
     },
   };
 }
 
 /** Replace all data with a validated backup (one atomic DB transaction). Settings/PIN are kept. */
-export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ imported: number }> {
+export async function restoreFullJsonBackup(backup: BackupFile, confirmedTargetId?: string): Promise<{ imported: number }> {
+  if (backup.bookId && backup.bookId!==backupBook.id && confirmedTargetId!==backupBook.id) throw Error('BOOK');
   const d = backup.data;
   // v1 backups kept receipts inline on transactions: move them to the receipts table.
   const receipts: ReceiptRecord[] = [...(d.receipts ?? [])];
@@ -702,16 +743,11 @@ export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ impor
       // Restore planning records without importing another device's PIN or lock state.
       const extras = d.settings?.[0] as {financePlans?: unknown[]; noSpend?: string[]} | undefined;
       const local = await db.settings.toCollection().first();
-      if (local?.id != null && extras) {
-        const patch: Partial<AppSettings> & {financePlans?: unknown[]} = {};
-        if (Array.isArray(extras.financePlans)) {
-          patch.financePlans = extras.financePlans.filter(p => isObj(p) &&
-            ['goals','events','subscriptions'].includes(String(p.kind)) && typeof p.name === 'string' &&
-            typeof p.id === 'string' && typeof p.amount === 'number' && typeof p.saved === 'number' &&
-            typeof p.start === 'string' && typeof p.end === 'string' && typeof p.yearly === 'boolean');
-        }
-        if (Array.isArray(extras.noSpend)) patch.noSpend = extras.noSpend.filter(x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x));
-        if (Object.keys(patch).length) await db.settings.update(local.id,patch);
+      if (local?.id != null) {
+        const patch: Partial<AppSettings> & {financePlans?: unknown[]} = {
+          financePlans: extras?.financePlans ?? [], noSpend: extras?.noSpend ?? [],
+        };
+        await db.settings.update(local.id,patch);
       }
       if (d.bills) {
         await db.bills.clear();
@@ -732,6 +768,7 @@ export async function restoreFullJsonBackup(backup: BackupFile): Promise<{ impor
         db.receipts.clear(),
       ]);
 
+      if(d.trash?.length) await db.trash.bulkAdd(d.trash);
       if (d.categories.length) await db.categories.bulkAdd(d.categories);
       if (d.accounts.length) await db.accounts.bulkAdd(d.accounts);
       if (d.budgets.length) await db.budgets.bulkAdd(d.budgets);

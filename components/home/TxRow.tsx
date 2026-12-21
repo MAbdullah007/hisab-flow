@@ -6,6 +6,8 @@
 
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Check, Copy, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { chooseSheet } from '@/lib/ui/confirm';
+import { translate } from '@/lib/i18n';
 import { DynamicIcon } from '@/lib/icons';
 import type { Account, Category, Transaction } from '@/lib/types';
 import { Amount } from './helpers';
@@ -258,7 +260,7 @@ function TxRowImpl({
         onClick={onClick}
         onKeyDown={onKeyDown}
         onContextMenu={(e) => e.preventDefault()}
-        className={`relative flex items-center gap-3 px-4 min-h-[60px] py-2.5 select-none cursor-pointer
+        className={`relative flex items-center gap-2 ps-3 pe-12 min-h-[60px] py-2.5 select-none cursor-pointer
           [touch-action:pan-y] [-webkit-touch-callout:none]
           focus-visible:outline-2 focus-visible:outline-emerald-500 focus-visible:-outline-offset-2
           ${selected ? 'bg-emerald-50 dark:bg-emerald-950/40' : 'bg-white dark:bg-slate-900 active:bg-slate-50 dark:active:bg-slate-800/60'}`}
@@ -310,6 +312,24 @@ function TxRowImpl({
           {amountText}
         </Amount>
       </div>
+      {!selecting && !dx && <button type="button"
+        className="absolute end-0 top-1/2 size-11 -translate-y-1/2 rounded-full text-lg"
+        aria-label={translate('common.navMore') + ' · ' + (tx.title || amountText)}
+        onClick={async () => {
+          const result = await chooseSheet({
+            title: tx.title || amountText,
+            choices: {label: translate('common.navMore'), options:[
+              {value:'edit', label:translate('common.edit')},
+              {value:'again', label:labels.duplicate},
+              {value:'select', label:translate('add.selectCat')},
+              {value:'delete', label:labels.delete},
+            ]},
+          });
+          if (result === 'edit') onTap(tx);
+          if (result === 'again') onSwipeDuplicate(tx);
+          if (result === 'select') onLongPress(tx);
+          if (result === 'delete') onSwipeDelete(tx);
+        }}>⋯</button>}
     </div>
   );
 }

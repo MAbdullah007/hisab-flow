@@ -99,7 +99,7 @@ export async function logRuleNow(ruleId: number): Promise<number | null> {
   let createdId: number | null = null;
   await db.transaction('rw', db.recurring, db.transactions, async () => {
     const r = await db.recurring.get(ruleId);
-    if (!r) return;
+    if (!r || r.lastAppliedMonth === month) return;
     const now = new Date();
     createdId = (await db.transactions.add({
       type: r.type,

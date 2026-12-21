@@ -24,7 +24,7 @@ import { registerServiceWorker } from '@/lib/ui/sw-register';
 import { showUndo } from '@/lib/ui/toast';
 import { useBackHandler } from '@/lib/ui/use-back';
 import { useAppData } from '@/lib/use-app-data';
-import { AddSheet, MoreView, StatsView, VoiceSheet, preloadExternals, runAutoAdd, undoLastAutoAdd } from './externals';
+import { AddSheet, MoreView, StatsView, VoiceSheet, warmAdd, preloadExternals, runAutoAdd, undoLastAutoAdd } from './externals';
 import { Fab } from './Fab';
 import { LangSwitch } from './LangSwitch';
 import type { MorePageId } from './more-page';
@@ -49,6 +49,18 @@ const HistoryView = React.memo(dynamic(() => loadHistory().then((m) => m.History
 const MemoHome = React.memo(HomeView);
 const MemoStats = React.memo(StatsView);
 const MemoMore = React.memo(MoreView);
+
+// Activity disconnects effects. Avoid sending new ledger arrays to background
+// panels until they become visible, retaining the last rendered filters and scroll state.
+const PanelBody = React.memo(function PanelBody({ children }: {
+  active: boolean; children: React.ReactNode;
+}) {
+  return <>{children}</>;
+}, (prev, next) => !next.active && !prev.active);
+
+function canOpenDraft(opts: AddOpts) {
+  return !opts.editingTx && !opts.startInBulk && !opts.prefill;
+}
 
 function applyThemeColor(dark: boolean) {
   // same colour as the app background (and the manifest splash), so the status bar never flashes
@@ -159,15 +171,18 @@ export function AppShell() {
   }, []);
 
   const locked = pinOn && !unlocked;
+  // Fetch the keypad while IndexedDB opens, even before the first pointer event.
+  useEffect(() => { warmAdd(); }, []);
+  const draftReady = !!data.entryReady && !locked && !dbUnavailable;
   // Brand-new user (no snapshot saved yet): the real empty Home shows at once, no skeleton while the DB opens.
-  const fresh = !data.ready && snapshot === null && !locked;
+  const fresh = !showData && snapshot === null && !locked;
   const booting = snapshot === undefined; // static HTML / hydration pass
 
   // The live Home is on screen (or the lock screen is): drop the HTML copy painted before JS (lib/ui/boot.ts).
   // Waits for live data, so the snapshot-only Home (no smart cards yet) never flashes in between.
   useLayoutEffect(() => {
-    if (!booting && (data.ready || fresh || locked)) removeBootCopy();
-  }, [booting, data.ready, fresh, locked]);
+    if (!booting && (data.ready || draftReady || fresh || locked)) removeBootCopy();
+  }, [booting, data.ready, draftReady, fresh, locked]);
 
   // Safety net: never keep the copy longer than a few seconds (e.g. if the database is slow to open).
   useEffect(() => {
@@ -177,8 +192,11 @@ export function AppShell() {
 
   // A + tap made before the app JS was ready still opens Add.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hand-over of a tap caught by the inline script
-    if (takeEarlyTap()) setPending({ kind: 'add', opts: {} });
+    if (takeEarlyTap()) {
+      warmAdd();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hand-over of an early tap
+      setPending({ kind: 'add', opts: {} });
+    }
   }, []);
 
   // Keep a copy of the Home screen for the next instant open: when the user leaves, and after changes.
@@ -202,15 +220,16 @@ export function AppShell() {
     };
   }, [homeShowing, pinOn, lang, data]);
 
-  // Open a queued sheet only once live data is in (otherwise the form would reset when data arrives).
+  // Manual drafts can start as soon as accounts, categories and lock settings are live.
   useEffect(() => {
-    if (!pending || !data.ready || locked) return;
+    if (!pending || locked) return;
+    if (!data.ready && !(draftReady && pending.kind === 'add' && canOpenDraft(pending.opts))) return;
     /* eslint-disable react-hooks/set-state-in-effect -- runs once when a queued open meets loaded data */
     if (pending.kind === 'add') setAdd((a) => ({ ...pending.opts, open: true, key: a.key + 1 }));
     else setVoice((v) => ({ ...pending.opts, open: true, key: v.key + 1 }));
     setPending(null);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [pending, data.ready, locked]);
+  }, [pending, data.ready, draftReady, locked]);
 
   // Regular payments / bills auto-add: once per open, one undo toast.
   useEffect(() => {
@@ -268,14 +287,16 @@ export function AppShell() {
 
   const openAdd = useCallback(
     (o: AddOpts = {}) => {
-      if (!data.ready) {
+      if (locked || (!data.ready && !(draftReady && canOpenDraft(o)))) {
+        warmAdd();
         setPending({ kind: 'add', opts: o });
         return;
       }
+      setPending(null);
       setVoice((v) => ({ ...v, open: false }));
       setAdd((a) => ({ ...o, open: true, key: a.key + 1 }));
     },
-    [data.ready]
+    [data.ready, draftReady, locked]
   );
 
   const editTx = useCallback((tx: NonNullable<AddOpts['editingTx']>) => openAdd({editingTx:tx}),[openAdd]);
@@ -285,6 +306,7 @@ export function AppShell() {
         setPending({ kind: 'voice', opts: o });
         return;
       }
+      setPending(null);
       setAdd((a) => ({ ...a, open: false }));
       setVoice((v) => ({ ...o, open: true, key: v.key + 1 }));
     },
@@ -323,6 +345,12 @@ export function AppShell() {
     </>
   );
 
+  if (dbUnavailable) return <main role="alert" className="mx-auto max-w-md p-6">
+    <DatabaseZap className="mb-3 text-amber-600" />
+    <h1 className="font-semibold">{t('home.noStorageTitle')}</h1>
+    <p className="my-3">{t('home.noStorageBody')}</p>
+    <button className="rounded-xl bg-emerald-700 px-4 py-3 text-white" onClick={() => location.reload()}>{lang === 'en' ? 'Try again' : lang === 'ur' ? 'دوبارہ کوشش کریں' : 'Dobara koshish karein'}</button>
+  </main>;
   if (locked) {
     return (
       <>
@@ -366,9 +394,13 @@ export function AppShell() {
   const panel = (id: Tab, node: React.ReactNode) =>
     visited.has(id) || tab === id ? (
       <div key={id} hidden={tab !== id} data-hf-panel={id}>
-        <ShellContext.Provider value={tab === id ? api : inactive}>
-          <ErrorBoundary resetKey={`${id}-${tab === id}`}>{node}</ErrorBoundary>
-        </ShellContext.Provider>
+        <React.Activity mode={tab === id ? 'visible' : 'hidden'}>
+          <PanelBody active={tab === id}>
+            <ShellContext.Provider value={tab === id ? api : inactive}>
+              <ErrorBoundary resetKey={id + '-' + (tab === id)}>{id !== 'home' && !data.ready ? <TabSkeleton /> : node}</ErrorBoundary>
+            </ShellContext.Provider>
+          </PanelBody>
+        </React.Activity>
       </div>
     ) : null;
 
@@ -432,19 +464,10 @@ export function AppShell() {
           </div>
         </header>
 
-        {dbUnavailable && (
-          <div role="alert" className="max-w-3xl mx-auto px-4 pt-3">
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 flex gap-3 text-[14px] text-amber-900 dark:text-amber-100">
-              <DatabaseZap className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={1.75} />
-              <div>
-                <div className="font-semibold">{t('home.noStorageTitle')}</div>
-                <div className="mt-0.5 opacity-90">{t('home.noStorageBody')}</div>
-              </div>
-            </div>
-          </div>
-        )}
+
 
         <main
+          data-ledger-ready={data.ready}
           className="hf-main max-w-3xl mx-auto px-4 pt-3 md:pt-5"
           style={{
             paddingTop: isMd ? undefined : 'calc(env(safe-area-inset-top) + 8px)',
@@ -487,7 +510,7 @@ export function AppShell() {
                 className="-mt-6"
                 onTap={() => {
                   haptic(settings, 10);
-                  React.startTransition(() => openAdd());
+                  openAdd();
                 }}
                 onHold={() => {
                   haptic(settings, [15, 40, 15]);

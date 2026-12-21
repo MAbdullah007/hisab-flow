@@ -10,6 +10,7 @@
 // Sub pages (all categories, new category, account picker, bulk add, voice) open inside the same sheet.
 
 import { DateField } from '@/components/ui/DateField';
+import { confirmSheet } from '@/lib/ui/confirm';
 import { bookSuffix } from '@/lib/books';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
@@ -34,7 +35,7 @@ import { Keypad } from './Keypad';
 import {
   dateWord,
   evaluateExpression,
-  fallbackCategory,
+
   formatExpression,
   hasOperator,
   kindOf,
@@ -64,7 +65,7 @@ export interface AddSheetProps {
 type View = 'main' | 'allCats' | 'newCat' | 'account' | 'fromAccount' | 'toAccount' | 'bulk' | 'voice';
 type Step = 1 | 2 | 3;
 
-const TYPE_MEMORY_MS = 10 * 60 * 1000;
+
 
 export function AddSheet(props: AddSheetProps) {
   if (!props.open) return null;
@@ -137,11 +138,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       };
     }
     const prefs = readPrefs();
-    const recent = prefs && Date.now() - prefs.at < TYPE_MEMORY_MS ? prefs.type : undefined;
+
     const accountId = hasAcc(prefill?.accountId) ? prefill!.accountId : hasAcc(prefs?.accountId) ? prefs!.accountId : firstAcc;
     const toAccountId = hasAcc(prefs?.toAccountId) && prefs!.toAccountId !== accountId ? prefs!.toAccountId : accounts.find((a) => a.id !== accountId)?.id;
     return {
-      mode: (prefill?.type ?? defaultType ?? recent ?? 'expense') as AddMode,
+      mode: (prefill?.type ?? defaultType ?? 'expense') as AddMode,
       expr: prefill && prefill.amount > 0 ? String(prefill.amount) : '',
       title: prefill?.title ?? '',
       note: prefill?.note ?? '',
@@ -155,6 +156,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   });
 
   const [mode, setMode] = useState<AddMode>(init.mode);
+  const canSave = data.ready || (!!data.entryReady && !editingTx && (mode === 'income' || mode === 'expense'));
   const [expr, setExpr] = useState(init.expr);
   const [amountError, setAmountError] = useState(prefill?.amount === 0);
   const [title, setTitle] = useState(init.title);
@@ -346,8 +348,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   };
 
   const submit = async (catOverride?: Category, another = false) => {
-    if (busy) return;
+    if (busy || !canSave) return;
     const amt = evaluateExpression(expr);
+    if (amt > 9999999999 || !Number.isFinite(amt) || /\/0+(?:\.0*)?(?:[+*/-]|$)/.test(expr)) {
+      goStep(1); toastError(t('add.invalidCalc')); return;
+    }
     if (!(amt > 0)) {
       haptic('error');
       goStep(1);
@@ -399,7 +404,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     }
 
     const cat =
-      mode === 'transfer' ? undefined : catOverride ?? selectedCat ?? fallbackCategory(categories, kind);
+      mode === 'transfer' ? undefined : catOverride ?? selectedCat;
+    if (mode !== 'transfer' && !cat) { goStep(2); toast(t('add.pickCategoryTitle')); return; }
     const finalTitle = (showTitle && title.trim()) || (cat ? displayName(cat, lang) : '') || t('common.transfer');
     const row: Omit<Transaction, 'id'> = {
       type: mode as TransactionType,
@@ -415,12 +421,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       hasReceipt: Boolean(receipt),
     };
 
-    if (!isEdit && data.transactions.some(tx =>
-      tx.date === date && tx.accountId === accId && tx.toAccountId === row.toAccountId &&
-      tx.type === mode && tx.categoryId === row.categoryId && tx.amount === amt &&
-      tx.title === finalTitle && tx.description === row.description &&
-      Math.abs(Date.now() - tx.createdAt) < 120000
-    ) && !window.confirm(t('add.duplicateWarn'))) return;
+
     setPreviewRow(row);
     setBusy(true);
     try {
@@ -451,10 +452,20 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         );
       } else {
         let newId = 0;
-        await db.transaction('rw', db.transactions, db.receipts, async () => {
+        await db.transaction('rw', [db.transactions,db.receipts,db.categories,db.accounts], async () => {
+          if (!await db.accounts.get(accId) || (row.toAccountId != null && !await db.accounts.get(row.toAccountId)))
+            throw Error('Account no longer available');
+          if (row.type !== 'transfer' && (row.categoryId == null || (await db.categories.get(row.categoryId))?.type !== row.type))
+            throw Error('Category no longer available');
+          const recent = await db.transactions.where('createdAt').between(Date.now()-120000,Date.now()+120000).toArray();
+          if (recent.some(tx => tx.date === date && tx.accountId === accId && tx.toAccountId === row.toAccountId &&
+            tx.type === mode && tx.categoryId === row.categoryId && tx.amount === amt &&
+            tx.title === finalTitle && tx.description === row.description) && !window.confirm(t('add.duplicateWarn'))) return;
           newId = (await db.transactions.add(row as Transaction)) as number;
           if (receipt) await db.receipts.put({ id: newId, data: receipt });
         });
+        if (!newId) { setBusy(false); setPreviewRow(null); return; }
+        if (!data.ready) window.dispatchEvent(new Event('hf-draft-saved'));
         showUndo(
           t('add.savedToast', { title: finalTitle, amount: money(amt) }),
           async () => {
@@ -462,6 +473,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               await db.receipts.delete(newId);
               await db.transactions.delete(newId);
             });
+            if (!data.ready) window.dispatchEvent(new Event('hf-draft-saved'));
           },
           { label: t('common.undo') }
         );
@@ -546,11 +558,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   /** Long-press on a category: add at once (power users), when there is an amount. */
   const longPickCategory = useCallback((c: Category) => {
-    if (isEdit || !positive) return pickCategory(c);
+    if (isEdit || !positive || !data.ready) return pickCategory(c);
     haptic('select');
     setCategoryId(c.id);
     void submitRef.current(c);
-  }, [isEdit, positive, pickCategory]);
+  }, [isEdit, positive, data.ready, pickCategory]);
 
   const pickSub = (c: Category) => {
     haptic('select');
@@ -582,7 +594,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   };
 
   const duplicate = async () => {
-    if (!editingTx || busy) return;
+    if (!editingTx || busy || !data.ready) return;
     setBusy(true);
     try {
       const { id: _old, receiptImage: _img, ...rest } = editingTx;
@@ -606,7 +618,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   };
 
   const remove = async () => {
-    if (!editingTx || busy) return;
+    if (!editingTx || busy || !data.ready) return;
     setBusy(true);
     try {
       if (await deleteTransactionWithUndo(editingTx)) onClose();
@@ -617,10 +629,10 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   };
 
   const onQuickTap = async (q: QuickRepeat) => {
-    if (busy) return;
+    if (busy || !data.ready) return;
     setBusy(true);
-    await saveQuickRepeat(q, date || today);
-    onClose();
+    try { if (await saveQuickRepeat(q, date || today)) onClose(); }
+    finally { setBusy(false); }
   };
   const onQuickLong = (q: QuickRepeat) => {
     haptic('select');
@@ -641,7 +653,20 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   };
 
   // ---------------------------------------------------------------- sub pages
-  const backToMain = () => setView('main');
+  const bulkGuard = useRef<(() => Promise<boolean>) | null>(null);
+  const backToMain = async () => {
+    if (busy || (view === 'bulk' && bulkGuard.current && !await bulkGuard.current())) return;
+    setView('main');
+  };
+  const requestClose = async () => {
+    if (busy) return;
+    const changed = expr !== init.expr || title !== init.title || note !== init.note ||
+      categoryId !== init.categoryId || accountId !== init.accountId || date !== init.date ||
+      mode !== init.mode || person.trim() || receiptChanged !== init.receiptChanged || toAccountId !== init.toAccountId;
+    if (changed && !await confirmSheet({title:t('add.discardDraft'),tone:'danger'})) return;
+    if (!pending && !isEdit && !prefill) forgetDraft();
+    onClose();
+  };
   let sub: React.ReactNode = null;
   if (view === 'allCats') {
     sub = (
@@ -693,7 +718,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       />
     );
   } else if (view === 'bulk') {
-    sub = <BulkAdd data={data} initialText={bulkText} onDone={onClose} onCancel={backToMain} />;
+    sub = <BulkAdd guard={bulkGuard} data={data} initialText={bulkText} onDone={onClose} onCancel={backToMain} />;
   } else if (view === 'voice') {
     sub = (
       <VoicePanel
@@ -710,7 +735,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   if (sub) {
     return (
       <Sheet size="screen" open onClose={backToMain} ariaLabel={sheetLabel}>
-        {sub}
+        {data.ready ? sub : <progress aria-label={sheetLabel} className="my-4 w-full" />}
       </Sheet>
     );
   }
@@ -745,7 +770,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const amountTone = amountError
     ? 'text-red-600 dark:text-red-400'
     : !expr
-      ? 'text-slate-300 dark:text-slate-600'
+      ? 'text-slate-600 dark:text-slate-300'
       : mode === 'income'
         ? 'text-emerald-700 dark:text-emerald-400'
         : 'text-slate-900 dark:text-white';
@@ -755,7 +780,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const closeBtn = (
     <button
       type="button"
-      onClick={onClose}
+      disabled={busy} onClick={() => void requestClose()}
       aria-label={t('common.close')}
       className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
     >
@@ -987,7 +1012,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
           onBlur={() => setTypingNote(false)} enterKeyHint="done"
           onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.currentTarget.blur(); primary(); } }}
           className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-base" />}
-        {!note && !selectedCat && quick.length > 0 && (
+        {data.ready && !note && !selectedCat && quick.length > 0 && (
           <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5" aria-label={t('add.quickTitle')} role="group">
             {quick.map((q) => (
               <QuickChip key={`${q.title}|${q.amount}`} item={q} label={money(q.amount)} onTap={(x) => void onQuickTap(x)} onLong={onQuickLong} />
@@ -996,7 +1021,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         )}
       </div>
     );
-    footer = typingNote ? null : (
+    footer = typingNote ? (
+      <button type="button" className="min-h-12 w-full rounded-xl bg-emerald-700 font-semibold text-white"
+        onPointerDown={e => e.preventDefault()} onClick={() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          if (amount > 0) primary();
+        }}>{amount > 0 ? keypadNext ? t('add.next') : saveLabel : t('add.first_amount')}</button>
+    ) : (
       <>
         <div className="flex items-center gap-1 mb-1.5">
         {(['*','/','%'] as const).map(key => (
@@ -1028,7 +1059,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
           onSubmit={runPrimary}
           submitLabel={keypadNext ? t('add.next') : saveLabel}
           next={keypadNext}
-          busy={busy}
+          busy={busy || (!canSave && !keypadNext)}
         />
       </>
     );
@@ -1222,12 +1253,12 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     );
     footer = (
       <div className="flex gap-2">
-      {!isEdit && hasCategory && <button type="button" disabled={busy} onClick={() => void submit(undefined, true)}
+      {!isEdit && hasCategory && <button type="button" disabled={busy || !canSave} onClick={() => void submit(undefined, true)}
         className="w-full rounded-2xl text-sm font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">{t('add.saveAnother')}</button>}
       <button
         type="button"
         onClick={() => void submit()}
-        disabled={busy}
+        disabled={busy || !canSave}
         data-testid="add-save"
         className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-[16px] font-bold text-white shadow-sm shadow-emerald-600/25 active:scale-[0.98] active:bg-emerald-700 disabled:opacity-60"
       >
@@ -1252,10 +1283,10 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     <Sheet
       open size="screen"
       // back button / swipe down / backdrop: one step back (3 -> 2 -> 1), then close
-      onClose={() => (steps.length > 1 ? setSteps((st) => st.slice(0, -1)) : onClose())}
+      onClose={() => { if (!busy) { if (steps.length > 1) setSteps(st => st.slice(0,-1)); else void requestClose(); } }}
       ariaLabel={sheetLabel}
       pinned={pinned}
-      footer={footer}
+      footer={canSave ? footer : <><progress aria-label={sheetLabel} className="block h-1 w-full mb-1" />{footer}</>}
     >
       <div key={step} aria-busy={busy} inert={busy}>{body}</div>
       {busy && <div role="status" aria-label={saveLabel} className="absolute inset-0 z-40 grid place-items-center bg-black/10">

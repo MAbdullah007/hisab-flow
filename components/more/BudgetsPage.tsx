@@ -41,6 +41,7 @@ export interface BudgetLine {
 /** Budget usage for a month (shared with the hub tile). */
 export function computeBudgets(data: AppData, month = localMonth()): BudgetLine[] {
   const prev = addMonths(month, -1);
+  const parents = new Map(data.categories.map(c => [c.id,c.parentId]));
   const spentBy = new Map<string, number>(); // `${month}|${catId|all}`
   for (const tx of data.transactions) {
     if (tx.type !== 'expense') continue;
@@ -51,6 +52,11 @@ export function computeBudgets(data: AppData, month = localMonth()): BudgetLine[
     if (tx.categoryId != null) {
       const k2 = `${m}|${tx.categoryId}`;
       spentBy.set(k2, (spentBy.get(k2) ?? 0) + tx.amount);
+      const parent = parents.get(tx.categoryId);
+      if (parent != null && parent !== tx.categoryId) {
+        const key = m + '|' + parent;
+        spentBy.set(key,(spentBy.get(key) ?? 0) + tx.amount);
+      }
     }
   }
   return data.budgets
@@ -86,8 +92,8 @@ export function BudgetsPage({ data, onBack }: { data: AppData; onBack: () => voi
         subtitle={t('more.budgetsSub')}
         onBack={onBack}
         action={
-          <Btn variant="ghost" onClick={() => setEditing({ categoryId: -1 })}>
-            <Plus className="h-5 w-5" strokeWidth={1.75} /> {t('more.addLimit')}
+          <Btn variant="ghost" onClick={() => setEditing({categoryId:null,budget:overall?.budget})}>
+            {t('more.monthlyLimit')}
           </Btn>
         }
       />

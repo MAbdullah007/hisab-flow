@@ -45,6 +45,8 @@ export const cases: Case[] = [
   add('dhai hazar ka bijli ka bill', { a: 2500, c: B, th: 'bijli' }),
   add('1.5 lakh salary aayi', { a: 150000, c: SAL, ty: 'income' }),
   add('salary 85000 mili bank mein', { a: 85000, c: SAL, ty: 'income', acc: 'Bank Account' }),
+  debt('Ahmed ko 5000 udhaar, number 03001234567', 'Ahmed', 'lent', 5000),
+  settle('Ahmed ko 1000 wapas kar diye', 'Ahmed', 1000),
   debt('Ahmed ko 5000 udhaar diye', 'Ahmed', 'lent', 5000, 0),
   add('jazzcash se 2000 ka load karwaya', { a: 2000, c: MO, acc: 'JazzCash', t: 'Load' }),
   add('rickshaw 300 transport', { a: 300, c: TR, t: 'Rickshaw' }),

@@ -45,30 +45,26 @@ export async function bulkDelete(txs: Transaction[], message?: string): Promise<
   if (!rows.length) return false;
   const ids = rows.map((t) => t.id as number);
   try {
-    let receipts: { id: number; data: string }[] = [];
+    const deletedAt = Date.now();
     await db.transaction('rw', db.transactions, db.receipts, db.trash, async () => {
-      const withReceipt = rows.filter((t) => t.hasReceipt).map((t) => t.id as number);
-      if (withReceipt.length) {
-        receipts = (await db.receipts.bulkGet(withReceipt)).filter(
-          (r): r is { id: number; data: string } => !!r
-        );
-        await db.receipts.bulkDelete(withReceipt);
+      // Bound receipt memory even for Select All. Read the live values before moving.
+      for (let i = 0; i < ids.length; i += 64) {
+        const batch = ids.slice(i, i + 64);
+        const current = await db.transactions.bulkGet(batch);
+        const images = await db.receipts.bulkGet(batch);
+        await db.trash.bulkAdd(batch.map((id, j) => {
+          const tx = current[j];
+          if (!tx) throw Error('Selection changed');
+          return {id, tx, deletedAt, image:images[j]?.data};
+        }));
+        await db.receipts.bulkDelete(batch);
+        await db.transactions.bulkDelete(batch);
       }
-      const images = new Map(receipts.map(r => [r.id,r.data]));
-      const deletedAt = Date.now();
-      await db.trash.bulkPut(rows.map(tx => ({id:tx.id!, tx, deletedAt, image:images.get(tx.id!)})));
-      await db.transactions.bulkDelete(ids);
     });
     showUndo(
       message ?? translate('home.bulkDeleted', { n: rows.length }),
-      async () => {
-        await db.transaction('rw', db.transactions, db.receipts, db.trash, async () => {
-          await db.trash.bulkDelete(ids);
-          await db.transactions.bulkPut(rows);
-          if (receipts.length) await db.receipts.bulkPut(receipts);
-        });
-      },
-      { label: undoLabel() }
+      async () => { await restoreDeleted(ids, deletedAt); },
+      { label: undoLabel(), duration: 15000 }
     );
     return true;
   } catch (err) {
@@ -149,4 +145,35 @@ export async function bulkDuplicate(txs: Transaction[]): Promise<boolean> {
 /** Swipe-left / edit delete for one row. */
 export function deleteOne(tx: Transaction): Promise<boolean> {
   return bulkDelete([tx], translate('home.deletedOne', { title: tx.title || translate('common.expense') }));
+}
+
+export async function restoreDeleted(ids: number[], stamp?: number) {
+  return db.transaction('rw', [db.trash, db.transactions, db.receipts, db.accounts, db.categories], async () => {
+    const accounts = new Set(await db.accounts.toCollection().primaryKeys());
+    const categories = new Set(await db.categories.toCollection().primaryKeys());
+    let skipped = 0;
+    for (let i = 0; i < ids.length; i += 64) {
+      const rows = await db.trash.bulkGet(ids.slice(i, i + 64));
+      const batch = [];
+      const images = [];
+      for (const row of rows) {
+        if (!row || (stamp != null && row.deletedAt !== stamp)) continue;
+        const tx = row.tx;
+        if (!accounts.has(tx.accountId) || (tx.toAccountId != null && !accounts.has(tx.toAccountId)) ||
+          (tx.categoryId != null && !categories.has(tx.categoryId))) {
+          if (stamp != null) throw Error('Missing reference');
+          skipped++;
+          continue;
+        }
+        batch.push(tx);
+        if (row.image) images.push({ id: row.id, data: row.image });
+      }
+      if (batch.length) {
+        await db.transactions.bulkAdd(batch);
+        if (images.length) await db.receipts.bulkAdd(images);
+        await db.trash.bulkDelete(batch.map(tx => tx.id!));
+      }
+    }
+    return skipped;
+  });
 }

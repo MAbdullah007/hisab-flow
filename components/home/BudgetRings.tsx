@@ -43,7 +43,9 @@ export function BudgetRings({ data, month }: { data: AppData; month: string }) {
     return data.budgets
       .filter((b) => b.amount > 0)
       .map((b) => {
-        const spent = b.categoryId === null ? total : spentByCat.get(b.categoryId) ?? 0;
+        const spent = b.categoryId === null ? total : data.categories.reduce((n,c) =>
+          c.parentId === b.categoryId && c.id != null ? n + (spentByCat.get(c.id) ?? 0) : n,
+          spentByCat.get(b.categoryId) ?? 0);
         const name =
           b.categoryId === null ? t('home.overallBudget') : categoryLabel(data.categories.find((c) => c.id === b.categoryId), data.categories) || '—';
         return { id: b.id ?? name, name, spent, amount: b.amount, pct: spent / b.amount };

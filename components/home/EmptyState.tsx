@@ -48,6 +48,7 @@ export function EmptyState() {
           {t('common.add')}
         </button>
       </div>
+      <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">{t('home.localOnly')}</p>
     </section>
   );
 }

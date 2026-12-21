@@ -210,7 +210,8 @@ export function answerQuestion(toks: string[], ctx: VoiceContext): string {
     return fill(M.onWord, { s: scope.label, w: word, a: money(sum(rows), cur), n: rows.length });
   }
   if (cat) {
-    const rows = exp.filter((t) => t.categoryId === cat!.id);
+    const ids = new Set(ctx.categories.filter(c => c.parentId === cat!.id || c.id === cat!.id).map(c => c.id));
+    const rows = exp.filter(t => t.categoryId != null && ids.has(t.categoryId));
     return fill(M.onCat, { s: scope.label, w: cat.name, a: money(sum(rows), cur), n: rows.length });
   }
 

@@ -46,7 +46,9 @@ export async function payBill(data: AppData, bill: Bill, amount: number, money: 
   let txId: number | undefined;
   try {
     await db.transaction('rw', db.transactions, db.bills, db.categories, async () => {
-      let categoryId = bill.categoryId;
+      const latest = await db.bills.get(billId);
+      if (!latest || latest.lastPaidMonth === localMonth()) throw Error('Already recorded or removed');
+      let categoryId = latest.categoryId;
       if (categoryId == null || !(await db.categories.get(categoryId))) {
         categoryId = await ensureCategory(billCategoryName(data), 'expense', 'Zap', '#eab308');
       }
@@ -101,6 +103,9 @@ export async function committeeMoney(
   let txId: number | undefined;
   try {
     await db.transaction('rw', db.transactions, db.committees, db.categories, async () => {
+      const latest = await db.committees.get(cid);
+      if (!latest || (kind === 'pay' ? latest.paidMonths.includes(month) : latest.received))
+        throw Error('Already recorded or removed');
       const type = kind === 'pay' ? 'expense' : 'income';
       const categoryId = await ensureCategory(
         kind === 'pay' ? 'Committee' : 'Committee payout',
@@ -121,7 +126,7 @@ export async function committeeMoney(
         createdAt: now.getTime(),
       })) as number;
       if (kind === 'pay') {
-        const paid = Array.from(new Set([...c.paidMonths, month])).sort();
+        const paid = Array.from(new Set([...latest.paidMonths, month])).sort();
         await db.committees.update(cid, { paidMonths: paid });
       } else {
         await db.committees.update(cid, { received: true });

@@ -2,6 +2,8 @@
 // confirm + safety-backup-before-restore behaviour. Every flow catches errors and toasts.
 
 import { displayDate, localDate } from '@/lib/date';
+import { backupText } from './backup-text';
+import { backupBook } from '@/lib/excel';
 import { db } from '@/lib/db';
 import {
   buildFullJsonBackup,
@@ -21,6 +23,10 @@ import { clearLocalState } from '@/lib/ui/snapshot';
 import { toast, toastError } from '@/lib/ui/toast';
 
 const tr = (k: string, v?: Record<string, string | number>) => translate(k, v);
+
+function confirmedFile() {
+  return confirmSheet({title:backupBook.name,message:backupText('check')+' '+backupText('private'),confirmLabel:backupText('saved'),cancelLabel:tr('common.cancel')});
+}
 
 async function markBackedUp(settings: AppSettings) {
   try {
@@ -56,12 +62,13 @@ export async function takeBackup(settings: AppSettings, mode: 'auto' | 'download
     } else {
       await exportFullJsonBackup();
     }
+    if (!await confirmedFile()) return false;
     await markBackedUp(settings);
     toast(tr('more.backupDone'), { kind: 'success' });
     return true;
   } catch (err) {
     console.warn('[HisabFlow] backup failed', err);
-    toastError(tr('more.backupFailed'));
+    toastError(err instanceof Error && err.message==='BACKUP_LIMIT' ? backupText('tooBig') : tr('more.backupFailed'));
     return false;
   }
 }
@@ -81,10 +88,11 @@ export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv' | 'pd
 export async function runImport(file: File, range?: DateRange): Promise<void> {
   try {
     const res = await importFromSpreadsheet(file, range);
+    if (!res.imported) {toastError(tr('more.importFailed')+' · '+tr('more.importDone',{n:0,skipped:res.skipped}));return;}
     toast(tr('more.importDone', { n: res.imported, skipped: res.skipped }), { kind: 'success', duration: 4500 });
   } catch (err) {
     console.warn('[HisabFlow] import failed', err);
-    toastError(tr('more.importFailed'));
+    toastError(err instanceof Error && err.message==='LIMIT' ? backupText('limit') : tr('more.importFailed'));
   }
 }
 
@@ -93,9 +101,16 @@ export async function runRestore(file: File): Promise<void> {
   try {
     backup = await readBackupFile(file);
   } catch (err) {
-    toastError(err instanceof Error ? err.message : tr('more.restoreBadFile'));
+    toastError(err instanceof Error && err.message==='BACKUP_LIMIT' ? backupText('tooBig') : tr('more.restoreBadFile'));
     return;
   }
+  const mismatch = !!backup.bookId && backup.bookId !== backupBook.id;
+  if (mismatch && !await confirmSheet({
+    title:backupText('mismatch'),
+    message:(backup.bookName || backup.bookId) + ' → ' + backupBook.name + '\n' + backupText('typeName') + ' · ' + backupBook.name,
+    typeToConfirm:backupBook.name,
+    confirmLabel:tr('more.restore'), cancelLabel:tr('common.cancel'), tone:'danger',
+  })) return;
   const d = backup.data;
   let when = '';
   try {
@@ -104,8 +119,8 @@ export async function runRestore(file: File): Promise<void> {
     when = backup.exportedAt;
   }
   const ok = await confirmSheet({
-    title: tr('more.restoreConfirmTitle'),
-    message: tr('more.restoreConfirmBody', {
+    title: tr('more.restoreConfirmTitle')+' · '+backupBook.name,
+    message: (backup.bookId?'':backupText('old')+' ') + backupText('policy')+' '+tr('more.restoreConfirmBody', {
       entries: d.transactions.length,
       accounts: d.accounts.length,
       cats: d.categories.length,
@@ -118,12 +133,13 @@ export async function runRestore(file: File): Promise<void> {
   if (!ok) return;
   try {
     await exportFullJsonBackup('hisabflow-safety-before-restore');
-  } catch {
-    toastError(tr('more.safetyFailed'));
+    if (!await confirmedFile()) return;
+  } catch (err) {
+    toastError(err instanceof Error && err.message==='BACKUP_LIMIT' ? backupText('tooBig') : tr('more.safetyFailed'));
     return;
   }
   try {
-    const res = await restoreFullJsonBackup(backup);
+    const res = await restoreFullJsonBackup(backup, mismatch ? backupBook.id : undefined);
     toast(tr('more.restoreDone', { n: res.imported }), { kind: 'success', duration: 5000 });
   } catch (err) {
     console.warn('[HisabFlow] restore failed', err);
@@ -135,7 +151,7 @@ export async function runRestore(file: File): Promise<void> {
 export async function resetApp(): Promise<void> {
   const word = tr('more.resetWord');
   const ok = await confirmSheet({
-    title: tr('more.resetConfirmTitle'),
+    title: backupText('reset')+' · '+backupBook.name,
     message: tr('more.resetConfirmBody', { word }),
     confirmLabel: tr('more.resetApp'),
     cancelLabel: tr('common.cancel'),
@@ -145,8 +161,9 @@ export async function resetApp(): Promise<void> {
   if (!ok) return;
   try {
     await exportFullJsonBackup('hisabflow-before-reset');
-  } catch {
-    toastError(tr('more.safetyFailed'));
+    if (!await confirmedFile()) return;
+  } catch (err) {
+    toastError(err instanceof Error && err.message==='BACKUP_LIMIT' ? backupText('tooBig') : tr('more.safetyFailed'));
     return;
   }
   try {
@@ -154,17 +171,6 @@ export async function resetApp(): Promise<void> {
       await Promise.all(db.tables.map((tb) => tb.clear()));
     });
     clearLocalState();
-    try {
-      // tips "seen" flags etc.; keep the chosen language
-      const keys: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith('hf:') && k !== 'hf:lang') keys.push(k);
-      }
-      keys.forEach((k) => localStorage.removeItem(k));
-    } catch {
-      /* storage blocked: nothing to clear */
-    }
     toast(tr('more.resetDone'), { kind: 'success' });
     window.setTimeout(() => window.location.reload(), 600);
   } catch (err) {

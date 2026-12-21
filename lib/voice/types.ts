@@ -39,7 +39,7 @@ export interface DraftEntry {
 export type VoiceIntent =
   | { kind: 'add'; entries: DraftEntry[] }
   | { kind: 'debt'; person: string; debtType: 'lent' | 'borrowed'; amount: number | null; date: string; note: string }
-  | { kind: 'debt-settle'; person: string; amount: number | null; debtId?: number }
+  | { kind: 'debt-settle'; person: string; amount: number | null; debtId?: number; direction?: 'lent' | 'borrowed'; date?: string }
   | { kind: 'delete'; targetTxId: number | null; description: string } // null = none found
   | { kind: 'edit'; targetTxId: number | null; patch: Partial<Pick<Transaction, 'amount' | 'categoryId' | 'date' | 'title' | 'accountId'>>; newCategory?: DraftEntry['newCategory']; description: string }
   // ---- category + bulk commands ("nayi category Biryani food mein", "Biryani category hata do", "chai ki entries Food mein daal do")

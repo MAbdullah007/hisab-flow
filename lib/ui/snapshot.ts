@@ -133,6 +133,15 @@ export function readSnapshot(): HomeSnapshot | null {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
+export function clearFinancialPreview() {
+  if (saveTimer) clearTimeout(saveTimer);
+  cached = null;
+  try {
+    localStorage.removeItem(BOOT_KEY);
+    localStorage.removeItem(SNAPSHOT_KEY);
+  } catch { /* private storage */ }
+}
+
 /** Debounced save (builds + writes at most once per 400 ms of quiet). */
 export function saveSnapshot(make: () => HomeSnapshot): void {
   if (saveTimer) clearTimeout(saveTimer);
@@ -157,6 +166,7 @@ export function savePrefs(p: Prefs): void {
 
 /** Used by "Reset app". */
 export function clearLocalState(): void {
+  clearFinancialPreview();
   try {
     localStorage.removeItem(SNAPSHOT_KEY);
     localStorage.removeItem(PREFS_KEY);

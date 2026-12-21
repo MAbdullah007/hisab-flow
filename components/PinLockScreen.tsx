@@ -1,5 +1,6 @@
 'use client';
 
+import { activeBook } from '@/lib/books';
 import React, { useEffect, useState } from 'react';
 import { Lock, Delete } from 'lucide-react';
 import { db } from '@/lib/db';
@@ -73,8 +74,8 @@ export function PinLockScreen({
     const ok = await confirmSheet({
       title: 'PIN bhool gaye?',
       message:
-        'HisabFlow ka sara data sirf isi phone par save hai, kisi server par nahi. Isliye PIN wapas nahi mil sakta.\n\nAgar aapke paas backup (.json) hai to app reset karke Settings > Restore se data wapas la sakte hain.\n\n"Reset app" se is phone ka SARA data hamesha ke liye delete ho jayega.',
-      confirmLabel: 'Reset app',
+        'PIN wapas nahi mil sakta. Reset se sirf ' + (activeBook?.name || 'Main') + ' cashbook ka sara data delete hoga. Doosri books mehfooz rahengi. Agar JSON backup hai to More → Backup & reports → Restore se wapas la sakte hain.',
+      confirmLabel: 'Reset cashbook',
       tone: 'danger',
       typeToConfirm: 'RESET',
     });

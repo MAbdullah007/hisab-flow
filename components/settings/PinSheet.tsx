@@ -3,6 +3,7 @@
 // PIN set / change / remove. Same rules as the core agent's flow: 4 or 6 digits, PBKDF2 hash
 // (lib/pin.ts), current PIN checked with the lock-screen lockout before change/remove.
 
+import { clearFinancialPreview } from '@/lib/ui/snapshot';
 import React, { useState } from 'react';
 import { Info } from 'lucide-react';
 import { createPinHash, isValidPin, lockoutMsFor, verifyPin } from '@/lib/pin';
@@ -98,12 +99,13 @@ export function PinSheet({ settings, mode, onClose }: { settings: AppSettings; m
     }
     setBusy(true);
     try {
-      if (mode !== 'set' && !(await checkCurrent())) return;
+      if (settings.pinHash && !(await checkCurrent())) return;
       if (mode === 'remove') {
         if (!(await updateSettings(settings, { pinHash: null, pinSalt: undefined, pinFails: 0, pinLockUntil: 0 }))) return;
         toast(t('more.pinRemoved'), { kind: 'success' });
       } else {
         const rec = await createPinHash(pin);
+        clearFinancialPreview();
         if (!(await updateSettings(settings, { ...rec, pinFails: 0, pinLockUntil: 0 }))) return;
         toast(mode === 'change' ? t('more.pinChanged') : t('more.pinOn'), { kind: 'success' });
       }

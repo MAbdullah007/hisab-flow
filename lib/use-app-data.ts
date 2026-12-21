@@ -7,6 +7,8 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { localDate, localMonth } from './date';
+import { requestedBook, activeBook } from './books';
 import { computeAccountBalances, db, ensureSeeded } from '@/lib/db';
 import type { AppData } from '@/lib/app-data';
 import type {
@@ -84,7 +86,26 @@ function idbMissing(): boolean {
   }
 }
 
+// Keep each readonly transaction short so a tap to save can acquire a write lock.
+// Dexie liveQuery observes the ranges and retries if concurrent writes affect them.
+async function readLedger() {
+  const rows: Transaction[] = [];
+  let key: number | undefined;
+  for (;;) {
+    const page: Transaction[] = await (key === undefined ? db.transactions.toCollection()
+      : db.transactions.where(':id').above(key)).limit(4096).toArray();
+    rows.push(...page);
+    if (page.length < 4096) return rows;
+    key = page[page.length-1].id!;
+  }
+}
+
 export function useAppData(): AppDataState {
+  const [firstPage, setFirstPage] = useState<{
+    rows: Transaction[];
+    preview: HomePreview;
+    days: Map<string, {income:number;expense:number}>;
+  } | null | undefined>();
   const [dbReady, setDbReady] = useState(false);
   const [dbUnavailable, setDbUnavailable] = useState(false);
 
@@ -92,6 +113,7 @@ export function useAppData(): AppDataState {
   const snapshot = useSyncExternalStore(noopSubscribe, readSnapshot, () => undefined);
 
   useEffect(() => {
+    if (requestedBook != null && !activeBook) return;
     let mounted = true;
     if (idbMissing()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time capability check on mount
@@ -114,7 +136,6 @@ export function useAppData(): AppDataState {
   }, []);
 
   const on = dbReady && !dbUnavailable;
-  const transactions = useLiveQuery<Transaction[] | undefined>(() => (on ? db.transactions.toArray() : undefined), [on]);
   const categories = useLiveQuery<Category[] | undefined>(() => (on ? db.categories.toArray() : undefined), [on]);
   const accounts = useLiveQuery<Account[] | undefined>(() => (on ? db.accounts.toArray() : undefined), [on]);
   const budgets = useLiveQuery<Budget[] | undefined>(() => (on ? db.budgets.toArray() : undefined), [on]);
@@ -124,6 +145,33 @@ export function useAppData(): AppDataState {
   const committees = useLiveQuery<Committee[] | undefined>(() => (on ? db.committees.toArray() : undefined), [on]);
   const settingsList = useLiveQuery<AppSettings[] | undefined>(() => (on ? db.settings.toArray() : undefined), [on]);
 
+  // Load the small tables first. A manual draft can open before history arrives.
+  const entryReady = !!(accounts?.length && categories?.length && settingsList?.[0]);
+  const coreLoaded = !!(accounts && categories && settingsList);
+  useEffect(() => {
+    if (!coreLoaded) return;
+    let active = true;
+    // Keep the initial preview current until the complete query takes over.
+    const refresh = () => db.transaction('r', db.transactions, db.summaries, async () => {
+      const month = localMonth();
+      const rows = await db.transactions.where('date').between(month+'-01',month+'-31',true,true).reverse().limit(30).toArray();
+      if (!rows.length) return null;
+      const dates = [...new Set([localDate(), ...rows.map(r => r.date)])];
+      const [total, ...byDay] = await db.summaries.bulkGet(['month:'+month,...dates.map(d=>'day:'+d)]);
+      if (!total) return null;
+      const days = new Map(dates.map((d,i) => [d,byDay[i] ?? {income:0,expense:0}]));
+      return {rows,days,preview:{month,monthIncome:total.income,monthExpense:total.expense,todayExpense:days.get(localDate())?.expense ?? 0}};
+    }).then(page => {if (active) setFirstPage(page);}, () => {if (active) setFirstPage(null);});
+    void refresh();
+    const onSave = () => { void refresh(); };
+    window.addEventListener('hf-draft-saved',onSave);
+    return () => {active = false; window.removeEventListener('hf-draft-saved',onSave);};
+  },[coreLoaded]);
+  const canReadLedger = coreLoaded && firstPage !== undefined;
+  const transactions = useLiveQuery<Transaction[] | undefined>(
+    () => canReadLedger ? readLedger() : undefined,
+    [canReadLedger]
+  );
   const liveReady =
     transactions !== undefined &&
     categories !== undefined &&
@@ -137,7 +185,7 @@ export function useAppData(): AppDataState {
 
   const ready = liveReady || dbUnavailable;
   // Money data from the snapshot is used only when no PIN is set (the snapshot stores none then).
-  const snap = !ready && snapshot && !snapshot.hasPin ? snapshot : null;
+  const snap = requestedBook != null && !activeBook ? null : !ready && snapshot && !snapshot.hasPin ? snapshot : null;
 
   const settings: AppSettings = useMemo(() => {
     const live = settingsList?.[0];
@@ -195,9 +243,11 @@ export function useAppData(): AppDataState {
     if (snap) for (const [k, v] of Object.entries(snap.balances)) balances.set(Number(k), v);
     return {
       ready: false,
-      transactions: snap?.recent ?? EMPTY,
-      categories: snap?.categories ?? EMPTY,
-      accounts: snap?.accounts ?? EMPTY,
+      entryReady,
+      previewDays: firstPage?.days,
+      transactions: firstPage?.rows ?? snap?.recent ?? EMPTY,
+      categories: categories ?? snap?.categories ?? EMPTY,
+      accounts: accounts ?? snap?.accounts ?? EMPTY,
       budgets: EMPTY,
       debts: EMPTY,
       recurring: EMPTY,
@@ -209,6 +259,8 @@ export function useAppData(): AppDataState {
   }, [
     dbUnavailable,
     liveBalances,
+    firstPage,
+    entryReady,
     liveReady,
     transactions,
     categories,
@@ -235,6 +287,11 @@ export function useAppData(): AppDataState {
     [snap]
   );
 
+  const hasEntries = !!transactions?.length;
+  useEffect(() => {
+    if (hasEntries && navigator.storage?.persist) void navigator.storage.persist().catch(() => false);
+  }, [hasEntries]);
+
   // Save a tiny home snapshot for the next instant open.
   useEffect(() => {
     if (!liveReady || !settingsList?.[0]) return;
@@ -244,14 +301,14 @@ export function useAppData(): AppDataState {
     );
   }, [liveReady, settingsList, transactions, accounts, categories, liveBalances]);
 
-  const pinOn = liveReady ? !!settings.pinHash : !!snapshot?.hasPin;
+  const pinOn = settingsList?.[0] ? !!settings.pinHash : !!snapshot?.hasPin;
 
   return {
     data,
-    showData: ready || !!snap,
+    showData: ready || !!firstPage || !!snap,
     pinOn,
     dbUnavailable,
-    preview,
+    preview: !ready && firstPage ? firstPage.preview : preview,
     snapshot,
   };
 }

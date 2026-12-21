@@ -12,6 +12,8 @@ import type {
 } from './types';
 
 export interface AppData {
+  previewDays?: Map<string,{income:number;expense:number}>;
+  entryReady?: boolean;
   ready: boolean; // false while only the snapshot is available
   transactions: Transaction[];
   categories: Category[];

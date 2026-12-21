@@ -1,5 +1,6 @@
 'use client';
 
+import { restoreDeleted } from '@/components/history/tx-actions';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { displayDate } from '@/lib/date';
@@ -51,7 +52,10 @@ export function Personal({data}:{data:AppData}) {
   const s = data.settings;
   const t = useT();
   const [open, setOpen] = useState(false);
-  const rows = useLiveQuery(() => open ? db.trash.orderBy('deletedAt').reverse().limit(50).toArray() : [],[open]);
+  const [limit,setLimit] = useState(50);
+  const [busy,setBusy] = useState(false);
+  const count = useLiveQuery(() => open ? db.trash.count() : 0,[open]);
+  const rows = useLiveQuery(() => open ? db.trash.orderBy('deletedAt').reverse().limit(limit).toArray() : [],[open,limit]);
   const patch = (p:Partial<AppSettings>) => void updateSettings(s,p);
   async function photo(file:File) {
     try {
@@ -66,21 +70,15 @@ export function Personal({data}:{data:AppData}) {
       patch({avatar:canvas.toDataURL('image/jpeg',0.8)});
     } catch { toastError(t('common.saveFailed')); }
   }
-  async function recover(id:number) {
+  async function recover(id?:number) {
+    if (busy) return;
+    setBusy(true);
     try {
-      await db.transaction('rw',[db.trash,db.transactions,db.receipts,db.accounts,db.categories],async () => {
-        const row = await db.trash.get(id);
-        if (!row) return;
-        const tx = row.tx;
-        if (!await db.accounts.get(tx.accountId) || (tx.toAccountId != null && !await db.accounts.get(tx.toAccountId)) ||
-          (tx.categoryId != null && !await db.categories.get(tx.categoryId))) {
-          toastError(t('home.missingLink')); return;
-        }
-        await db.transactions.add(tx);
-        if (row.image) await db.receipts.put({id,data:row.image});
-        await db.trash.delete(id);
-      });
+      const ids = id == null ? await db.trash.toCollection().primaryKeys() : [id];
+      if (id == null && !await confirmSheet({title:t('home.recoverTx') + ' · ' + t('home.nEntries',{n:ids.length}) + '?'})) return;
+      if (await restoreDeleted(ids)) toastError(t('home.missingLink'));
     } catch { toastError(t('common.saveFailed')); }
+    finally { setBusy(false); }
   }
   return <Card className="my-3 divide-y divide-slate-100 px-4 dark:divide-slate-800">
     <details className="py-3">
@@ -108,9 +106,11 @@ export function Personal({data}:{data:AppData}) {
     <button className="min-h-12 w-full text-start font-medium" onClick={()=>setOpen(true)}>{t('home.binTitle')} ›</button>
     {open && <Sheet open title={t('home.binTitle')} onClose={()=>setOpen(false)}>
       <p className="py-3 text-sm">{t('home.binInfo')}</p>
+      {!!count && <button disabled={busy} className="min-h-12 text-emerald-700 dark:text-emerald-400" onClick={()=>void recover()}>{t('home.recoverTx')} · {t('home.nEntries',{n:count})}</button>}
       {rows?.map(r=><div className="flex items-center gap-2 py-2" key={r.id}><div className="min-w-0 flex-1 truncate">{r.tx.title}<br/>{displayDate(r.tx.date)}</div>
-        <button className="min-h-11 text-emerald-600" onClick={()=>void recover(r.id)}>{t('home.recoverTx')}</button></div>)}
-      {!!rows?.length && <button className="min-h-12 text-rose-600" onClick={async()=>{if(await confirmSheet({title:t('home.emptyTrash'),tone:'danger'}))await db.trash.clear().catch(()=>toastError(t('common.deleteFailed')));}}>{t('home.emptyTrash')}</button>}
+        <button className="min-h-11 text-emerald-600" disabled={busy} onClick={()=>void recover(r.id)}>{t('home.recoverTx')}</button></div>)}
+      {(count ?? 0) > limit && <button className="min-h-12 w-full" onClick={()=>setLimit(l=>l+50)}>{t('home.loadMore')}</button>}
+      {!!rows?.length && <button disabled={busy} className="min-h-12 text-rose-600" onClick={async()=>{if(await confirmSheet({title:t('home.emptyTrash'),tone:'danger'}))await db.trash.clear().catch(()=>toastError(t('common.deleteFailed')));}}>{t('home.emptyTrash')}</button>}
     </Sheet>}
   </Card>;
 }

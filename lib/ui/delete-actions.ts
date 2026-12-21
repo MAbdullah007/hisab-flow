@@ -85,14 +85,15 @@ export async function deleteAccountSafely(acc: Account, accounts: Account[]): Pr
   }
 
   try {
-    const [fromCount, toCount, recCount] = await Promise.all([
+    const [fromCount, toCount, recCount, bills, committees] = await Promise.all([
       db.transactions.where('accountId').equals(id).count(),
       db.transactions.where('toAccountId').equals(id).count(),
       db.recurring.filter((r) => r.accountId === id).count(),
+      db.bills.filter(r=>r.accountId===id).count(), db.committees.filter(r=>r.accountId===id).count(),
     ]);
     const entryCount = fromCount + toCount;
 
-    if (entryCount === 0 && recCount === 0) {
+    if (entryCount === 0 && recCount === 0 && !bills && !committees) {
       const ok = await confirmSheet({
         title: tr('common.deleteNameQ', { name: acc.name }),
         message: tr('common.accountEmpty'),
@@ -124,7 +125,11 @@ export async function deleteAccountSafely(acc: Account, accounts: Account[]): Pr
     const targetId = Number(target);
     const targetName = others.find((a) => a.id === targetId)?.name ?? 'account';
 
-    await db.transaction('rw', db.transactions, db.recurring, db.accounts, async () => {
+    await db.transaction('rw', [db.transactions, db.recurring, db.accounts, db.bills, db.committees], async () => {
+      const transfers = await db.transactions.where('accountId').anyOf(id,targetId).filter(t=>t.type==='transfer' && ((t.accountId===id && t.toAccountId===targetId) || (t.accountId===targetId && t.toAccountId===id))).count();
+      if (transfers) throw Error('Cannot merge accounts with transfers between them');
+      await db.bills.filter(r=>r.accountId===id).modify({accountId:targetId});
+      await db.committees.filter(r=>r.accountId===id).modify({accountId:targetId});
       await db.transactions.where('accountId').equals(id).modify({ accountId: targetId });
       await db.transactions.where('toAccountId').equals(id).modify({ toAccountId: targetId });
       await db.recurring.filter((r) => r.accountId === id).modify({ accountId: targetId });
@@ -153,13 +158,14 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
   const sameType = categories.filter((c) => c.id != null && c.id !== id && c.type === cat.type);
 
   try {
-    const [txCount, recCount] = await Promise.all([
+    const [txCount, recCount, billCount] = await Promise.all([
       db.transactions.where('categoryId').equals(id).count(),
       db.recurring.filter((r) => r.categoryId === id).count(),
+      db.bills.filter(r=>r.categoryId===id).count(),
     ]);
     const budgets = await db.budgets.where('categoryId').equals(id).toArray();
 
-    if (txCount === 0 && recCount === 0) {
+    if (txCount === 0 && recCount === 0 && !billCount) {
       const ok = await confirmSheet({
         title: tr('common.deleteCategoryQ', { name: displayName(cat) }),
         message: tr('common.categoryEmpty'),
@@ -215,7 +221,8 @@ export async function deleteCategorySafely(cat: Category, categories: Category[]
       targetName = displayName(sameType.find((c) => c.id === targetId)) || 'category';
     }
 
-    await db.transaction('rw', db.transactions, db.recurring, db.budgets, db.categories, async () => {
+    await db.transaction('rw', [db.transactions, db.recurring, db.budgets, db.categories, db.bills], async () => {
+      await db.bills.filter(r=>r.categoryId===id).modify({categoryId:targetId});
       await db.transactions.where('categoryId').equals(id).modify({ categoryId: targetId });
       await db.recurring.filter((r) => r.categoryId === id).modify({ categoryId: targetId });
       await db.budgets.where('categoryId').equals(id).delete();

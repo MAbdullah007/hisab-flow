@@ -5,7 +5,16 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this CommonJS harness supports NODE_PATH
 const { chromium } = require('playwright-core');
 
-async function seed({ from, n }) {
+// HF_STRESS=1 tests up to a million rows at 4x CPU slowdown, excluding fixture writes.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const os = require('node:os');
+const stress = process.env.HF_STRESS === '1';
+const scale = stress ? [1000, 10000, 50000, 100000, 250000, 500000, 1000000] : [1000, 10000, 50000];
+const imageInterval = process.env.HF_LIGHT_RECEIPTS === '1' ? 200 : 20;
+const rate = stress ? 4 : 1;
+const mib = n => Math.round(n / 1048576);
+
+async function seed({ from, n, imageInterval }) {
   const req = r => new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
@@ -25,6 +34,13 @@ async function seed({ from, n }) {
   ctx.font = '16px monospace';
   for (let j = 1; j <= 16; j++) ctx.fillText('Item ' + j + '         Rs ' + (j * 54), 16, j * 24 + 44);
   const today = new Date();
+  const dates = Array.from({length:730}, (_,i) => {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    return [date.toLocaleDateString('sv-SE'), date.getTime()];
+  });
+  // Native fixture writes bypass Dexie middleware. Seed the derived rows too.
+  const summaries = db.objectStoreNames.contains('summaries') ? new Map((await read('summaries')).map(r => [r.key,r])) : null;
   let imageBytes = 0;
   for (let start = from + 1; start <= n; start += 1000) {
     const tx = db.transaction(['transactions', 'receipts'], 'readwrite');
@@ -33,17 +49,25 @@ async function seed({ from, n }) {
       tx.onabort = () => reject(tx.error);
     });
     for (let id = start; id < start + 1000; id++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() - (id === n ? 0 : (id * 37) % 730));
+      const [date, createdAt] = dates[id === n ? 0 : (id * 37) % 730];
       const categoryPool = pools[Number(id % 7 === 0)];
       const category = categoryPool[id % categoryPool.length];
-      const hasReceipt = id % 20 === 0;
+      const hasReceipt = id % imageInterval === 0;
+      if (summaries) {
+        const amount = id % 97 === 0 ? 720000 : id * 31 % 8000 + 0.5;
+        for (const key of ['month:'+date.slice(0,7),'day:'+date,'account:'+accounts[id%accounts.length].id]) {
+          const row = summaries.get(key) || {key,balance:0,income:0,expense:0};
+          if (key.startsWith('account:')) row.balance += category.type === 'income' ? amount : -amount;
+          else row[category.type] += amount;
+          summaries.set(key,row);
+        }
+      }
       tx.objectStore('transactions').add({
         id, categoryId: category.id, type: category.type, accountId: accounts[id % accounts.length].id,
         title: 'Load ' + id, amount: id % 97 === 0 ? 720000 : id * 31 % 8000 + 0.5,
         description: id % 31 === 0 ? 'Karachi grocery '.repeat(20) : 'Chai',
-        date: date.toLocaleDateString('sv-SE'), time: id === n ? '23:59' : '12:30',
-        createdAt: date.getTime(), hasReceipt,
+        date, time: id === n ? '23:59' : '12:30',
+        createdAt: createdAt + id, hasReceipt,
       });
       if (hasReceipt) {
         ctx.fillStyle = '#fafafa';
@@ -57,8 +81,13 @@ async function seed({ from, n }) {
     }
     await done;
   }
+  if (summaries) {
+    const batch = db.transaction('summaries','readwrite');
+    for (const row of summaries.values()) batch.objectStore('summaries').put(row);
+    await new Promise((res,rej) => {batch.oncomplete=res;batch.onabort=()=>rej(batch.error);});
+  }
   const count = name => req(db.transaction(name).objectStore(name).count());
-  if (await count('transactions') !== n || await count('receipts') !== n / 20) throw Error('Seed mismatch');
+  if (await count('transactions') !== n || await count('receipts') !== n / imageInterval) throw Error('Seed mismatch');
   db.close();
   return imageBytes;
 }
@@ -68,6 +97,9 @@ async function run() {
   try {
     const context = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    const throttle = rate => cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    page.setDefaultTimeout(stress ? 120000 : 30000);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const url = 'http://localhost:4173/hisab-flow/';
@@ -76,9 +108,19 @@ async function run() {
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     let from = 0;
     let bytes = 0;
-    for (const n of [1000, 10000, 50000]) {
-      bytes += await page.evaluate(seed, { from, n });
+    for (const n of scale) {
+      await throttle(1);
+      const {usage,quota} = await page.evaluate(() => navigator.storage.estimate());
+      const free = os.freemem();
+      const need = (n - from) * 2400;
+      console.log({seeding:n, freeMiB:mib(free), quotaMiB:mib(quota), usageMiB:mib(usage)});
+      if (quota - usage < need + 100 * 1048576 || free < need + 1024 * 1048576) {
+        console.warn('Stopped before next scale to preserve memory and storage headroom');
+        break;
+      }
+      bytes += await page.evaluate(seed, { from, n, imageInterval });
       await context.setOffline(true);
+      await throttle(rate);
       await page.goto(url, { waitUntil: 'commit' });
       const row = '[data-hf-panel="home"] [data-tx-row="' + n + '"]';
       await page.waitForSelector(row);
@@ -94,6 +136,8 @@ async function run() {
       };
       result.addMs = await timed(page.locator('[data-hf-fab]:visible').first(), '[data-testid="add-amount"]');
       await page.keyboard.press('Escape');
+      await page.waitForSelector('main[data-ledger-ready="true"]');
+      result.fullLedgerMs = Math.round(await page.evaluate(()=>performance.now()));
       await page.locator('[data-testid="add-amount"]').waitFor({ state: 'hidden' });
       result.historyMs = await timed(page.getByTestId('open-ledger'), '[data-hf-panel="history"] [data-tx-row]');
       // Exercise keyboard dismissal before checking navigation.
@@ -102,7 +146,9 @@ async function run() {
       await search.press('Enter');
       await page.waitForSelector('html[data-typing="1"]', { state: 'detached' });
       result.chartsMs = await timed(page.getByRole('button', { name: /Charts/i }).last(), '[data-hf-panel="stats"]');
-      console.log({ n, receipts: n / 20, receiptMiB: Math.round(bytes / 1048576), offline: true, ...result });
+      const estimate = await page.evaluate(() => navigator.storage.estimate());
+      const heap = await cdp.send('Runtime.getHeapUsage');
+      console.log({ n, rate, totalStorageMiB:mib(estimate.usage), heapMiB:mib(heap.usedSize), receipts: n / imageInterval, receiptMiB: Math.round(bytes / 1048576), offline: true, ...result });
       if (errors.length) throw Error(errors.join('\n'));
       from = n;
     }

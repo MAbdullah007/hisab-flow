@@ -24,7 +24,7 @@ function idle(): boolean {
   if (document.querySelector('[role="dialog"]')) return false; // a sheet (Add, edit, picker...) is open
   const el = document.activeElement as HTMLElement | null;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return false;
-  if (document.documentElement.dataset.selecting) return false;
+  if (document.documentElement.dataset.selecting || document.documentElement.dataset.backupBusy) return false;
   return true;
 }
 
@@ -57,6 +57,7 @@ function promptUpdate(worker: ServiceWorker) {
     action: {
       label: translate('common.refresh'),
       onClick: () => {
+        if (!idle()) return;
         weAskedSwitch = true;
         worker.postMessage({ type: 'SKIP_WAITING' });
       },
@@ -84,7 +85,7 @@ export function registerServiceWorker(): void {
 
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading || !weAskedSwitch) return;
+    if (reloading || !weAskedSwitch || !idle()) return;
     reloading = true;
     window.location.reload();
   });

@@ -3,11 +3,11 @@
 
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
-import { displayDate, localDate, localMonth, localTime } from '@/lib/date';
+import { localDate, localMonth, localTime } from '@/lib/date';
 import { formatMoney, type NumberFormat } from '@/lib/format';
 import { translate } from '@/lib/i18n';
 import type { Bill, Transaction } from '@/lib/types';
-import { showUndo, toast, toastError } from '@/lib/ui/toast';
+import { showUndo, toastError } from '@/lib/ui/toast';
 
 export async function dismissCard(data: AppData, cardId: string): Promise<void> {
   const s = data.settings;
@@ -52,9 +52,12 @@ export async function markBillPaid(data: AppData, bill: Bill): Promise<void> {
   try {
     let txId = 0;
     await db.transaction('rw', db.transactions, db.bills, async () => {
+      const current = await db.bills.get(billId);
+      if (!current || current.lastPaidMonth === month) return;
       txId = await db.transactions.add(tx);
       await db.bills.update(billId, { lastPaidMonth: month });
     });
+    if (!txId) return;
     const fmt: NumberFormat = data.settings.numberFormat === 'intl' ? 'intl' : 'pk';
     showUndo(
       translate('home.billPaidToast', { name: bill.name, amount: formatMoney(tx.amount, data.settings.currency, false, fmt) }),
@@ -81,7 +84,7 @@ function downloadBlob(blob: Blob, name: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 /** Share via the system sheet when files can be shared, else download. Returns false if the user cancelled. */
@@ -104,32 +107,8 @@ async function shareOrDownload(blob: Blob, name: string, title: string): Promise
 
 export async function shareBackup(data: AppData): Promise<void> {
   try {
-    const [transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees] =
-      await Promise.all([
-        db.transactions.toArray(),
-        db.categories.toArray(),
-        db.accounts.toArray(),
-        db.budgets.toArray(),
-        db.debts.toArray(),
-        db.recurring.toArray(),
-        db.settings.toArray(),
-        db.receipts.toArray(),
-        db.bills.toArray(),
-        db.committees.toArray(),
-      ]);
-    // Same shape as lib/excel.ts exportFullJsonBackup (version 2) + v3 tables.
-    const payload = {
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      data: { transactions, categories, accounts, budgets, debts, recurring, settings, receipts, bills, committees },
-    };
-    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    const done = await shareOrDownload(blob, `hisabflow-backup-${displayDate(localDate())}.json`, 'HisabFlow backup');
-    if (!done) return;
-    if (data.settings.id != null) {
-      await db.settings.update(data.settings.id, { lastBackupAt: Date.now(), entriesSinceBackup: 0 });
-    }
-    toast(translate('home.backupDone'), { kind: 'success' });
+    const { takeBackup } = await import('@/components/more/backup-actions');
+    await takeBackup(data.settings);
   } catch (err) {
     console.warn('[HisabFlow] backup failed', err);
     toastError(translate('home.backupFailed'));

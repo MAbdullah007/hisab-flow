@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CopyPlus, Layers, Shapes, Trash2, Wallet, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
+import { confirmSheet } from '@/lib/ui/confirm';
 import { useT } from '@/lib/i18n';
 import type { Transaction } from '@/lib/types';
 import { AccountPickerSheet, CategoryPickerSheet, DatePickerSheet } from './Pickers';
@@ -67,7 +68,15 @@ export function BulkBar({
   };
 
   const actions = [
-    { id: 'delete', icon: Trash2, label: t('common.delete'), danger: true, onClick: () => run(() => bulkDelete(selected)) },
+    { id: 'delete', icon: Trash2, label: t('common.delete'), danger: true, onClick: () => run(async () => {
+      if (!n || !await confirmSheet({
+        title: t('common.deleteNameQ', { name: t('home.nEntries', { n }) }),
+        message: t('home.binInfo'),
+        confirmLabel: t('common.delete'),
+        tone: 'danger',
+      })) return false;
+      return bulkDelete(selected);
+    }) },
     { id: 'category', icon: Shapes, label: t('home.bulkCategory'), disabled: types.length === 0, onClick: () => setPicker('category') },
     { id: 'account', icon: Wallet, label: t('home.bulkAccount'), onClick: () => setPicker('account') },
     { id: 'date', icon: CalendarDays, label: t('home.bulkDate'), onClick: () => setPicker('date') },

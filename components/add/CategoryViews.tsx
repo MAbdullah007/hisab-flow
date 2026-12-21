@@ -137,7 +137,7 @@ export function SubChips({
   const parentName = displayName(parent, lang);
   return (
     <div className="mt-2" role="group" aria-label={t('add.subOf', { name: parentName })}>
-      <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+      <div className="flex flex-wrap gap-2 pb-1">
         {subs.map((c) => {
           const on = c.id === selectedId;
           return (

@@ -7,6 +7,7 @@
 // - Respects safe-area insets and prefers-reduced-motion. No dependencies.
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { useBackHandler } from '@/lib/ui/use-back';
 
 export interface SheetProps {
@@ -29,7 +30,61 @@ export interface SheetProps {
   className?: string;
 }
 
-let openCount = 0;
+const panels: HTMLElement[] = [];
+const blocked = new Set<HTMLElement>();
+let overflow = '';
+
+function isolateTop() {
+  for (const el of blocked) el.inert = false;
+  blocked.clear();
+  let node = panels.at(-1)?.parentElement;
+  while (node && node !== document.body) {
+    for (const sibling of Array.from(node.parentElement?.children ?? [])) {
+      if (sibling !== node && sibling instanceof HTMLElement && !sibling.inert) {
+        sibling.inert = true;
+        blocked.add(sibling);
+      }
+    }
+    node = node.parentElement;
+  }
+}
+
+export function useModalFocus(open: boolean, ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const panel = ref.current;
+    if (!open || !panel) return;
+    const previous = document.activeElement;
+    if (!panels.length) overflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    panels.push(panel);
+    isolateTop();
+    const initial = panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel;
+    if (!panel.contains(document.activeElement)) initial.focus({preventScroll:true});
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || panels.at(-1) !== panel) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]'))
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') && el.getClientRects().length);
+      const active = document.activeElement;
+      if (!items.length || active === panel || !panel.contains(active) ||
+        (e.shiftKey ? active === items[0] : active === items.at(-1))) {
+        e.preventDefault();
+        ((e.shiftKey ? items.at(-1) : items[0]) ?? panel).focus();
+      }
+    };
+    document.addEventListener('keydown', trap);
+    return () => {
+      document.removeEventListener('keydown', trap);
+      const wasTop = panels.at(-1) === panel;
+      panels.splice(panels.indexOf(panel), 1);
+      isolateTop();
+      if (!panels.length) document.documentElement.style.overflow = overflow;
+      if (!wasTop) return;
+      const top = panels.at(-1);
+      if (previous instanceof HTMLElement && previous.isConnected && (!top || top.contains(previous))) previous.focus({preventScroll:true});
+      else top?.focus({preventScroll:true});
+    };
+  }, [open, ref]);
+}
 
 export function Sheet({
   open,
@@ -45,7 +100,7 @@ export function Sheet({
   className = '',
 }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const lastFocus = useRef<Element | null>(null);
+  const t = useT();
   const dragStart = useRef<number | null>(null);
   const dragY = useRef(0);
   const [kbInset, setKbInset] = useState(0);
@@ -58,26 +113,7 @@ export function Sheet({
   // Phone back button / browser back / Escape close the top sheet only (lib/ui/back-stack.ts).
   useBackHandler(open, () => onCloseRef.current(), { escape: true });
 
-  // Focus in/out, scroll lock
-  useEffect(() => {
-    if (!open) return;
-    lastFocus.current = document.activeElement;
-    openCount += 1;
-    document.documentElement.style.overflow = 'hidden';
-    const t = window.setTimeout(() => {
-      const el = panelRef.current?.querySelector<HTMLElement>(
-        '[data-autofocus], button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      el?.focus({ preventScroll: true });
-    }, 30);
-    return () => {
-      window.clearTimeout(t);
-      openCount = Math.max(0, openCount - 1);
-      if (openCount === 0) document.documentElement.style.overflow = '';
-      const prev = lastFocus.current as HTMLElement | null;
-      if (prev && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
-    };
-  }, [open]);
+  useModalFocus(open, panelRef);
 
   // Keep the sheet above the on-screen keyboard (visualViewport is missing on some old browsers)
   useEffect(() => {
@@ -118,7 +154,7 @@ export function Sheet({
   if (!open) return null;
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (noSwipe) return;
+    if (noSwipe || (e.target as Element).closest('button, input, select, a')) return;
     dragStart.current = e.clientY;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
@@ -152,6 +188,7 @@ export function Sheet({
       />
       <div
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
@@ -185,7 +222,10 @@ export function Sheet({
               ) : (
                 <span />
               )}
-              {headerAction}
+              <div className="flex shrink-0 items-center gap-1">
+                {headerAction}
+                <button aria-label={t('common.close')} type="button" className="size-11 rounded-full text-xl" onClick={onClose}>×</button>
+              </div>
             </div>
           )}
         </div>

@@ -104,7 +104,7 @@ export function HeroCard({
             : key === 'expense' || n < 0 ? 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
             : 'bg-slate-100 dark:bg-slate-800';
           return <span key={key} className={'min-w-0 rounded-xl py-2 text-center [container-type:inline-size] '+(expanded ? 'flex items-center justify-between px-3 ' : 'block ')+tone}>
-            <span className="block text-xs font-medium">{t('common.'+key)}</span>
+            <span className="block text-xs font-medium">{t('common.'+key)} {!expanded && <small>{data.settings.currency}</small>}</span>
             <span dir="ltr" className="block hf-total mt-0.5 font-semibold tabular-nums"
               style={{fontSize:'clamp(12px,'+(153/Math.max(text.length,1))+'cqi,16px)'}}
               aria-label={m.money(n)}>{expanded ? m.money(n) : text}</span>

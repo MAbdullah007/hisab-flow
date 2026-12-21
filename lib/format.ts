@@ -16,6 +16,8 @@ function groupDigits(intPart: string, fmt: NumberFormat): string {
 export function formatNumber(value: number, fmt: NumberFormat = 'pk'): string {
   if (!Number.isFinite(value)) return '0';
   const abs = Math.abs(value);
+  if (abs >= 1e21) return value.toLocaleString(fmt === 'pk' ? 'en-IN' : 'en-US', { maximumFractionDigits: 2 });
+  if (abs < 0.005) return '0';
   const fixed = (Math.round(abs * 100) / 100).toFixed(2);
   const [intPart, dec] = fixed.split('.');
   const decTrim = dec.replace(/0+$/, '');
@@ -32,7 +34,7 @@ export function formatMoney(
 ): string {
   if (hidden) return `${currency} ••••`;
   const body = formatNumber(Math.abs(amount), fmt);
-  return amount < 0 ? `-${currency} ${body}` : `${currency} ${body}`;
+  return amount < 0 && body !== '0' ? `-${currency} ${body}` : `${currency} ${body}`;
 }
 
 /**

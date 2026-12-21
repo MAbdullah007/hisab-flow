@@ -844,11 +844,11 @@ function matchDebt(debts: DebtRecord[], person: string, prefer?: 'lent' | 'borro
   const pw = person.toLowerCase().split(/\s+/).filter(Boolean);
   const open = debts.filter((d) => !d.settled && d.id != null);
   const hits = open.filter((d) => {
-    const dw = d.personName.toLowerCase().split(/\s+/);
-    return pw.length > 0 && sameWord(dw[0], pw[0]);
+    const dw = d.personName.trim().toLowerCase().split(/\s+/);
+    return (!prefer || d.type === prefer) && pw.length > 0 && pw.length === dw.length &&
+      pw.every((w,i) => dw[i] === w);
   });
-  const sorted = hits.sort((x, y) => (y.date > x.date ? 1 : y.date < x.date ? -1 : (y.id ?? 0) - (x.id ?? 0)));
-  return (prefer ? sorted.find((d) => d.type === prefer) : undefined) ?? sorted[0];
+  return hits.length === 1 ? hits[0] : undefined;
 }
 
 function amountOf(a: Analysis): number | null {
@@ -869,8 +869,8 @@ function parseDebt(a: Analysis): VoiceIntent | null {
     if (p) {
       const prefer: 'lent' | 'borrowed' = p.marker === 'ne' || p.marker === 'se' ? 'lent' : 'borrowed';
       const debt = matchDebt(a.ctx.debts, p.name, prefer);
-      if (debt || hasDebtWord || p.marker === 'ne') {
-        return { kind: 'debt-settle', person: debt?.personName ?? p.name, amount, debtId: debt?.id };
+      if (debt || hasDebtWord || p.marker === 'ne' || p.marker === 'ko' || p.marker === 'se') {
+        return { kind: 'debt-settle', person: debt?.personName ?? p.name, amount, debtId: debt?.id, direction: prefer, date };
       }
     }
   }
@@ -1096,7 +1096,17 @@ export function parseVoice(transcript: string, ctx: VoiceContext): VoicePlan {
     plan.intents.push({ kind: 'unknown', message: HELP[langOf(ctx)].empty });
     return plan;
   }
-  const a = analyse(transcript, ctx);
+  // Phone and bank reference numbers must never become payment amounts.
+  const cleaned = transcript
+    .replace(/\b(?:number|mobile|phone|reference|ref|txn|iban|account)\s*[:#-]?\s*\+?\p{Nd}(?:[ -]?\p{Nd}){5,}/giu, ' ')
+    .replace(/(?:\+?92|0)3[0-9]{2}[ -]?[0-9]{7}(?![0-9])/g, ' ')
+    .replace(/\p{Nd}{8,}/gu, ' ');
+  // An omitted amount means full settlement, so a rejected number must not imply that.
+  if (cleaned !== transcript && !/\p{Nd}/u.test(cleaned)) {
+    plan.intents.push({ kind: 'unknown', message: HELP[langOf(ctx)].help });
+    return plan;
+  }
+  const a = analyse(cleaned, ctx);
   const t = a.tk.t;
   const has = (s: Set<string>) => t.some((w) => s.has(w));
 

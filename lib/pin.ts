@@ -91,9 +91,12 @@ export async function verifyPin(
   if (stored.startsWith('pbkdf2$')) {
     const [, iterStr, hash] = stored.split('$');
     if (!settings.pinSalt || !hash) return { ok: false };
-    const iterations = Number(iterStr) || PIN_ITERATIONS;
-    const candidate = await pbkdf2(pin, fromB64(settings.pinSalt), iterations);
-    return { ok: safeEqual(candidate, hash) };
+    const iterations = Number(iterStr);
+    if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > 1000000) return {ok:false};
+    try {
+      const candidate = await pbkdf2(pin, fromB64(settings.pinSalt), iterations);
+      return { ok: safeEqual(candidate, hash) };
+    } catch { return {ok:false}; }
   }
   // legacy
   const legacy = await legacySha256(pin);

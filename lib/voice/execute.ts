@@ -1,7 +1,7 @@
 // applyVoicePlan(): the ONLY voice file that writes to the database.
 // All writes happen in one Dexie transaction; undo() reverts exactly what was done.
 import { db } from '../db.ts';
-import { localTime } from '../date.ts';
+import { localDate, localTime } from '../date.ts';
 import type { Category, DebtRecord, Transaction } from '../types';
 import type { ApplyResult, DraftEntry, VoicePlan } from './types';
 
@@ -18,6 +18,13 @@ function fmt(n: number, cur: string): string {
 }
 
 export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): Promise<ApplyResult> {
+  for (const intent of plan.intents) {
+    const amounts = intent.kind === 'add' ? intent.entries.map(e => e.amount)
+      : intent.kind === 'debt' ? [intent.amount]
+      : intent.kind === 'edit' && intent.patch.amount !== undefined ? [intent.patch.amount]
+      : intent.kind === 'debt-settle' && intent.amount != null ? [intent.amount] : [];
+    if (amounts.some(n => n == null || !Number.isFinite(n) || n < 0.01 || n > 9999999999)) throw Error('Invalid amount');
+  }
   const [settings, accounts] = await Promise.all([db.settings.toCollection().first(), db.accounts.toArray()]);
   const cur = settings?.currency || 'Rs';
   const fallbackAccount = (accounts.find((a) => a.type === 'cash') ?? accounts[0])?.id;
@@ -32,7 +39,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
   const done: string[] = [];
   const skipped: string[] = [];
 
-  await db.transaction('rw', [db.transactions, db.categories, db.debts, db.trash, db.receipts], async () => {
+  await db.transaction('rw', [db.transactions, db.categories, db.debts, db.trash, db.receipts, db.accounts], async () => {
     const catCache = new Map<string, number>();
     const ensureCategory = async (nc: NonNullable<DraftEntry['newCategory']>, parentId?: number): Promise<number | undefined> => {
       const name = nc.name.trim();
@@ -77,6 +84,8 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
               skipped.push(`${e.title} (doosra account nahi)`);
               continue;
             }
+            if (!await db.accounts.get(accountId) || (e.type === 'transfer' && !await db.accounts.get(e.toAccountId!))) throw Error('Unknown account');
+            if (e.type !== 'transfer' && e.categoryId != null && !e.newCategory && (await db.categories.get(e.categoryId))?.type !== e.type) throw Error('Unknown category');
             let categoryId = e.type === 'transfer' ? undefined : e.categoryId;
             if (e.type !== 'transfer' && e.newCategory) categoryId = (await ensureCategory(e.newCategory)) ?? categoryId;
             const row: Omit<Transaction, 'id'> = {
@@ -84,7 +93,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
               amount: e.amount,
               title: e.title.trim() || 'Voice entry',
               // the entry note (Transaction.description): who / why words, else the transcript for reference
-              description: e.note?.trim() ? e.note.trim() : plan.transcript ? `Voice: ${plan.transcript}` : '',
+              description: e.note?.trim() ? e.note.trim() : plan.transcript.trim(),
               categoryId,
               accountId,
               toAccountId: e.type === 'transfer' ? e.toAccountId : undefined,
@@ -118,21 +127,16 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
           break;
         }
         case 'debt-settle': {
-          let debt: DebtRecord | undefined;
-          if (intent.debtId != null) debt = await db.debts.get(intent.debtId);
-          if (!debt) {
-            const open = (await db.debts.where('personName').equalsIgnoreCase(intent.person.trim()).toArray()).filter((d) => !d.settled);
-            debt = open.sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-          }
-          if (!debt?.id) {
-            skipped.push(`${intent.person} ka khula udhaar nahi mila`);
-            break;
-          }
+          const debt = intent.debtId == null ? undefined : await db.debts.get(intent.debtId);
+          if (!debt?.id || debt.settled || debt.type !== intent.direction ||
+              debt.personName.trim().toLowerCase() !== intent.person.trim().toLowerCase()) throw Error('Debt changed');
+          const remaining = Math.round((debt.amount - debt.paidAmount) * 100) / 100;
+          const pay = intent.amount ?? remaining;
+          if (remaining <= 0 || pay > remaining) throw Error('Check outstanding amount');
           restoreDebts.push({ ...debt });
-          const remaining = debt.amount - debt.paidAmount;
-          const pay = intent.amount != null && intent.amount > 0 ? Math.min(intent.amount, remaining) : remaining;
-          const paidAmount = debt.paidAmount + pay;
-          await db.debts.update(debt.id, { paidAmount, settled: paidAmount >= debt.amount });
+          const paidAmount = Math.round((debt.paidAmount + pay) * 100) / 100;
+          const payments = [...(debt.payments ?? []), {amount: pay, date: intent.date || localDate()}];
+          await db.debts.update(debt.id, { paidAmount, settled: paidAmount >= debt.amount, payments });
           done.push(paidAmount >= debt.amount ? `${debt.personName} ka udhaar poora ho gaya` : `${debt.personName}: ${fmt(pay, cur)} wapas, ${fmt(debt.amount - paidAmount, cur)} baqi`);
           break;
         }
@@ -240,6 +244,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
           break;
       }
     }
+    if (skipped.length) throw Error('Incomplete voice plan');
   });
 
   const parts: string[] = [];

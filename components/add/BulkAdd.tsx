@@ -5,6 +5,8 @@
 // Built for 200+ rows: memoised rows, functional updates, content-visibility for off-screen rows.
 
 import { DateField } from '@/components/ui/DateField';
+import { confirmSheet } from '@/lib/ui/confirm';
+import { useBackHandler } from '@/lib/ui/use-back';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ListPlus, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
@@ -44,7 +46,7 @@ function toAmount(s: string): number | null {
 export function parseBulkText(voice: VoiceModule, text: string, ctx: VoiceContext): { rows: Row[]; skipped: string[] } {
   const raw = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const rows: Row[] = [];
-  const skipped: string[] = [];
+  const skipped: string[] = raw.slice(1000);
   for (const line of raw.slice(0, 1000)) {
     let plan: VoicePlan;
     try {
@@ -186,11 +188,13 @@ export function BulkAdd({
   data,
   initialText = '',
   onDone,
+  guard,
   onCancel,
 }: {
   data: AppData;
   initialText?: string;
   onDone: () => void;
+  guard?: React.RefObject<(() => Promise<boolean>) | null>;
   onCancel: () => void;
 }) {
   const t = useT();
@@ -201,6 +205,11 @@ export function BulkAdd({
   const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(Boolean(initialText.trim()));
   const [saving, setSaving] = useState(false);
+  const mayLeave = useCallback(async () => !saving && (!(rows.length || text.trim()) ||
+    await confirmSheet({title:t('add.discardDraft'), tone:'danger'})), [saving, rows.length, text, t]);
+  React.useImperativeHandle(guard, () => mayLeave, [mayLeave]);
+  const leave = async () => { if (await mayLeave()) onCancel(); };
+  useBackHandler(!guard, () => void leave(), {level:2,escape:true});
   const textRef = useRef<HTMLTextAreaElement>(null);
 
   const defaultAccount = useMemo(
@@ -318,6 +327,8 @@ export function BulkAdd({
       haptic('error');
       return;
     }
+    const lost = rows.length - valid.length + skipped.length;
+    if (lost && !await confirmSheet({title:t('add.skipBulk',{n: valid.length, lost}), tone:'danger'})) return;
     setSaving(true);
     try {
       const voice = await loadVoice();
@@ -358,7 +369,7 @@ export function BulkAdd({
   if (step === 'input') {
     return (
       <div className="flex flex-col">
-        <SubHeader title={t('add.bulkTitle')} onBack={onCancel} backLabel={t('add.back')} />
+        <SubHeader title={t('add.bulkTitle')} onBack={guard ? onCancel : leave} backLabel={t('add.back')} />
         <p className="mb-2 text-[13px] text-slate-600 dark:text-slate-400">{t('add.bulkHelp')}</p>
         <label>
           <span className="sr-only">{t('add.bulkTitle')}</span>
@@ -390,7 +401,7 @@ export function BulkAdd({
     <div className="flex flex-col">
       <SubHeader
         title={t('add.bulkReview', { n: rows.length })}
-        onBack={() => setStep('input')}
+        onBack={async () => { if (await mayLeave()) setStep('input'); }}
         backLabel={t('add.back')}
       />
 

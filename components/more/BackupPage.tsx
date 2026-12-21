@@ -8,6 +8,9 @@ import { addDays, displayDate, localDate } from '@/lib/date';
 import type { DateRange } from '@/lib/excel';
 import { useT } from '@/lib/i18n';
 import { agoLabel, canShareFiles, isBackupStale, runExcel, runImport, runRestore, takeBackup } from './backup-actions';
+import { StorageStatus } from './StorageStatus';
+import { backupText } from './backup-text';
+import { backupBook } from '@/lib/excel';
 import { Btn, Card, PageHeader, SectionTitle, Toggle, mutedCls, smallCls, updateSettings } from './ui';
 
 type PeriodPreset = 'today' | 'week' | 'month' | 'year' | 'all' | '3d' | '4d' | '1m' | '1y' | 'custom';
@@ -44,10 +47,12 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
 
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
+    document.documentElement.setAttribute('data-backup-busy','1');
     setBusy(true);
     try {
       await fn();
     } finally {
+      document.documentElement.removeAttribute('data-backup-busy');
       setBusy(false);
     }
   };
@@ -60,7 +65,8 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
 
   return (
     <div>
-      <PageHeader title={t('more.backupTitle')} subtitle={t('more.backupSub')} onBack={onBack} />
+      <PageHeader title={t('more.backupTitle')} subtitle={backupBook.name} onBack={onBack} />
+      <StorageStatus />
 
       <Card className="p-4">
         <div className="flex items-center gap-3">
@@ -81,10 +87,11 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
             <FileDown className="h-5 w-5" strokeWidth={1.75} /> {t('more.backupDownload')}
           </Btn>
         )}
-        <p className={`mt-2 ${smallCls} ${mutedCls}`}>{t('more.backupTip')}</p>
+        <p className={`mt-2 ${smallCls} ${mutedCls}`}>{backupText('private')}</p>
       </Card>
 
       <SectionTitle>{t('more.reports')}</SectionTitle>
+      <p className={smallCls}>{backupText('report')}</p>
       <Card className="mb-3 p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">{t('more.exportPeriod')}</span>

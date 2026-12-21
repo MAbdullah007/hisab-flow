@@ -240,6 +240,7 @@ export function HistoryView({ data }: { data: AppData }) {
   const [lastKey, setLastKey] = useState(filterKey);
   if (lastKey !== filterKey) {
     setLastKey(filterKey);
+    if (selection.selecting) selection.clear();
     setLimit(FIRST_CHUNK);
   }
 

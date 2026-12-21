@@ -26,6 +26,7 @@ function Chip({
   onLong: (i: QuickRepeatItem) => void;
 }) {
   const timer = useRef<number | null>(null);
+  const lastTap = useRef(-Infinity);
   const fired = useRef(false);
   const clear = () => {
     if (timer.current != null) window.clearTimeout(timer.current);
@@ -51,6 +52,8 @@ function Chip({
           fired.current = false;
           return;
         }
+        if (performance.now() - lastTap.current < 600) return;
+        lastTap.current = performance.now();
         onTap(item);
       }}
       className="shrink-0 h-10 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900
@@ -98,7 +101,7 @@ export function QuickRepeatChips({ data }: { data: AppData }) {
           <Chip
             key={`${it.type}-${it.title}-${it.amount}`}
             item={it}
-            label={formatNumber(it.amount, fmt)}
+            label={(it.type === 'income' ? '+' : '−') + formatNumber(it.amount, fmt)}
             onTap={(i) => void onTap(i)}
             onLong={onLong}
           />

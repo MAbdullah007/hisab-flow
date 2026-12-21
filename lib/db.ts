@@ -1,3 +1,4 @@
+import { rebuild, withSummaries, type Summary } from './summaries';
 import { bookSuffix } from './books';
 import Dexie, { type Table } from 'dexie';
 import type {
@@ -21,6 +22,7 @@ const catTable = (t: Table<Category, number>): CategoryTableLike => ({
 });
 
 export class MoneyTrackerDB extends Dexie {
+  summaries!: Table<Summary,string>;
   trash!: Table<{ id: number; deletedAt: number; tx: Transaction; image?: string }, number>;
   transactions!: Table<Transaction, number>;
   categories!: Table<Category, number>;
@@ -84,6 +86,12 @@ export class MoneyTrackerDB extends Dexie {
         await mergeBuiltIns(catTable(trans.table<Category, number>('categories')));
       });
     this.version(5).stores({ trash: "id, deletedAt" });
+    this.version(6).stores({ summaries: 'key' }).upgrade(rebuild);
+    this.use({stack:'dbcore', name:'financialSummaries', create:withSummaries});
+  }
+
+  rebuildSummaries() {
+    return this.transaction('rw', this.transactions, this.summaries, rebuild);
   }
 }
 
@@ -136,11 +144,6 @@ export async function ensureSeeded(): Promise<void> {
   if (typeof window === 'undefined') return;
   if (!seedPromise) {
     seedPromise = (async () => {
-      const [accCount, setCount] = await Promise.all([
-        db.accounts.count(),
-        db.settings.count(),
-      ]);
-
       // New install: full built-in set. Existing install: adds only built-ins that are still missing
       // (e.g. after restoring an old backup). Matched by key, so it never duplicates.
       try {
@@ -148,10 +151,11 @@ export async function ensureSeeded(): Promise<void> {
       } catch (err) {
         console.warn('[HisabFlow] category seed failed', err);
       }
-      if (accCount === 0) {
+      await db.transaction('rw',db.accounts,db.settings,async () => {
+      if (await db.accounts.count() === 0) {
         await db.accounts.bulkAdd(DEFAULT_ACCOUNTS);
       }
-      if (setCount === 0) {
+      if (await db.settings.count() === 0) {
         await db.settings.add({
           profileName: 'My Wallet',
           currency: 'Rs',
@@ -161,6 +165,7 @@ export async function ensureSeeded(): Promise<void> {
           pinHash: null,
         });
       }
+      });
     })();
   }
   return seedPromise;

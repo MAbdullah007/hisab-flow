@@ -90,7 +90,7 @@ export function getQuickRepeats(
 }
 
 /** Save a quick-repeat item for `today` (YYYY-MM-DD) and show "Likh diya" with Undo. Never throws. */
-export async function saveQuickRepeat(item: QuickRepeat, today: string): Promise<void> {
+export async function saveQuickRepeat(item: QuickRepeat, today: string): Promise<boolean> {
   try {
     const settings = await db.settings.toCollection().first();
     let accountId = item.accountId;
@@ -118,9 +118,11 @@ export async function saveQuickRepeat(item: QuickRepeat, today: string): Promise
       },
       { label: translate('common.undo') }
     );
+    return true;
   } catch (err) {
     console.warn('[HisabFlow] quick repeat failed', err);
     haptic('error');
     toastError(translate('common.saveFailed'));
+    return false;
   }
 }

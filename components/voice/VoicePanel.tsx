@@ -256,6 +256,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   const [intents, setIntents] = useState<VoiceIntent[]>([]);
   const [stash, setStash] = useState<Record<string, NonNullable<DraftEntry['newCategory']>>>({});
   const [pick, setPick] = useState<{ i: number; j: number; name?: string } | null>(null);
+  const [allowAuto,setAllowAuto] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [pasted, setPasted] = useState(false);
@@ -291,7 +292,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   }, []);
 
   const parseWith = useCallback(
-    (v: VoiceModule, src: string) => {
+    (v: VoiceModule, src: string, spoken = false) => {
       const s = src.trim();
       if (!s) return;
       if (isMultiLine(s)) {
@@ -332,9 +333,9 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
       setStash({});
       setNotice(null);
       setPhase('review');
-      setCountdown(!chosen && autoSaveable(p.intents) ? 3 : null);
+      setCountdown(allowAuto && spoken && !chosen && document.hasFocus() && autoSaveable(p.intents) ? 5 : null);
     },
-    [ctx, openAdd]
+    [ctx, openAdd, allowAuto]
   );
 
   const parseText = useCallback(
@@ -375,7 +376,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
       onFinal: (s) => {
         gotFinal = true;
         setText(s);
-        parseWith(engine, s);
+        parseWith(engine, s, true);
       },
       onError: (code) => {
         if (code === 'aborted') return;
@@ -499,6 +500,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   useEffect(() => {
     if (countdown == null) return;
     const id = window.setTimeout(() => {
+      if (document.hidden || !document.hasFocus()) { setCountdown(null); return; }
       if (countdown <= 1) {
         setCountdown(null);
         void saveRef.current();
@@ -510,7 +512,21 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
   const save = async () => {
     if (saving || !plan) return;
     setCountdown(null);
+    for (const it of intents) {
+      if (it.kind === 'debt-settle') {
+        const debt = data.debts.find(d => d.id === it.debtId && !d.settled && d.type === it.direction);
+        if (!debt) { toastError(t('add.noDebtMatch')); return; }
+        const remaining = Math.round((debt.amount - debt.paidAmount) * 100) / 100;
+        if (it.amount != null && (it.amount <= 0 || it.amount > remaining)) {
+          toastError(t('add.maxPayment', {amount: money(remaining)})); return;
+        }
+      }
+      if (it.kind === 'add' && it.entries.some(e => e.amount == null || e.amount <= 0)) {
+        toastError(t('add.needAmount')); return;
+      }
+    }
     const all = intents.filter(isActionable);
+    if (all.length && all.length !== intents.length) { toastError(t('add.partialVoice')); return; }
     const ownDeletes = all.filter(isOwnCategoryDelete);
     const todo = all.filter((it) => !isOwnCategoryDelete(it));
     if (!all.length) {
@@ -826,8 +842,10 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
               );
             }
             if (it.kind === 'debt-settle') {
+              const debt = data.debts.find(d => d.id === it.debtId && !d.settled);
               return (
                 <div key={i} className="space-y-2.5 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                  <p className="font-semibold">{debt ? t('add.maxPayment', {amount: money(debt.amount - debt.paidAmount)}) : t('add.noDebtMatch')}</p>
                   <p className="text-[13px] font-semibold text-slate-600 dark:text-slate-400">{t('add.settleTitle', { person: it.person })}</p>
                   <AmountChip value={it.amount} money={money} emptyLabel={t('add.settleFull')} ariaLabel={t('add.bulkColAmount')} onChange={(n) => updIntent(i, { amount: n })} />
                 </div>
@@ -979,6 +997,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
         {countdown != null && (
           <p className="mt-3 text-center text-[13px] text-slate-600 dark:text-slate-400" aria-live="polite">
             {t('add.autoSaveIn', { n: countdown })}
+            <button className="ms-2 px-3 min-h-11 font-bold" onClick={cancelCountdown}>{t('common.cancel')}</button>
           </p>
         )}
 
@@ -1013,7 +1032,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
               <span
                 aria-hidden="true"
                 className="absolute inset-y-0 start-0 bg-emerald-800/40 transition-[width] duration-1000 ease-linear"
-                style={{ width: `${((3 - countdown + 1) / 3) * 100}%` }}
+                style={{ width: `${((5 - countdown + 1) / 5) * 100}%` }}
               />
             )}
             <Check className="relative h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
@@ -1108,6 +1127,10 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
         />
       </label>
 
+      {supported && <label className="flex min-h-12 items-center gap-2 text-sm">
+        <input type="checkbox" checked={allowAuto} onChange={e => setAllowAuto(e.target.checked)} />
+        {t('add.autoMic')}
+      </label>}
       <details className="mt-2 text-sm">
         <summary className="cursor-pointer py-3 font-semibold">{t('add.voiceRules')}</summary>
         <p>{t('add.ruleHint')}</p>

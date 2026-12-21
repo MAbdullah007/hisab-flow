@@ -8,6 +8,7 @@
     "postbuild": "node scripts/postbuild-sw.mjs",
     "start": "next start",
     "lint": "eslint",
+    "test:finance": "tsx scripts/verify-consistency.ts",
     "test:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/run-tests.ts && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/fuzz.ts",
     "icons": "node scripts/generate-icons.mjs",
     "size": "node scripts/first-load-bytes.mjs",
@@ -30,7 +31,9 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }
