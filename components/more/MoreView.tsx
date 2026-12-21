@@ -1,4 +1,6 @@
 'use client';
+import { showTipsAgain } from '@/components/ui/Tip';
+import { useLang } from '@/lib/i18n';
 
 // More hub (UI-C): grid of tiles, each with a live number + one-line subtitle, and the sub-pages.
 // Tools in use come first; Bills / Committee / Regular payments with nothing set up fold into "More tools".
@@ -30,7 +32,7 @@ import { FinancePage } from './FinancePage';
 import { AccountsPage, netWorth } from './AccountsPage';
 import { BackupPage } from './BackupPage';
 import { BillsPage, billStatus } from './BillsPage';
-import { BudgetsPage, computeBudgets } from './BudgetsPage';
+import { BudgetsPage } from './BudgetsPage';
 import { CommitteePage, committeeInfo } from './CommitteePage';
 import { RegularPage } from './RegularPage';
 import { UdhaarPage, udhaarTotals } from './UdhaarPage';
@@ -54,6 +56,7 @@ interface Tile {
 
 export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initialPage?: MorePage }) {
   const t = useT();
+  const language = useLang();
   const shell = useShell();
   const [page, setPage] = useState<MorePage>(initialPage);
   const [helpFocus, setHelpFocus] = useState<'share' | undefined>(undefined);
@@ -82,10 +85,6 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
     const month = localMonth();
     const m = (n: number) => money(s, n, { compact: true });
 
-    const budgets = computeBudgets(data, month);
-    const overall = budgets.find((b) => b.budget.categoryId == null);
-    const over = budgets.filter((b) => b.pct > 1).length;
-
     const ud = udhaarTotals(data.debts);
     const activeBills = data.bills.filter((b) => b.active !== false);
     const st = activeBills.map((b) => billStatus(b, month));
@@ -104,15 +103,6 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
     const backupStale = data.transactions.length > 0 && isBackupStale(s);
 
     return [
-      {
-        id: 'budgets',
-        icon: <Target className="h-5 w-5" strokeWidth={1.75} />,
-        title: t('more.budgetsTitle'),
-        value: overall ? t('more.pctUsed', { pct: Math.round(overall.pct * 100) }) : budgets.length ? t('more.nLimits', { n: budgets.length }) : t('more.setIt'),
-        sub: over ? t('more.overCount', { n: over }) : budgets.some(b => b.pct >= 0.9) ? t('more.budgetWarning') : t('more.budgetsTileSub'),
-        tone: over || budgets.some(b => b.pct >= 0.9) ? 'alert' : undefined,
-        used: budgets.length > 0,
-      },
       {
         id: 'scan', icon: <Receipt size={20} />, title: t('more.scanTitle'),
         value: t('more.reviewDraft'), sub: t('more.bankText'), used: true,
@@ -133,7 +123,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
         id: 'udhaar',
         icon: <HandCoins className="h-5 w-5" strokeWidth={1.75} />,
         title: t('more.udhaarTitle'),
-        value: ud.lena || ud.dena ? `${t('more.lena')} ${m(ud.lena)}` : t('more.barabar'),
+        value: !data.debts.length ? t('more.udhaarEmptyTitle') : ud.lena || ud.dena ? `${t('more.lena')} ${m(ud.lena)}` : t('more.barabar'),
         sub: ud.dena ? `${t('more.dena')} ${m(ud.dena)}` : t('more.udhaarTileSub'),
         tone: ud.lena ? 'good' : undefined,
         used: data.debts.length > 0,
@@ -232,6 +222,9 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
         <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t('more.hubTitle')}</h1>
         <p className={`${smallCls} ${mutedCls}`}>{t('more.hubSub')}</p>
       </div>
+      <button type="button" className="mb-2 min-h-11 text-sm font-semibold text-emerald-700 dark:text-emerald-300" onClick={() => { showTipsAgain(); shell.goTab('home'); }}>
+        {language === 'en' ? 'Show tips again' : language === 'roman' ? 'Tips dobara dikhayein' : 'مدد دوبارہ دکھائیں'}
+      </button>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {top.filter(tile => tile.id !== 'help').map((tile) => (
           <button
@@ -247,7 +240,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
             <span className="mt-3 block text-sm font-medium text-slate-700 dark:text-slate-300">{tile.title}</span>
             <span
               dir="auto"
-              className={`block truncate text-[1.0625rem] font-semibold tabular-nums ${
+              className={`block [overflow-wrap:anywhere] text-[1.0625rem] font-semibold tabular-nums ${
                 tile.tone === 'good' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'
               }`}
             >
@@ -280,7 +273,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{tile.icon}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium">{tile.title}</span>
-                      <span className={`block truncate ${smallCls} ${mutedCls}`}>{tile.sub}</span>
+                      <span className={`block [overflow-wrap:anywhere] ${smallCls} ${mutedCls}`}>{tile.sub}</span>
                     </span>
                     <span className="shrink-0 text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">{tile.value}</span>
                   </button>

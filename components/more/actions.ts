@@ -1,6 +1,7 @@
 // DB actions for More pages (bills, committee, udhaar). Every write: one Dexie transaction,
 // try/catch -> error toast, success -> toast with Undo that restores the exact previous rows.
 
+import { repay } from '@/lib/repay';
 import { db } from '@/lib/db';
 import { localDate, localMonth, localTime } from '@/lib/date';
 import { translate } from '@/lib/i18n';
@@ -164,26 +165,9 @@ export async function settleUdhaar(
     .filter((r) => r.type === direction && !r.settled && r.id != null)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id ?? 0) - (b.id ?? 0)));
   if (!open.length || !(amount > 0)) return false;
-  const before = open.map((r) => ({ ...r, payments: r.payments ? [...r.payments] : undefined }));
-  const today = localDate();
-  let left = amount;
-  const updated: DebtRecord[] = [];
-  for (const r of open) {
-    if (left <= 0) break;
-    const remaining = Math.max(0, r.amount - r.paidAmount);
-    const pay = Math.min(remaining, left);
-    if (pay <= 0) continue;
-    left = Math.round((left - pay) * 100) / 100;
-    const paidAmount = Math.round((r.paidAmount + pay) * 100) / 100;
-    updated.push({
-      ...r,
-      paidAmount,
-      settled: paidAmount >= r.amount,
-      payments: [...(r.payments ?? []), { amount: pay, date: today }],
-    });
-  }
+  let undo;
   try {
-    await db.debts.bulkPut(updated);
+    undo = await repay(db, open, amount, localDate());
   } catch (err) {
     console.warn('[HisabFlow] settle failed', err);
     toastError(tr('common.saveFailed'));
@@ -191,9 +175,7 @@ export async function settleUdhaar(
   }
   showUndo(
     doneMsg,
-    async () => {
-      await db.debts.bulkPut(before);
-    },
+    undo,
     undoOpts()
   );
   return true;

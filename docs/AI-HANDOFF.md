@@ -3,6 +3,27 @@
 Read this whole file before you change anything.
 Owner: Abdullah. Last updated: 2026-12-21.
 
+## QA release after ef429ca · 21-Dec-2026
+
+### Independent audit
+- HF-01 to HF-03 partly addressed. lib/ledger-reader.ts starts at 512 rows, then reads 4096 per page. lib/ui/snapshot.ts keeps 30 without a full sort. components/add/quick-repeat.ts bounds ranking and AddSheet.tsx delays suggestions on large ledgers. HistoryView.tsx reuses chronological order. The app still reads all history in the background, filters in memory and grows the list as you scroll. Do not claim constant startup, full virtualization or guaranteed sub-50 ms INP.
+- HF-04 and HF-05. lib/excel.ts reads the indexed report period and earlier daily summaries, pages backup rows into Blob parts, checks size and excludes PIN fields. Export still materializes the selected period. No streaming download or cancellation. Reject ambiguous numeric dates and invalid times, show a preview before importing. scripts/verify-reports.ts covers duplicates, dates, time, reports and backups.
+- HF-06 and HF-07. Udhaar is explicitly a separate record. It never moves account cash. lib/repay.ts checks current rows inside the write transaction and undoes only the matching payment ID, including voice. scripts/test-repayments.ts covers stale updates and undo. No automatic loan-to-account posting.
+- HF-08 remains open. Extreme cumulative totals can exceed safe paise precision in JavaScript Number. No observed loss on the user's ledger. Avoid silently changing historical values. An exact storage migration must cover opening balances, summaries, exports and backup compatibility together.
+- HF-09 to HF-11. EmptyState, MoreView, AddSheet, ScanPage and HeroCard simplify prompts, labels, monthly net, receipt input and review. Subscriptions are planning records. There is no combined upcoming payments screen.
+- HF-12. public/sw.js retries atomic precaching once and never navigates legacy tabs. scripts/postbuild-sw.mjs hashes the worker too. A localhost test with one failed asset, two tabs and an offline reload preserved the second tab's draft.
+
+### Muse checks
+- P0 and 22. lib/voice/parse.ts resolves explicit English loan phrases. Existing phone and reference cleanup retained. scripts/voice/run-tests.ts exercises both directions, phone and chai. A mobile browser test saved the Ahmed example into debts with zero expense rows.
+- 1 to 4. StatsView shows elapsed days and uses the previous period through the equivalent day. One category shows its share directly. MoreView has one fewer budget shortcut and clearer labels. LangSwitch and EmptyState expose all languages.
+- 5 to 9. AddSheet.tsx:145 already defaults to Expense for new manual entries. AccountViews, CategoryViews, HistoryView and BudgetsPage improve new account, search, wrapping, filter return and Cancel. Existing subcategories remain available. No automatic merging of user categories.
+- 10. VoicePanel.tsx:259,336,997 and 1131 already require opt-in, with a five-second cancel window. lib/auto-add.ts:31 requires explicit recurring opt-in.
+- 11 to 16. CommitteePage distinguishes ticks from paid entries, BillsPage records a payment, UdhaarPage explains separation, AccountsPage offers balance correction, SettingsPage confirms relabeling, ScanPage suggests income on credited/received. SMS date defaults to today and requires review.
+- 17 to 21. HomeView and HeroCard identify old months, MoreView resets tips, PinLockScreen localizes reset and restore. Reset remains scoped to one book. See components/more/backup-text.ts and lib/i18n/strings/more.ts.
+- 23 to 25. BudgetsPage.tsx:49–60 already rolls child costs into parents. scripts/verify-budgets.ts checks this. lib/excel.ts:443,557 counts duplicates by multiplicity and :625 excludes PIN fields. BackupPage.tsx:90 displays the privacy warning.
+
+Tests use synthetic data only. Run npm run test:finance and npm run test:voice plus npx tsx scripts/test-repayments.ts, npx tsx scripts/verify-budgets.ts and npx tsx scripts/verify-reports.ts. Mobile viewport tests in desktop Chrome are not installed Android device tests.
+
 ### Fast saves and Add
 - lib/summaries.ts atomically writes ledger:revision in the v6 summaries store. It has zero money fields. Keep all ledger writes on the Dexie middleware path. Never include this internal record in reports.
 - lib/ledger-reader.ts patches a copy of the last ID-ordered array only for the very next revision with at most 64 known keys. A gap, rebuild, clear or larger write falls back to paged reads. Initial full history and derived views still cost work proportional to ledger size.

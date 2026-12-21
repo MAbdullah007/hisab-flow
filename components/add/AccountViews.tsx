@@ -5,7 +5,9 @@
 import React from 'react';
 import { ArrowLeftRight, Check } from 'lucide-react';
 import { DynamicIcon } from '@/lib/icons';
-import { useT } from '@/lib/i18n';
+import { db } from '@/lib/db';
+import { toastError } from '@/lib/ui/toast';
+import { useLang, useT } from '@/lib/i18n';
 import type { Account } from '@/lib/types';
 import { ICON_STROKE, Num, SubHeader } from './ui';
 
@@ -31,9 +33,24 @@ export function AccountPicker({
   onBack: () => void;
 }) {
   const t = useT();
+  const lang = useLang();
+  const create = async () => {
+    const name = window.prompt(lang === 'en' ? 'New wallet name (JazzCash, Easypaisa…)' : lang === 'ur' ? 'نئے والٹ کا نام' : 'Naye wallet ka naam (JazzCash, Easypaisa…)')?.trim();
+    if (!name) return;
+    try {
+      const account: Account = {name:name.slice(0,40), type:'wallet', openingBalance:0, includeInNetWorth:true, icon:'Wallet', color:'#059669'};
+      await db.transaction('rw', db.accounts, async () => {
+        const existing = (await db.accounts.toArray()).find(a=>a.name.toLowerCase() === account.name.toLowerCase());
+        if (existing) throw Error('Already exists');
+        account.id = await db.accounts.add(account);
+      });
+      onPick(account);
+    } catch { toastError(t('common.saveFailed')); }
+  };
   return (
     <div>
       <SubHeader title={title} onBack={onBack} backLabel={t('add.back')} />
+      <button type="button" className="mb-2 min-h-11 w-full rounded-xl border border-emerald-500 font-semibold" onClick={create}>+ {lang === 'en' ? 'New wallet' : lang === 'ur' ? 'نیا والٹ' : 'Naya wallet'} · JazzCash / Easypaisa</button>
       <ul className="space-y-2">
         {accounts.map((a) => {
           const bal = a.id != null ? balances.get(a.id) ?? a.openingBalance ?? 0 : 0;

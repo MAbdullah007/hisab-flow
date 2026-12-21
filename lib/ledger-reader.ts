@@ -36,11 +36,13 @@ export function createLedgerReader(db: MoneyTrackerDB) {
     }
     const rows: Transaction[] = [];
     let key: number | undefined;
+    // Keep the initial read small so an early tap can save during hydration.
     for (;;) {
+      const size = key === undefined ? 512 : 4096;
       const page: Transaction[] = await (key === undefined ? db.transactions.toCollection()
-        : db.transactions.where(':id').above(key)).limit(4096).toArray();
+        : db.transactions.where(':id').above(key)).limit(size).toArray();
       rows.push(...page);
-      if (page.length < 4096) break;
+      if (page.length < size) break;
       key = page[page.length-1].id!;
     }
     cache = marker.rev && (await db.summaries.get(revisionKey))?.rev === marker.rev

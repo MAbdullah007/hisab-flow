@@ -51,7 +51,12 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
 
   const eff: Period = period === 'year' && fy ? 'fy' : period;
   const range = useMemo(() => rangeFor(eff, offset, custom), [eff, offset, custom]);
-  const prevRange = useMemo(() => previousRange(eff, offset, range, custom), [eff, offset, range, custom]);
+  const elapsed = daysElapsed(range);
+  const partial = elapsed < range.days;
+  const prevRange = useMemo(() => {
+    const prev = previousRange(eff, offset, range, custom);
+    return partial && elapsed < prev.days ? {...prev, days:elapsed, to:addDays(prev.from,elapsed-1)} : prev;
+  }, [eff, offset, range, custom, elapsed, partial]);
   const scope = `${group}|${kind}|${eff}|${range.from}|${range.to}`;
   const selected = sel && sel.scope === scope ? sel.key : null;
   const [subSel, setSubSel] = useState<string | null>(null); // sub filter inside the selected parent
@@ -63,7 +68,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
 
   const noneLabel = t('more.noCategory');
   const otherLabel = t('more.others');
-  const txs = useMemo(() => inRange(data.transactions, kind, range), [data.transactions, kind, range]);
+  const txs = useMemo(() => inRange(data.transactions, kind, partial ? {...range,to:addDays(range.from,elapsed-1)} : range), [data.transactions, kind, range, partial, elapsed]);
   const prevTxs = useMemo(() => inRange(data.transactions, kind, prevRange), [data.transactions, kind, prevRange]);
   const catOpts = useMemo(
     () => ({ label: (c: Category) => displayName(c, lang), selfLabel: (name: string) => t('more.onlyParent', { name }) }),
@@ -86,7 +91,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
     onPrev: () => setOffset((o) => o - 1),
     onNext: () => setOffset((o) => Math.min(0, o + 1)),
   });
-  const prevWord = t(`more.prev_${eff}`);
+  const prevWord = t(`more.prev_${eff}`) + (partial ? (lang === 'en' ? ' (same period so far)' : lang === 'roman' ? ' (itne hi din)' : ' (اتنے ہی دن)') : '');
   const canNext = eff !== 'custom' && offset < 0;
   const kindWord = kind === 'expense' ? t('common.expense') : t('common.income');
 
@@ -184,7 +189,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
         <div className={`${smallCls} ${mutedCls}`}>{t('more.totalKind', { kind: kindWord })}</div>
         <Money settings={s} value={total} className={`block text-3xl font-bold ${kind === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`} />
         <div className={`mt-1 ${smallCls} ${mutedCls}`}>
-          {entriesText(txs.length, t)} · {t('more.avgPerDay', { amount: money(s, Math.round(total / Math.max(1, Math.min(range.days, daysElapsed(range))))) })}
+          {entriesText(txs.length, t)} · {t('more.avgPerDay', { amount: money(s, Math.round(total / elapsed)) })} · {lang === 'en' ? 'Average over ' + elapsed + (elapsed === 1 ? ' day' : ' days') : lang === 'roman' ? elapsed + ' din ka average' : elapsed + ' دن کی اوسط'}
         </div>
         {prevTotal > 0 && (
           <div className={`mt-1 ${smallCls} ${kind === 'expense' && delta > 0 ? 'font-medium text-slate-800 dark:text-slate-200' : mutedCls}`}>
@@ -219,7 +224,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
             title={t('more.whereMoney', { kind: kindWord })}
             summary={
               group !== 'categories' ? groupLabel : cats[0]
-                ? t('more.donutSummary', { cat: cats[0].name, amount: money(s, cats[0].total), pct: Math.round(cats[0].pct * 100), n: cats.length })
+                ? cats.length === 1 ? cats[0].name + ' · 100%' : t('more.donutSummary', { cat: cats[0].name, amount: money(s, cats[0].total), pct: Math.round(cats[0].pct * 100), n: cats.length })
                 : ''
             }
             table={

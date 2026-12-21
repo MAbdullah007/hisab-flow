@@ -28,7 +28,7 @@ export function LangSwitch({ className = '', compact = false }: { className?: st
     return () => document.removeEventListener('pointerdown', onDown);
   }, [open]);
 
-  const short = lang === 'en' ? 'EN' : lang === 'roman' ? 'RU' : 'اردو';
+  const short = lang === 'en' ? 'English' : lang === 'roman' ? 'Roman Urdu' : 'اردو';
 
   return (
     <div ref={boxRef} className={`relative ${className}`}>

@@ -877,7 +877,24 @@ function parseDebt(a: Analysis): VoiceIntent | null {
   const futureGive = /\b(dena|dene|deni) (hai|hain|he|h)\b/.test(a.tk.text);
   const futureTake = /\b(lena|lene|leni) (hai|hain|he|h)\b/.test(a.tk.text);
   if (!hasDebtWord && !futureGive && !futureTake) return null;
-  const p = findPerson(a, ['ko', 'se', 'ne', 'ka', 'ke', 'ki']);
+  let p = findPerson(a, ['ko', 'se', 'ne', 'ka', 'ke', 'ki']);
+  // English places the name after the verb or preposition, without ko/se.
+  if (!p && hasDebtWord && !hasSettle) {
+    const verb = t.findIndex(w => ['gave','give','lent','lend','borrow','borrowed','took','diya','liye','liya','diye'].includes(w));
+    if (verb >= 0) {
+      const start = t.findIndex((w,i) => (i > verb || ['diya','diye','liya','liye'].includes(t[verb])) && !GIVE.has(w) && !TAKE.has(w) && !NAME_STOP.has(w) && !DEBT_WORDS.has(w) &&
+        !['to','from','of','a','an','as'].includes(w) && !inSpans(i,a.nums) && !inSpans(i,a.dates) && !inSpans(i,a.accounts));
+      if (start >= 0) {
+        const words: string[] = [];
+        for (let i=start; i<t.length && words.length<3; i++) {
+          if (NAME_STOP.has(t[i]) || DEBT_WORDS.has(t[i]) || SEPARATORS.has(t[i]) ||
+              inSpans(i,a.nums) || inSpans(i,a.dates) || inSpans(i,a.accounts)) break;
+          words.push(capitalize(a.tk.raw[i].toLowerCase()));
+        }
+        if (words.length) p = {name:words.join(' '), marker: TAKE.has(t[verb]) ? 'se' : 'ko', idx:start+words.length-1};
+      }
+    }
+  }
   if (!p) return null;
   if (!hasDebtWord && lexWord(p.name.toLowerCase()) && strongItem(p.name.toLowerCase())) return null;
   let debtType: 'lent' | 'borrowed' | null = null;

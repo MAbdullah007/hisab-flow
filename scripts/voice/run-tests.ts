@@ -8,6 +8,18 @@ import { cases, type Case, type E } from './cases.ts';
 import { accounts, categories, makeCtx, TODAY } from './fixture.ts';
 
 const ctx = makeCtx();
+for (const [phrase, direction, amount] of [
+  ['gave Ahmed 5000 udhaar','lent',5000],
+  ['Ahmed ko 5000 udhaar diye','lent',5000],
+  ['Ahmed ko 5000 udhaar, number 03001234567','lent',5000],
+  ['Ahmed se 2000 udhaar liye','borrowed',2000],
+  ['took 5000 loan from Ahmed','borrowed',5000],
+] as const) {
+  const [result] = parseVoice(phrase,ctx).intents;
+  if (result?.kind !== 'debt' || result.debtType !== direction || result.person !== 'Ahmed' || result.amount !== amount) throw Error(phrase);
+}
+const [tea] = parseVoice('chai 50',ctx).intents;
+if (tea?.kind !== 'add' || tea.entries[0]?.type !== 'expense' || tea.entries[0]?.amount !== 50) throw Error('chai 50');
 const catName = (id?: number) => categories.find((c) => c.id === id)?.name;
 const accName = (id?: number) => accounts.find((c) => c.id === id)?.name;
 const dateOf = (d: number | string) => (typeof d === 'number' ? addDays(TODAY, d) : d);

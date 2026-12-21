@@ -78,6 +78,7 @@ export function udhaarTotals(debts: DebtRecord[]) {
 
 export function UdhaarPage({ data, onBack }: { data: AppData; onBack: () => void }) {
   const t = useT();
+  const addLabel = useLang() === 'en' ? 'Add udhaar' : t('more.newUdhaar');
   const s = data.settings;
   const people = useMemo(() => groupPeople(data.debts), [data.debts]);
   const totals = udhaarTotals(data.debts);
@@ -104,7 +105,7 @@ export function UdhaarPage({ data, onBack }: { data: AppData; onBack: () => void
         onBack={onBack}
         action={
           <Btn variant="ghost" onClick={() => setAdding({})}>
-            <Plus className="h-5 w-5" strokeWidth={1.75} /> {t('more.newUdhaar')}
+            <Plus className="h-5 w-5" strokeWidth={1.75} /> {addLabel}
           </Btn>
         }
       />
@@ -125,7 +126,7 @@ export function UdhaarPage({ data, onBack }: { data: AppData; onBack: () => void
             icon={<HandCoins className="h-7 w-7" strokeWidth={1.75} />}
             title={t('more.udhaarEmptyTitle')}
             body={t('more.udhaarEmptyBody')}
-            action={<Btn onClick={() => setAdding({})}>{t('more.newUdhaar')}</Btn>}
+            action={<Btn onClick={() => setAdding({})}>+ {addLabel}</Btn>}
           />
         </div>
       ) : (
@@ -241,10 +242,13 @@ function PersonLedger({
   const remind = () => {
     const amount = money(s, Math.abs(person.net), { noHide: true });
     const text = t('more.remindMsg', { name: person.name, amount });
-    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    const phone = window.prompt(lang === 'en' ? 'WhatsApp number with country code (optional)' : lang === 'ur' ? 'ملکی کوڈ سمیت واٹس ایپ نمبر (اختیاری)' : 'WhatsApp number mulki code ke saath (optional)');
+    if (phone === null) return;
+    const number = phone.replace(/[^0-9]/g,'');
+    if (phone.trim() && !/^[1-9][0-9]{6,14}$/.test(number)) return toastError(t('more.whatsappFail'));
+    const url = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
     try {
-      const w = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!w) window.location.href = url;
+      window.open(url, '_blank', 'noopener,noreferrer');
     } catch {
       toastError(t('more.whatsappFail'));
     }
@@ -308,6 +312,11 @@ function PersonLedger({
   );
 }
 
+function DebtHint() {
+  const lang = useLang();
+  return <p className="text-sm font-medium">{lang === 'en' ? 'Only your udhaar record changes. Account balances and expenses stay the same.' : lang === 'ur' ? 'صرف ادھار درج ہوگا۔ بیلنس اور خرچ نہیں بدلیں گے۔' : 'Sirf udhaar likha jayega. Balance aur kharcha nahi badlenge.'}</p>;
+}
+
 function SettleSheet({ data, person, open, onClose }: { data: AppData; person: Person; open: boolean; onClose: () => void }) {
   const t = useT();
   const [wasOpen, setWasOpen] = useState(false);
@@ -359,6 +368,7 @@ function SettleSheet({ data, person, open, onClose }: { data: AppData; person: P
       }
     >
       <div className="space-y-4 pt-1">
+        <DebtHint />
         {both && (
           <Segmented
             ariaLabel={t('more.settle')}
@@ -407,7 +417,11 @@ function RecordSheet({ data, rec, onClose }: { data: AppData; rec: DebtRecord | 
     }
     const id = rec.id;
     const ok = await tryWrite(
-      () => db.debts.update(id, { amount: n, note: note.trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : rec.date, settled: rec.paidAmount >= n }),
+      () => db.transaction('rw', db.debts, async () => {
+        const live = await db.debts.get(id);
+        if (!live || live.paidAmount !== rec.paidAmount || n < live.paidAmount) throw Error('Check amount');
+        return db.debts.update(id, { amount: n, note: note.trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : rec.date, settled: rec.paidAmount >= n });
+      }),
       t('common.saveFailed')
     );
     if (ok) onClose();
@@ -509,6 +523,7 @@ function UdhaarSheet({
   return (
     <Sheet open onClose={onClose} title={t('more.newUdhaar')} footer={<Btn className="w-full" onClick={save}>✓ {t('common.saveEntry')}</Btn>}>
       <div className="space-y-4 pt-1">
+        <DebtHint />
         <Segmented
           ariaLabel={t('more.type')}
           value={type}

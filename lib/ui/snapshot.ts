@@ -85,10 +85,17 @@ export function buildSnapshot(input: {
   const latest: Transaction[] = [];
   const compare = (a: Transaction, b: Transaction) =>
     b.date !== a.date ? (b.date > a.date ? 1 : -1) : b.createdAt - a.createdAt;
-  for (const tx of transactions) {
-    if (latest.length === 30 && compare(tx, latest[29]) >= 0) continue;
-    let i = latest.length;
-    while (i && compare(tx, latest[i - 1]) < 0) i--;
+  // Most IDs arrive oldest first. Walk backwards and insert before equal keys
+  // to preserve the original stable tie order even for imported transactions.
+  for (let n = transactions.length - 1; n >= 0; n--) {
+    const tx = transactions[n];
+    if (latest.length === 30 && compare(tx, latest[29]) > 0) continue;
+    let i = 0, end = latest.length;
+    while (i < end) {
+      const mid = (i + end) >>> 1;
+      if (compare(tx, latest[mid]) <= 0) end = mid;
+      else i = mid + 1;
+    }
     latest.splice(i, 0, tx);
     if (latest.length > 30) latest.pop();
   }

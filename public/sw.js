@@ -18,22 +18,20 @@ const CACHE_PREFIX = 'hisabflow-';
 const PRECACHE_NAME = `${CACHE_PREFIX}precache-${BUILD_ID}`;
 const RUNTIME_NAME = `${CACHE_PREFIX}runtime-${BUILD_ID}`;
 
-// The old app (before v7, caches named 'hisabflow-pwa-*') has no "update ready" button,
-// so a waiting new worker would never take over. Detect that and take over at once.
-let replacingLegacy = false;
-
+// addAll is atomic. Retry a transient failure once and keep the current worker
+// active if the complete replacement cannot be installed.
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(PRECACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
-      .then(() => caches.keys())
-      .then((keys) => {
-        replacingLegacy = keys.some((k) => k.startsWith('hisabflow-pwa-'));
-        // First install, or replacing the old app: activate right away.
-        if (!self.registration.active || replacingLegacy) self.skipWaiting();
-      })
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(PRECACHE_NAME);
+    const fill = () => cache.addAll(PRECACHE.map(u => new Request(u, {cache:'reload'})));
+    try {
+      await fill();
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 750));
+      await fill();
+    }
+    if (!self.registration.active) await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('message', (event) => {
@@ -45,7 +43,6 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) => {
-        if (keys.some((k) => k.startsWith('hisabflow-pwa-'))) replacingLegacy = true;
         return Promise.all(
           keys
             .filter((k) => k.startsWith(CACHE_PREFIX) || k.startsWith('hisabflow-pwa-'))
@@ -54,12 +51,7 @@ self.addEventListener('activate', (event) => {
         );
       })
       .then(() => self.clients.claim())
-      .then(async () => {
-        // Pages still showing the old app: reload them once so the new app appears.
-        if (!replacingLegacy) return;
-        const wins = await self.clients.matchAll({ type: 'window' });
-        await Promise.all(wins.map((c) => c.navigate(c.url).catch(() => undefined)));
-      })
+
   );
 });
 

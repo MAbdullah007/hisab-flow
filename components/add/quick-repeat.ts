@@ -19,7 +19,7 @@ export interface QuickRepeat {
 
 const WINDOW_DAYS = 60;
 const MIN_ENTRIES = 5;
-const byRevision = new WeakMap<Transaction[], { day: string; items: QuickRepeat[] }>();
+const byRevision = new WeakMap<Transaction[], { day: string; limit: number; items: QuickRepeat[] }>();
 
 /**
  * Top `limit` repeated entries (same title + amount, used 2+ times) in the last 60 days,
@@ -35,13 +35,14 @@ export function getQuickRepeats(
   const today = localDate();
   if (type !== 'transfer') {
     const cached = byRevision.get(transactions);
-    if (cached?.day === today) {
+    if (cached?.day === today && cached.limit >= limit) {
       return (type ? cached.items.filter(item => item.type === type) : cached.items).slice(0, limit);
     }
   }
   const from = addDays(today, -WINDOW_DAYS);
   const todayMs = parseLocalDate(today).getTime();
-  const groups = new Map<string, QuickRepeat & { count: number; score: number; last: number }>();
+  type Ranked = QuickRepeat & { count: number; score: number; last: number };
+  const groups = new Map<string, Ranked>();
 
   const weights = new Map<string, number>();
   for (const tx of transactions) {
@@ -81,11 +82,26 @@ export function getQuickRepeats(
     }
   }
 
-  const items = Array.from(groups.values())
-    .filter((g) => g.count >= 2)
-    .sort((a, b) => b.score - a.score || b.last - a.last)
+  // The union of each type's top N also contains the global top N.
+  // Keep ties in original insertion order, including across types.
+  const ranks = new Map<TransactionType, Ranked[]>();
+  const compare = (a: {score:number; last:number}, b: {score:number; last:number}) => b.score - a.score || b.last - a.last;
+  for (const item of groups.values()) {
+    if (item.count < 2) continue;
+    let top = ranks.get(item.type);
+    if (!top) { top = []; ranks.set(item.type,top); }
+    if (top.length >= limit && (!top.length || compare(item,top[top.length-1]) >= 0)) continue;
+    let i = top.length;
+    while (i && compare(item,top[i-1]) < 0) i--;
+    top.splice(i,0,item);
+    if (top.length > limit) top.pop();
+  }
+  const best = new Set([...ranks.values()].flat());
+  const shortlist = [];
+  for (const item of groups.values()) if (best.has(item)) shortlist.push(item);
+  const items = shortlist.sort(compare)
     .map(({ title, amount, categoryId, accountId, type: tp }) => ({ title, amount, categoryId, accountId, type: tp }));
-  if (type !== 'transfer') byRevision.set(transactions, {day: today, items});
+  if (type !== 'transfer') byRevision.set(transactions, {day: today, limit, items});
   return (type ? items.filter(item => item.type === type) : items).slice(0,limit);
 }
 

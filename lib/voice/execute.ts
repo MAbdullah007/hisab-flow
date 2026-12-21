@@ -1,5 +1,6 @@
 // applyVoicePlan(): the ONLY voice file that writes to the database.
 // All writes happen in one Dexie transaction; undo() reverts exactly what was done.
+import { repay } from '../repay.ts';
 import { db } from '../db.ts';
 import { localDate, localTime } from '../date.ts';
 import type { Category, DebtRecord, Transaction } from '../types';
@@ -33,7 +34,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
   const createdDebts: number[] = [];
   const createdCats: number[] = [];
   const restoreTx: Transaction[] = []; // previous rows of edited or deleted transactions
-  const restoreDebts: DebtRecord[] = [];
+  const undoPayments: Array<Awaited<ReturnType<typeof repay>>> = [];
   const restoreCats: Category[] = []; // previous rows of renamed / hidden categories
   const added: string[] = [];
   const done: string[] = [];
@@ -133,10 +134,8 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
           const remaining = Math.round((debt.amount - debt.paidAmount) * 100) / 100;
           const pay = intent.amount ?? remaining;
           if (remaining <= 0 || pay > remaining) throw Error('Check outstanding amount');
-          restoreDebts.push({ ...debt });
+          undoPayments.push(await repay(db, [debt], pay, intent.date || localDate()));
           const paidAmount = Math.round((debt.paidAmount + pay) * 100) / 100;
-          const payments = [...(debt.payments ?? []), {amount: pay, date: intent.date || localDate()}];
-          await db.debts.update(debt.id, { paidAmount, settled: paidAmount >= debt.amount, payments });
           done.push(paidAmount >= debt.amount ? `${debt.personName} ka udhaar poora ho gaya` : `${debt.personName}: ${fmt(pay, cur)} wapas, ${fmt(debt.amount - paidAmount, cur)} baqi`);
           break;
         }
@@ -259,7 +258,12 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
     undone = true;
     await db.transaction('rw', [db.transactions, db.categories, db.debts, db.trash, db.receipts], async () => {
       if (createdTx.length) await db.transactions.bulkDelete(createdTx);
-      if (createdDebts.length) await db.debts.bulkDelete(createdDebts);
+      for (const undoPayment of undoPayments.slice().reverse()) await undoPayment();
+      if (createdDebts.length) {
+        const live = await db.debts.bulkGet(createdDebts);
+        if (live.some(d => !d || d.paidAmount)) throw Error('Debt changed');
+        await db.debts.bulkDelete(createdDebts);
+      }
       for (const t of restoreTx) {
         if (t.id == null) continue;
         const removed = await db.trash.get(t.id);
@@ -267,7 +271,7 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
         await db.trash.delete(t.id);
       }
       if (restoreTx.length) await db.transactions.bulkPut(restoreTx.slice().reverse()); // earliest snapshot wins
-      if (restoreDebts.length) await db.debts.bulkPut(restoreDebts.slice().reverse());
+
       if (restoreCats.length) await db.categories.bulkPut(restoreCats.slice().reverse());
       for (const id of createdCats) {
         const inUse = await db.transactions.where('categoryId').equals(id).count();

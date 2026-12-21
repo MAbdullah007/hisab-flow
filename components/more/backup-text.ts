@@ -1,5 +1,9 @@
 import { getLang } from '@/lib/i18n';
 const copy = {
+ preview: ['Check before importing','Import se pehle check karein','درآمد سے پہلے دیکھیں'],
+ invalid: ['Check dates and times in rows','In rows ki date aur waqt check karein','ان قطاروں میں تاریخ اور وقت دیکھیں'],
+ totals: ['Income / Expenses','Aamdani / Kharcha','آمدنی / اخراجات'],
+ rows: ['To import / Skipped','Import hongi / Chhor di','شامل / نظر انداز'],
  private: ['Anyone with this file can read your full financial history. Keep it private.','File milne par koi bhi poora hisaab parh sakta hai. Sambhal ke rakho.','فائل میں پورا حساب پڑھا جا سکتا ہے۔ محفوظ رکھیں۔'],
  check: ['Check the saved file before continuing. Cancel if it was blocked or lost.','Pehle file save hona check karo. File na mile to cancel karo.','آگے بڑھنے سے پہلے فائل محفوظ ہونے کی تصدیق کریں۔'],
  saved: ['I saved the file','File save ho gayi','فائل محفوظ ہے'],

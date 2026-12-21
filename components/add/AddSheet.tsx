@@ -59,7 +59,7 @@ export interface AddSheetProps {
   defaultType?: TransactionType | 'udhaar';
   startInBulk?: boolean;
   /** Open pre-filled (e.g. long-press on a quick-repeat chip). Ignored in edit mode. */
-  prefill?: { note?: string; title: string; amount: number; categoryId?: number; accountId?: number; type?: TransactionType };
+  prefill?: { debtDir?: 'lent' | 'borrowed'; note?: string; title: string; amount: number; categoryId?: number; accountId?: number; type?: TransactionType };
 }
 
 type View = 'main' | 'allCats' | 'newCat' | 'account' | 'fromAccount' | 'toAccount' | 'bulk' | 'voice';
@@ -179,7 +179,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const first = simple && !pending && (init.mode === 'expense' || init.mode === 'income') ? options.first : 'amount';
   // step history: back pops one step (edit starts on 3; a pre-filled entry starts on 3 above 1)
   const [steps, setSteps] = useState<Step[]>(() =>
-    isEdit ? [3] : prefill && prefill.amount > 0 && prefill.categoryId != null ? [1, 3] : first === 'category' ? [1, 2] : [1]
+    isEdit ? [3] : prefill && prefill.amount > 0 && (prefill.categoryId != null || init.mode === 'udhaar') ? [1, 3] : first === 'category' ? [1, 2] : [1]
   );
   const step = steps[steps.length - 1];
   const goStep = useCallback((s: Step) => setSteps((st) => (st.includes(s) ? st.slice(0, st.indexOf(s) + 1) : [...st, s])), []);
@@ -190,8 +190,8 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [datePickOpen, setDatePickOpen] = useState(false);
   const [receipt, setReceiptState] = useState<string | undefined>(init.receipt);
   const [receiptChanged, setReceiptChanged] = useState(init.receiptChanged);
-  const [person, setPerson] = useState('');
-  const [debtDir, setDebtDir] = useState<'lent' | 'borrowed'>('lent');
+  const [person, setPerson] = useState(init.mode === 'udhaar' ? prefill?.title ?? '' : '');
+  const [debtDir, setDebtDir] = useState<'lent' | 'borrowed'>(prefill?.debtDir ?? 'lent');
   const [view, setView] = useState<View>(startInBulk && !isEdit ? 'bulk' : first === 'voice' ? 'voice' : 'main');
   const [typeMenu, setTypeMenu] = useState(false);
   const typeBoxRef = useRef<HTMLDivElement>(null);
@@ -264,15 +264,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     const pins = new Set(options.pins);
     return [...ranked].sort((a,b) => Number(pins.has(b.id!)) - Number(pins.has(a.id!)));
   }, [ranked, options.pins]);
+  const needsPrices = !expr && !hidden;
   const prices = useMemo(() => {
-    if (!selectedCat || isEdit) return [];
+    if (!needsPrices || !selectedCat || isEdit) return [];
     const recent = new Map<number, number>();
     for (const tx of data.transactions) {
       if (tx.categoryId === selectedCat.id && tx.type === mode && tx.amount > 0)
         recent.set(tx.amount, Math.max(tx.createdAt, recent.get(tx.amount) ?? 0));
     }
     return [...recent].sort((a,b) => b[1] - a[1]).slice(0,4).map(([price]) => price);
-  }, [selectedCat, isEdit, mode, data.transactions]);
+  }, [needsPrices, selectedCat, isEdit, mode, data.transactions]);
   // Drafts are kept in this tab only, never persisted across browser sessions.
   useEffect(() => {
     if (isEdit || prefill || busy || pending || (mode !== 'expense' && mode !== 'income')) return;
@@ -293,12 +294,21 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
 
   const amount = evaluateExpression(expr);
   const accountsById = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
-  const account = accountsById.get(accountId) ?? data.accounts[0];
+  const account = accountId == null ? data.accounts[0] : accountsById.get(accountId);
   const toAccount = accountsById.get(toAccountId);
 
+  // Let the keypad paint before ranking suggestions on a cold ledger.
+  const [suggest, setSuggest] = useState(data.transactions.length < 1000);
+  useEffect(() => {
+    if (suggest) return;
+    let next = 0;
+    const frame = requestAnimationFrame(() => { next = requestAnimationFrame(() => setSuggest(true)); });
+    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(next); };
+  }, [suggest]);
+  const showRepeats = suggest && data.ready && !note && !selectedCat;
   const quick = useMemo(
-    () => (isEdit || mode === 'transfer' || mode === 'udhaar' ? [] : getQuickRepeats(data.transactions, mode, 6)),
-    [isEdit, mode, data.transactions]
+    () => (!showRepeats || isEdit || mode === 'transfer' || mode === 'udhaar' ? [] : getQuickRepeats(data.transactions, mode, 6)),
+    [showRepeats, isEdit, mode, data.transactions]
   );
   const lookupTitle = React.useDeferredValue(title);
   const lastPrice = useMemo(
@@ -361,10 +371,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       return;
     }
     const accId = account?.id;
-    if (accId == null) {
-      toastError(t('add.noAccount'));
-      return;
-    }
+
 
     // ---- udhaar
     if (mode === 'udhaar') {
@@ -383,7 +390,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         showUndo(
           t(debtDir === 'lent' ? 'add.udhaarGaveToast' : 'add.udhaarTookToast', { person: name, amount: money(amt) }),
           async () => {
-            await db.debts.delete(id);
+            await db.transaction('rw', db.debts, async () => {
+              const current = await db.debts.get(id);
+              if (!current || current.paidAmount || current.personName !== name || current.amount !== amt) throw Error('Debt changed');
+              await db.debts.delete(id);
+            });
           },
           { label: t('common.undo') }
         );
@@ -396,6 +407,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
       return;
     }
 
+    if (accId == null) { toastError(t('add.noAccount')); return; }
     // ---- transfer checks
     if (mode === 'transfer' && (toAccount?.id == null || toAccount.id === accId)) {
       haptic('error');
@@ -783,6 +795,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         ? 'text-emerald-700 dark:text-emerald-400'
         : 'text-slate-900 dark:text-white';
   const saveLabel = isEdit ? t('add.update') : t('common.saveEntry');
+  const reviewLabel = !isEdit && lang === 'en' ? mode === 'expense' ? 'Save expense' : mode === 'income' ? 'Save income' : mode === 'udhaar' ? 'Save udhaar' : 'Save transfer' : saveLabel;
   const keypadNext = hasCategory ? !selectedCat : true;
 
   const closeBtn = (
@@ -1129,6 +1142,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         )}
         {mode === 'udhaar' && (
           <>
+            <p className="text-sm font-medium">{lang === 'en' ? 'Udhaar only. Your account balances and expenses stay the same.' : lang === 'ur' ? 'صرف ادھار درج ہوگا۔ بیلنس اور خرچ نہیں بدلیں گے۔' : 'Sirf udhaar likha jayega. Balance aur kharcha nahi badlenge.'}</p>
             <Segmented
               value={debtDir}
               onChange={(v) => {
@@ -1236,11 +1250,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            rows={2}
+            rows={Math.min(6, Math.max(3, Math.ceil(note.length / 30)))}
             maxLength={500}
             data-testid="add-note"
             placeholder={mode === 'income' ? t('add.detailsPhIncome') : mode === 'udhaar' ? t('add.notePhUdhaar') : t('add.detailsPh')}
-            className={`min-h-[3.25rem] resize-none py-3 leading-snug ${fieldCls}`}
+            className={`min-h-[3.25rem] resize-y py-3 leading-snug ${fieldCls}`}
           />
         </label>
 
@@ -1262,16 +1276,16 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
     footer = (
       <div className="flex gap-2">
       {!isEdit && hasCategory && <button type="button" disabled={busy || !canSave} onClick={() => void submit(undefined, true)}
-        className="w-full rounded-2xl text-sm font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">{t('add.saveAnother')}</button>}
+        aria-label={t('add.saveAnother')} className="flex-1 min-w-0 rounded-2xl text-sm font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">{lang === 'en' ? 'Save + next' : t('add.saveAnother')}</button>}
       <button
         type="button"
         onClick={() => void submit()}
         disabled={busy || !canSave}
         data-testid="add-save"
-        className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-[16px] font-bold text-white shadow-sm shadow-emerald-600/25 active:scale-[0.98] active:bg-emerald-700 disabled:opacity-60"
+        className="flex min-h-[52px] flex-[1.3] min-w-0 text-sm items-center justify-center gap-1 rounded-2xl bg-emerald-600 text-[16px] font-bold text-white shadow-sm shadow-emerald-600/25 active:scale-[0.98] active:bg-emerald-700 disabled:opacity-60"
       >
         <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
-        {saveLabel}
+        {reviewLabel}
       </button>
       </div>
     );

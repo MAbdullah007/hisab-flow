@@ -15,7 +15,7 @@ import { useShell } from '@/components/shell/shell-context';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
 import { localMonth } from '@/lib/date';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { toastError } from '@/lib/ui/toast';
 import type { HomePreview } from '@/lib/use-app-data';
 import { BudgetRings } from './BudgetRings';
@@ -24,7 +24,7 @@ import { activeBook } from '@/lib/books';
 import { DailyCheck } from './DailyCheck';
 import { CashCalendar } from './CashCalendar';
 import { HeroCard } from './HeroCard';
-import { compareTxDesc, type DayGroup } from './helpers';
+import { compareTxDesc, monthLabel, type DayGroup } from './helpers';
 import { QuickRepeatChips } from './QuickRepeatChips';
 import { SmartCards } from './SmartCards';
 
@@ -43,6 +43,7 @@ export function HomeView({
   fresh?: boolean;
 }) {
   const t = useT();
+  const lang = useLang();
   const shell = useShell();
   const [calendar, setCalendar] = useState(false);
   const [month, setMonth] = useState(localMonth);
@@ -115,6 +116,12 @@ export function HomeView({
         <EmptyState />
       ) : (
         <>
+          {!current && <button type="button" dir="auto" onClick={() => setMonth(localMonth())}
+            className="sticky top-[var(--hf-top,0px)] z-[11] min-h-11 rounded-xl bg-emerald-700 text-white text-sm font-semibold px-2">
+            {lang === 'ur' ? monthLabel(month,lang,true)+' ۔ اس مہینے پر واپس' : lang === 'en'
+              ? 'Viewing '+monthLabel(month,lang,true)+' — back to this month'
+              : monthLabel(month,lang,true)+' — Is mahine par wapas'}
+          </button>}
           <HeroCard onCalendar={() => setCalendar(true)} data={data} preview={preview} month={month} onMonthChange={setMonth} onToggleHidden={() => void toggleHidden()} />
           {data.ready && current && !data.settings.hideSmart && <SmartCards data={data} />}
           {current && !data.settings.hideQuick && <QuickRepeatChips data={data} />}
@@ -125,7 +132,7 @@ export function HomeView({
                 groups={groups}
                 data={data}
                 selection={selection}
-                stickyTop="var(--hf-top, 0px)"
+                stickyTop={current ? "var(--hf-top, 0px)" : "calc(var(--hf-top, 0px) + 44px)"}
                 tipId="row-swipe"
                 tipText={t('home.tipSwipe')}
                 nudgeFirst={current}

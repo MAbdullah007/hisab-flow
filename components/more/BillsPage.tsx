@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { BookOpen, Check, Droplets, Flame, Phone, Plus, Receipt, Wifi, Zap, type LucideIcon } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
-import { localMonth } from '@/lib/date';
+import { localDate, displayDate, localMonth } from '@/lib/date';
 import { useT } from '@/lib/i18n';
 import type { Bill } from '@/lib/types';
 import { Sheet } from '@/components/ui/Sheet';
@@ -171,7 +171,7 @@ export function PayBillSheet({ data, bill, onClose }: { data: AppData; bill: Bil
     <Sheet
       open
       onClose={onClose}
-      title={t('more.payBillTitle', { name: bill.name })}
+      title={bill.name}
       footer={
         <Btn className="w-full" onClick={save} disabled={busy}>
           ✓ {t('more.paidLikhDo')}
@@ -179,6 +179,7 @@ export function PayBillSheet({ data, bill, onClose }: { data: AppData; bill: Bil
       }
     >
       <div className="space-y-3 pt-1">
+        <p className="text-sm font-medium">{(data.accounts.find(a=>a.id===bill.accountId) ?? data.accounts[0])?.name ?? t('more.noAccount')} · {displayDate(localDate())}</p>
         <Field label={t('more.billThisTime')} hint={t('more.billLogHint')}>
           <AmountInput value={amt} onChange={setAmt} settings={data.settings} autoFocus ariaLabel={t('more.billThisTime')} />
         </Field>

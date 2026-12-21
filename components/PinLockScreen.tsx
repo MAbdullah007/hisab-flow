@@ -1,6 +1,7 @@
 'use client';
 
 import { activeBook } from '@/lib/books';
+import { useLang, useT } from '@/lib/i18n';
 import React, { useEffect, useState } from 'react';
 import { Lock, Delete } from 'lucide-react';
 import { db } from '@/lib/db';
@@ -17,6 +18,11 @@ export function PinLockScreen({
   settings: AppSettings;
   onUnlock: () => void;
 }) {
+  const lang = useLang();
+  const t = useT();
+  const pick = (en:string, roman:string, ur:string) => lang === 'en' ? en : lang === 'ur' ? ur : roman;
+  const forgot = pick('Forgot PIN?', 'PIN bhool gaye?', 'پن بھول گئے؟');
+  const book = activeBook?.name || 'Main';
   const length = pinLengthOf(settings);
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
@@ -72,10 +78,15 @@ export function PinLockScreen({
 
   const handleForgot = async () => {
     const ok = await confirmSheet({
-      title: 'PIN bhool gaye?',
+      title: forgot,
+      cancelLabel: t('common.cancel'),
       message:
-        'PIN wapas nahi mil sakta. Reset se sirf ' + (activeBook?.name || 'Main') + ' cashbook ka sara data delete hoga. Doosri books mehfooz rahengi. Agar JSON backup hai to More → Backup & reports → Restore se wapas la sakte hain.',
-      confirmLabel: 'Reset cashbook',
+        pick(
+          'Your PIN cannot be recovered. This deletes all data in “' + book + '” without making a backup. Other cashbooks stay safe. To use an existing backup, go to More → Backup & reports → Restore.',
+          'PIN wapas nahi mil sakta. Backup banaye baghair sirf “' + book + '” ka sara data mit jayega. Doosri books mehfooz rahengi. Purana backup ho to More → Backup & reports → Restore se wapas la sakte hain.',
+          'پن واپس نہیں مل سکتا۔ بیک اپ بنائے بغیر صرف ”' + book + '“ کا سارا ڈیٹا مٹ جائے گا۔ باقی کھاتے محفوظ رہیں گے۔ پرانے بیک اپ کے لیے مزید ← بیک اپ اور رپورٹس ← بحال کریں۔'
+        ),
+      confirmLabel: pick('Erase this cashbook', 'Yeh khata mitayein', 'یہ کھاتہ مٹائیں'),
       tone: 'danger',
       typeToConfirm: 'RESET',
     });
@@ -86,19 +97,16 @@ export function PinLockScreen({
       clearLocalState();
       window.location.reload();
     } catch {
-      toastError('Reset nahi hua, app band karke dobara try karein');
+      toastError(pick('Reset failed. Reopen the app and try again.', 'Reset nahi hua, app band karke dobara try karein', 'ایپ دوبارہ کھول کر کوشش کریں۔'));
     }
   };
 
   const fails = settings.pinFails ?? 0;
-  const subtitle =
-    lockedFor > 0
-      ? `Bohat ghalat koshishein. ${Math.ceil(lockedFor / 1000)} second baad try karein`
-      : error
-        ? 'Ghalat PIN'
-        : fails > 0
-          ? `Ghalat PIN (${fails}) — ${length}-digit PIN dobara likhein`
-          : `Apna ${length}-digit PIN likhein`;
+  const seconds = Math.ceil(lockedFor / 1000);
+  const subtitle = lockedFor > 0
+    ? pick('Try again in ' + seconds + ' seconds', seconds + ' second baad koshish karein', seconds + ' سیکنڈ بعد کوشش کریں')
+    : (error || fails ? pick('Wrong PIN. ', 'Ghalat PIN. ', 'غلط پن۔ ') : '') +
+      pick('Enter your ' + length + '-digit PIN', 'Apna ' + length + '-digit PIN likhein', 'اپنا ' + length + ' ہندسوں والا پن درج کریں');
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 text-white px-6">
@@ -125,7 +133,7 @@ export function PinLockScreen({
         ))}
       </div>
 
-      <div className="grid grid-cols-3 gap-4 max-w-[260px] w-full">
+      <div dir="ltr" className="grid grid-cols-3 gap-4 max-w-[260px] w-full">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
           <button
             key={d}
@@ -150,7 +158,7 @@ export function PinLockScreen({
           type="button"
           onClick={() => setPin((p) => p.slice(0, -1))}
           className="h-16 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 flex items-center justify-center text-slate-300 transition"
-          aria-label="Backspace"
+          aria-label={pick('Backspace','Aakhri digit mitayein','آخری ہندسہ مٹائیں')}
         >
           <Delete className="w-6 h-6" />
         </button>
@@ -161,7 +169,7 @@ export function PinLockScreen({
         onClick={handleForgot}
         className="mt-8 text-sm text-slate-400 underline underline-offset-4 hover:text-white"
       >
-        PIN bhool gaye?
+        {forgot}
       </button>
     </div>
   );

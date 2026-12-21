@@ -34,6 +34,7 @@ const extra = ['manifest.json', 'icon.svg', 'favicon.ico', 'icons/icon-192.png',
 
 const hash = createHash('sha256');
 const shell = join(out, 'index.html');
+hash.update(readFileSync(swPath));
 hash.update(readFileSync(shell));
 const files = [...staticFiles, ...extra];
 for (const f of files.sort()) {

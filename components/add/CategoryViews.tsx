@@ -51,7 +51,7 @@ export const CategoryTile = memo(function CategoryTile({
       >
         <DynamicIcon name={cat.icon} className="h-[18px] w-[18px]" />
       </span>
-      <span className="line-clamp-2 w-full text-center text-[12px] font-medium leading-tight text-slate-700 dark:text-slate-200">
+      <span className="[overflow-wrap:anywhere] w-full text-center text-[12px] font-medium leading-tight text-slate-700 dark:text-slate-200">
         {label}
       </span>
     </button>
@@ -83,7 +83,8 @@ export function CategoryGrid({
   const lang = useLang();
   return (
     <div>
-      <div className="grid grid-cols-4 gap-2">
+      <button type="button" onClick={onMore} className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-slate-100 px-3 text-sm dark:bg-slate-800"><Search className="h-4 w-4" />{t('add.searchCategory')}</button>
+      <div className="grid grid-cols-3 min-[380px]:grid-cols-4 gap-2">
         {top.map((c) => (
           <CategoryTile key={c.id} cat={c} label={displayName(c, lang)} selected={c.id === selectedId} onPick={onPick} onLong={onLong} />
         ))}
@@ -257,7 +258,7 @@ export function CategoryPicker({
                 >
                   <DynamicIcon name={root.icon} className="h-[18px] w-[18px]" />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-slate-800 dark:text-slate-100">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-[15px] font-semibold text-slate-800 dark:text-slate-100">
                   {displayName(root, lang)}
                 </span>
                 {on && <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.5} aria-hidden="true" />}

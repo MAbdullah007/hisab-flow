@@ -6,7 +6,7 @@ import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
 import { localMonth } from '@/lib/date';
 import { DynamicIcon } from '@/lib/icons';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import type { Budget } from '@/lib/types';
 import { Sheet } from '@/components/ui/Sheet';
 import { showUndo, toastError, tryWrite } from '@/lib/ui/toast';
@@ -186,6 +186,7 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
   const open = editing != null;
   const [prevKey, setPrevKey] = useState<string>('');
   const [amount, setAmount] = useState('');
+  const lang = useLang();
   const [rollover, setRollover] = useState(false);
   const [catId, setCatId] = useState<string>('');
 
@@ -243,7 +244,8 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
       onClose={onClose}
       title={title}
       footer={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Btn variant="ghost" onClick={onClose}>{t('common.cancel')}</Btn>
           {editing.budget && (
             <Btn variant="danger" onClick={remove}>
               {t('more.removeLimit')}
@@ -274,7 +276,7 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
         <Field label={t('more.monthlyLimit')}>
           <AmountInput value={amount} onChange={setAmount} settings={data.settings} autoFocus ariaLabel={t('more.monthlyLimit')} />
         </Field>
-        <Toggle checked={rollover} onChange={setRollover} label={t('more.rollover')} description={t('more.rolloverSub')} />
+        <Toggle checked={rollover} onChange={setRollover} label={t('more.rollover')+' · '+(lang==='ur' ? (rollover?'چالو':'بند') : (rollover?'On':'Off'))} description={t('more.rolloverSub')} />
       </div>
     </Sheet>
   );

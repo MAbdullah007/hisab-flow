@@ -5,7 +5,7 @@ import { Pencil, Plus, Scale } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
 import { ACCOUNT_ICON_NAMES, COLOR_PALETTE, DynamicIcon } from '@/lib/icons';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import type { Account, AccountType } from '@/lib/types';
 import { Sheet } from '@/components/ui/Sheet';
 import { deleteAccountSafely } from '@/lib/ui/delete-actions';
@@ -93,17 +93,18 @@ export function AccountsPage({ data, onBack }: { data: AppData; onBack: () => vo
       </Card>
       <p className={`px-1 pt-3 ${smallCls} ${mutedCls}`}>{t('more.adjustHint')}</p>
 
-      <AccountSheet data={data} edit={edit} onClose={() => setEdit(null)} />
+      <AccountSheet data={data} edit={edit} onAdjust={setAdjust} onClose={() => setEdit(null)} />
       <AdjustSheet data={data} account={adjust} onClose={() => setAdjust(null)} />
     </div>
   );
 }
 
-function AccountSheet({ data, edit, onClose }: { data: AppData; edit: Account | 'new' | null; onClose: () => void }) {
+function AccountSheet({ data, edit, onClose, onAdjust }: { onAdjust:(a:Account)=>void; data: AppData; edit: Account | 'new' | null; onClose: () => void }) {
   const t = useT();
   const [prev, setPrev] = useState<Account | 'new' | null>(null);
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('cash');
+  const lang = useLang();
   const [opening, setOpening] = useState('');
   const [icon, setIcon] = useState('Wallet');
   const [color, setColor] = useState(COLOR_PALETTE[0]);
@@ -139,7 +140,7 @@ function AccountSheet({ data, edit, onClose }: { data: AppData; edit: Account | 
     const row = { name: name.trim(), type, openingBalance: Number.isFinite(ob) ? ob : 0, icon, color, includeInNetWorth: inNet };
     const ok = await tryWrite(async () => {
       if (isNew) await db.accounts.add(row);
-      else if (edit.id != null) await db.accounts.update(edit.id, row);
+      else if (edit.id != null) await db.accounts.update(edit.id, {name:row.name,type,icon,color,includeInNetWorth:inNet});
     }, t('common.saveFailed'));
     if (ok) onClose();
   };
@@ -195,9 +196,14 @@ function AccountSheet({ data, edit, onClose }: { data: AppData; edit: Account | 
             ))}
           </div>
         </div>
-        <Field label={t('more.openingBalance')} hint={t('more.openingBalanceHint')}>
+        {isNew ? <Field label={t('more.openingBalance')} hint={t('more.openingBalanceHint')}>
           <input inputMode="decimal" dir="ltr" className={`${inputCls} tabular-nums`} value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^\d.,-]/g, ''))} placeholder="0" />
-        </Field>
+        </Field> : <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><p className={mutedCls}>{lang==='en'?'Balance now':lang==='ur'?'موجودہ بیلنس':'Abhi ka balance'}</p>
+            <Money settings={data.settings} value={data.balances.get(edit.id!) ?? 0} />
+          </div>
+          <Btn variant="secondary" onClick={()=>{onClose();onAdjust(edit);}}>{lang==='en'?'Fix balance':lang==='ur'?'بیلنس درست کریں':'Balance theek karein'}</Btn>
+        </div>}
         <div>
           <span className="mb-1.5 block text-sm font-medium">{t('more.icon')}</span>
           <div className="flex flex-wrap gap-2">

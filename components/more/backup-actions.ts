@@ -87,6 +87,15 @@ export async function runExcel(settings: AppSettings, kind: 'xlsx' | 'csv' | 'pd
 
 export async function runImport(file: File, range?: DateRange): Promise<void> {
   try {
+    const p = await importFromSpreadsheet(file,range,true);
+    const dates = p.dates ?? [];
+    const message = [
+      backupText('rows')+'  '+p.imported+' / '+p.skipped,
+      dates.length ? [displayDate(dates[0]), ...(dates.length>1 ? [displayDate(dates[dates.length-1])] : [])].join(' – ') : '',
+      backupText('totals')+'  '+(p.income ?? 0).toFixed(2)+' / '+(p.expense ?? 0).toFixed(2),
+      p.invalid?.length ? backupText('invalid')+' '+p.invalid.slice(0,6).join(', ')+' (12-Dec-2026, 14:30)' : '',
+    ].filter(Boolean).join('\n');
+    if (!await confirmSheet({title:backupText('preview'),message,confirmLabel:p.imported ? tr('more.importSheet') : 'OK',cancelLabel:tr('common.cancel')}) || !p.imported) return;
     const res = await importFromSpreadsheet(file, range);
     if (!res.imported) {toastError(tr('more.importFailed')+' · '+tr('more.importDone',{n:0,skipped:res.skipped}));return;}
     toast(tr('more.importDone', { n: res.imported, skipped: res.skipped }), { kind: 'success', duration: 4500 });
@@ -125,7 +134,7 @@ export async function runRestore(file: File): Promise<void> {
       accounts: d.accounts.length,
       cats: d.categories.length,
       when: when || '—',
-    }),
+    }).replace(/\b1 entries\b/g,'1 entry').replace(/\b1 accounts\b/g,'1 account').replace(/\b1 categories\b/g,'1 category'),
     confirmLabel: tr('more.restore'),
     cancelLabel: tr('common.cancel'),
     tone: 'danger',

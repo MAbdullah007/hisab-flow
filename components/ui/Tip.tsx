@@ -67,6 +67,13 @@ export function resetTipScreen(): void {
   }
 }
 
+export function showTipsAgain() {
+  loadSeen();
+  memorySeen.clear();
+  try { localStorage.removeItem(STORE_KEY); } catch { /* session only */ }
+  resetTipScreen();
+}
+
 export function dismissTip(id: string): void {
   markTipSeen(id);
   if (activeId === id) {

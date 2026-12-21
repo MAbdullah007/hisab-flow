@@ -474,6 +474,10 @@ export function AppShell() {
             paddingBottom: 'calc(96px + env(safe-area-inset-bottom))',
           }}
         >
+          {tab !== 'home' && !isMd && <div className="flex items-center justify-end md:hidden">
+            <span className="text-xs text-slate-500">{lang === 'ur' ? 'زبان' : lang === 'roman' ? 'Zabaan' : 'Language'}</span>
+            <LangSwitch compact />
+          </div>}
           {booting ? (
             // Static HTML: a brand-new user sees the real empty Home, a returning user a placeholder
             // (covered by the saved Home copy when there is one). CSS picks one before any JS runs.
@@ -517,7 +521,7 @@ export function AppShell() {
                   openVoice({ autoStart: true, holdToTalk: true });
                 }}
                 onRelease={() => setVoiceStop((n) => n + 1)}
-                tipsEnabled={tipsBase && !isMd && tab === 'home'}
+                tipsEnabled={tipsBase && !isMd && tab === 'home' && data.transactions.length > 0}
               />
             </div>
             {nav.slice(2).map(navBtn)}

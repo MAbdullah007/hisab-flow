@@ -67,7 +67,7 @@ export interface DebtRecord {
   date: string;
   settled: boolean;
   /** v3 (additive): dated repayments for the chat-style ledger. Sum may be < paidAmount for old records. */
-  payments?: { amount: number; date: string }[];
+  payments?: { id?: string; amount: number; date: string }[];
 }
 
 export interface RecurringRule {

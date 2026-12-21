@@ -170,6 +170,15 @@ export function HistoryView({ data }: { data: AppData }) {
   const [sheet, setSheet] = useState<null | 'filters' | 'category' | 'account' | 'range'>(null);
   const [limit, setLimit] = useState(FIRST_CHUNK);
 
+  const cancelFilters = useRef<() => void>(() => {});
+  const openFilters = () => {
+    cancelFilters.current = () => {
+      setType(type); setCategoryId(categoryId); setAccountId(accountId);
+      setReceipt(receipt); setNote(note); setScope(scope); setDay(day); setQuery(query);
+      setSheet(null);
+    };
+    setSheet('filters');
+  };
   const searchRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -285,17 +294,21 @@ export function HistoryView({ data }: { data: AppData }) {
     return out;
   }, [data.transactions, note, receipt, smart.date, type, categoryId, accountId, searching, parsed, catMap, searchText]);
 
+  // Cashbook already needs chronological order across months. Reuse that
+  // order instead of sorting every filtered result again.
+  const chronological = useMemo(() => book ? [...data.transactions].sort(newestFirst) : null, [book, data.transactions]);
   // Sort only the active date window. The running balance needs the full ledger only in Cashbook.
   const filtered = useMemo(() => {
+    const source = chronological && base === data.transactions ? chronological : base;
     let rows: Transaction[];
-    if (day) rows = base.filter(tx => tx.date === day);
-    else if (effScope.kind === 'month') rows = base.filter(tx => tx.date.startsWith(month));
-    else if (effScope.kind === 'range') rows = base.filter(tx => tx.date >= effScope.from && tx.date <= effScope.to);
-    else rows = [...base];
-    return rows.sort(newestFirst);
-  }, [base, day, effScope, month]);
+    if (day) rows = source.filter(tx => tx.date === day);
+    else if (effScope.kind === 'month') rows = source.filter(tx => tx.date.startsWith(month));
+    else if (effScope.kind === 'range') rows = source.filter(tx => tx.date >= effScope.from && tx.date <= effScope.to);
+    else rows = source === chronological ? source : [...source];
+    return source === chronological ? rows : rows.sort(newestFirst);
+  }, [base, chronological, data.transactions, day, effScope, month]);
 
-  const balances = useMemo(() => book ? ledger([...data.transactions].sort(newestFirst), data.accounts, accountId) : null, [book, data.transactions, data.accounts, accountId]);
+  const balances = useMemo(() => chronological ? ledger(chronological, data.accounts, accountId) : null, [chronological, data.accounts, accountId]);
   const ordered = useMemo(() => {
     if (!book || order === 'desc') return filtered;
     if (order === 'asc') return [...filtered].reverse();
@@ -428,7 +441,7 @@ export function HistoryView({ data }: { data: AppData }) {
       )}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-600 dark:text-slate-400">
-        <span>{t('home.nEntries', { n: filtered.length })}</span>
+        <span>{filtered.length === 1 && lang !== 'ur' ? '1 entry' : t('home.nEntries', { n: filtered.length })}</span>
         {totals.expense > 0 && (
           <span>
             {t('common.expense')} <Amount className="font-semibold text-slate-900 dark:text-slate-100">{m.money(totals.expense)}</Amount>
@@ -543,8 +556,12 @@ export function HistoryView({ data }: { data: AppData }) {
         ))}
 
       {sheet === 'filters' && (
-        <Sheet open title={filterLabel} onClose={() => setSheet(null)}
+        <Sheet open title={filterLabel} onClose={() => cancelFilters.current()}
           footer={<button className="w-full rounded-xl bg-emerald-700 text-white min-h-12 font-semibold" onClick={() => setSheet(null)}>{lang === 'ur' ? 'اندراج دیکھیں' : lang === 'en' ? 'Show entries' : 'Entries dekhein'}</button>}>
+          <div className="flex justify-between text-sm font-semibold">
+            <button type="button" className="min-h-11" onClick={() => cancelFilters.current()}>{t('common.cancel')}</button>
+            <button type="button" className="min-h-11 text-emerald-700 dark:text-emerald-400" onClick={clearAll}>{t('home.clearAll')}</button>
+          </div>
           <div className="grid grid-cols-2 gap-2 py-1">
           {typeChips.map((c) => (
             <Chip key={c.id} active={type === c.id} onClick={() => setType(c.id)}>
@@ -589,7 +606,7 @@ export function HistoryView({ data }: { data: AppData }) {
       {sheet === 'category' && (
         <CategoryPickerSheet
           open
-          onClose={() => setSheet(null)}
+          onClose={() => setSheet('filters')}
           categories={data.categories}
           types={catTypes}
           selectedId={categoryId}
@@ -598,32 +615,32 @@ export function HistoryView({ data }: { data: AppData }) {
           onPick={(c) => {
             setCategoryId(c?.id ?? null);
             if (c && type !== 'all' && type !== c.type) setType(c.type);
-            setSheet(null);
+            setSheet('filters');
           }}
         />
       )}
       {sheet === 'account' && (
         <AccountPickerSheet
           open
-          onClose={() => setSheet(null)}
+          onClose={() => setSheet('filters')}
           accounts={data.accounts}
           selectedId={accountId}
           title={t('home.filterAccount')}
           allowAny
           onPick={(a) => {
             setAccountId(a?.id ?? null);
-            setSheet(null);
+            setSheet('filters');
           }}
         />
       )}
       {sheet === 'range' && (
         <RangeSheet
           initial={scope}
-          onClose={() => setSheet(null)}
+          onClose={() => setSheet('filters')}
           onPick={(s) => {
             setScope(s);
             setDay(null);
-            setSheet(null);
+            setSheet('filters');
           }}
         />
       )}
@@ -690,7 +707,7 @@ export function HistoryView({ data }: { data: AppData }) {
               </button>
             )}
           </label>
-          <button type="button" onClick={() => setSheet('filters')}
+          <button type="button" onClick={openFilters}
             className="h-12 rounded-2xl border border-slate-200 dark:border-slate-700 px-3 text-sm font-semibold aria-pressed:bg-emerald-700 aria-pressed:text-white"
             aria-pressed={receipt || note || type !== 'all' || categoryId != null || accountId != null || scope.kind !== 'month'}>
             {filterLabel}

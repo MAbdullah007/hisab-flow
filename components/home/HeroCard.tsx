@@ -11,7 +11,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { formatNumber } from '@/lib/format';
 import { localDate, localMonth } from '@/lib/date';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { useSwipeX } from '@/lib/ui/swipe';
 import type { HomePreview } from '@/lib/use-app-data';
 import { Amount, daysInMonth, shiftMonth, useMoney } from './helpers';
@@ -37,6 +37,8 @@ export function HeroCard({
   const m = useMoney(data.settings);
   const now = localMonth();
   const current = month === now;
+  const lang = useLang();
+  const leftLabel = lang === 'ur' ? 'مہینے کی بچت' : lang === 'en' ? current ? 'This month left' : 'Month left' : current ? 'Is mahine bacha' : 'Mahine ki bachat';
   const swipe = useSwipeX({
     onPrev: () => onMonthChange(shiftMonth(month, -1)),
     onNext: () => {
@@ -96,7 +98,7 @@ export function HeroCard({
       </button>
 
       {/* Show the currency once above. Never round different totals to the same lakh. */}
-      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} data-testid="totals" className={"mt-2 grid w-full gap-1 " + (expanded ? "grid-cols-1" : "grid-cols-3")} aria-label={[t('common.thisMonth'), t('common.income'),m.money(stats.income),t('common.expense'),m.money(stats.expense),t('common.balance'),m.money(stats.income-stats.expense)].join(' ')}>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} data-testid="totals" className={"mt-2 grid w-full gap-1 " + (expanded ? "grid-cols-1" : "grid-cols-3")} aria-label={[t('common.thisMonth'), t('common.income'),m.money(stats.income),t('common.expense'),m.money(stats.expense),leftLabel,m.money(stats.income-stats.expense)].join(' ')}>
         {(['income','expense','balance'] as const).map(key => {
           const n = key === 'balance' ? stats.income - stats.expense : stats[key];
           const text = hidden ? '••••' : formatNumber(n,m.fmt);
@@ -104,7 +106,7 @@ export function HeroCard({
             : key === 'expense' || n < 0 ? 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
             : 'bg-slate-100 dark:bg-slate-800';
           return <span key={key} className={'min-w-0 rounded-xl py-2 text-center [container-type:inline-size] '+(expanded ? 'flex items-center justify-between px-3 ' : 'block ')+tone}>
-            <span className="block text-xs font-medium">{t('common.'+key)} {!expanded && <small>{data.settings.currency}</small>}</span>
+            <span className="block text-xs font-medium">{key === 'balance' ? leftLabel : t('common.'+key)} {!expanded && <small>{data.settings.currency}</small>}</span>
             <span dir="ltr" className="block hf-total mt-0.5 font-semibold tabular-nums"
               style={{fontSize:'clamp(12px,'+(153/Math.max(text.length,1))+'cqi,16px)'}}
               aria-label={m.money(n)}>{expanded ? m.money(n) : text}</span>

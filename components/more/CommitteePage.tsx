@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { Check, Plus, Star, Users } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
-import { localMonth } from '@/lib/date';
+import { confirmSheet } from '@/lib/ui/confirm';
+import { displayDate, localDate, localMonth } from '@/lib/date';
 import { useLang, useT } from '@/lib/i18n';
 import type { Committee } from '@/lib/types';
 import { Sheet } from '@/components/ui/Sheet';
@@ -48,6 +49,16 @@ export function CommitteePage({ data, onBack }: { data: AppData; onBack: () => v
   const s = data.settings;
   const [edit, setEdit] = useState<Committee | 'new' | null>(null);
   const month = localMonth();
+
+  const recordPayment = async (c: Committee) => {
+    const account = data.accounts.find(a=>a.id===c.accountId) ?? data.accounts[0];
+    if (!account) {toastError(t('more.noAccount')); return;}
+    const amount = money(s,c.monthlyAmount,{noHide:true});
+    const title = lang==='en' ? 'Record this expense?' : lang==='ur' ? 'یہ خرچہ لکھیں؟' : 'Ye kharcha likhein?';
+    if (await confirmSheet({title,message:[c.name,amount,account.name,displayDate(localDate())].join(' · '),confirmLabel:t('common.save'),cancelLabel:t('common.cancel')})) {
+      await committeeMoney(data,c,'pay',month,amount);
+    }
+  };
 
   const toggleMonth = async (c: Committee, m: string) => {
     if (c.id == null) return;
@@ -106,7 +117,7 @@ export function CommitteePage({ data, onBack }: { data: AppData; onBack: () => v
                   {baari}
                 </p>
 
-                {/* month ticks */}
+                <p className={`mt-3 text-sm ${mutedCls}`}>{lang==='en' ? 'Tap a month to tick or untick it. This does not change your balance.' : lang==='ur' ? 'مہینے پر دبانے سے صرف نشان بدلتا ہے، بیلنس نہیں۔' : 'Mahine par tap se sirf nishan badalta hai, balance nahi.'}</p>
                 <div className="mt-3 grid grid-cols-6 gap-1.5 sm:grid-cols-12" role="group" aria-label={t('more.monthTicks')}>
                   {info.months.map((m, i) => {
                     const paid = c.paidMonths.includes(m);
@@ -139,9 +150,9 @@ export function CommitteePage({ data, onBack }: { data: AppData; onBack: () => v
                     {info.dueThisMonth && (
                       <Btn
                         className="flex-1"
-                        onClick={() => committeeMoney(data, c, 'pay', month, money(s, c.monthlyAmount, { noHide: true }))}
+                        onClick={() => recordPayment(c)}
                       >
-                        {t('more.payInstallment', { amount: money(s, c.monthlyAmount) })}
+                        {lang==='en'?'Record expense':lang==='ur'?'خرچہ لکھیں':'Kharcha likhein'} · {money(s,c.monthlyAmount)}
                         {dueDay ? ` · ${t('more.dayN', { n: dueDay })}` : ''}
                       </Btn>
                     )}

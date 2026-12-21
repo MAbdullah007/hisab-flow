@@ -34,11 +34,16 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
   const [income,setIncome] = useState(false);
   const suggestions = suggestedAmounts(text);
 
+  function readText(value:string) {
+    setText(value);
+    setIncome(/\b(credited|received)\b/i.test(value) && !/\b(debited|paid|sent|reversed|failed|not)\b/i.test(value));
+  }
   async function scan(file:File) {
     if (!Detector) return;
     setBusy(true);
     setFailed(false);
     setText('');
+    setIncome(false);
     setAmount('');
     let image:ImageBitmap | undefined;
     try {
@@ -47,7 +52,7 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
       const lines = await new Detector().detect(image);
       const result = lines.map(l=>l.rawValue).join('\n').trim();
       if(!result) throw Error();
-      setText(result.slice(0,12000));
+      readText(result.slice(0,12000));
     } catch {
       setFailed(true);
     } finally {
@@ -82,7 +87,7 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
       {busy && <progress className="w-full"/>}
       <textarea value={text} disabled={busy} maxLength={12000} spellCheck={false} autoComplete="off"
         aria-label={t('more.bankText')} placeholder={t('more.scanExample')}
-        onChange={e=>{setText(e.target.value);setAmount('');}}
+        onChange={e=>{readText(e.target.value);setAmount('');}}
         className={inputCls+' min-h-24 py-2'}/>
       {(!Detector || failed) && !text && <p role="status" className={'text-xs leading-5 '+mutedCls}>{t('more.pasteInstead')}</p>}
     </section>
