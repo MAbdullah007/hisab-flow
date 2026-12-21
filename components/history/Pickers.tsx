@@ -20,6 +20,7 @@ export function CategoryPickerSheet({
   selectedId,
   title,
   onPick,
+  extraActions,
   allowAny,
 }: {
   open: boolean;
@@ -30,6 +31,7 @@ export function CategoryPickerSheet({
   title: string;
   onPick: (cat: Category | null) => void;
   /** show an "Any category" option (filters) */
+  extraActions?: React.ReactNode;
   allowAny?: boolean;
 }) {
   const t = useT();
@@ -64,7 +66,7 @@ export function CategoryPickerSheet({
 
   return (
     <Sheet open={open} onClose={onClose} title={title} size="full">
-      {categories.length > 12 && (
+      {categories.length > 0 && (
         <div className="relative mb-3 mt-1">
           <input
             type="text"
@@ -86,6 +88,8 @@ export function CategoryPickerSheet({
           )}
         </div>
       )}
+      {extraActions}
+      {!sections.length && <p role="status" className="py-4 text-center text-sm">{t('more.helpNoResult')}</p>}
       {allowAny && (
         <button
           type="button"
@@ -106,14 +110,15 @@ export function CategoryPickerSheet({
             <div className="space-y-3">
               {sec.groups.map(({ root, subs }) => {
                 const isCollapsed = !query && !!collapsed[root.id ?? -1];
-                const tiles = [root, ...subs];
+                const tiles = allowAny ? [root, ...subs] : subs;
                 return (
                   <div key={root.id ?? root.name} className="rounded-2xl border border-slate-100 p-2.5 dark:border-slate-800" style={{ contentVisibility: 'auto' }}>
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onPick(root)}
-                        className="flex min-w-0 items-center gap-2 text-start text-[13px] font-semibold text-slate-800 dark:text-slate-100"
+                        aria-pressed={selectedId === root.id}
+                        className="flex min-h-11 flex-1 min-w-0 items-center gap-2 text-start text-[14px] font-semibold text-slate-800 dark:text-slate-100"
                       >
                         <span
                           className="grid h-6 w-6 shrink-0 place-items-center rounded-lg"
@@ -122,6 +127,7 @@ export function CategoryPickerSheet({
                           <DynamicIcon name={root.icon} className="h-3.5 w-3.5" />
                         </span>
                         <span className="min-w-0 [overflow-wrap:anywhere]">{displayName(root, lang)}</span>
+                        {selectedId === root.id && <Check className="size-4 shrink-0 text-emerald-600"/>}
                         {subs.length > 0 && <span className="text-[11px] font-normal text-slate-400">({subs.length})</span>}
                       </button>
                       {subs.length > 0 && !query && (
@@ -129,13 +135,13 @@ export function CategoryPickerSheet({
                           type="button"
                           onClick={() => setCollapsed((p) => ({ ...p, [root.id ?? -1]: !p[root.id ?? -1] }))}
                           aria-label={t(isCollapsed ? 'home.expand' : 'home.collapse')}
-                          className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
                         >
                           {isCollapsed ? <Plus className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
                         </button>
                       )}
                     </div>
-                    {!isCollapsed && (
+                    {!isCollapsed && subs.length > 0 && (
                       <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2">
                         {tiles.map((c, idx) => (
                           <button
@@ -153,7 +159,7 @@ export function CategoryPickerSheet({
                               <DynamicIcon name={c.icon} className="h-4 w-4" />
                             </span>
                             <span className="[overflow-wrap:anywhere] text-[13px] font-medium leading-tight">
-                              {idx === 0 && subs.length > 0 ? t('home.allOf', { name: displayName(c, lang) }) : displayName(c, lang)}
+                              {allowAny && idx === 0 && subs.length > 0 ? t('home.allOf', { name: displayName(c, lang) }) : displayName(c, lang)}
                             </span>
                           </button>
                         ))}
@@ -206,13 +212,13 @@ export function AccountPickerSheet({
             type="button"
             onClick={() => onPick(a)}
             aria-pressed={selectedId === a.id}
-            className={`h-14 px-3 rounded-2xl flex items-center gap-3 text-start active:scale-[0.99] transition
+            className={`min-h-14 px-3 py-2 rounded-2xl flex items-center gap-3 text-start active:scale-[0.99] transition-transform
               ${selectedId === a.id ? 'bg-emerald-50 dark:bg-emerald-950/40 ring-2 ring-emerald-500' : 'bg-slate-50 dark:bg-slate-800/60'}`}
           >
             <span className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: `${a.color}22`, color: a.color }}>
               <DynamicIcon name={a.icon} className="w-5 h-5" />
             </span>
-            <span className="flex-1 text-[15px] font-medium">{a.name}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-[15px] font-medium">{a.name}</span>
             {selectedId === a.id && <Check className="w-5 h-5 text-emerald-600" strokeWidth={1.75} />}
           </button>
         ))}

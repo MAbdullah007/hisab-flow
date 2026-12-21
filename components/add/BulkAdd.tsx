@@ -11,7 +11,8 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Check, ListPlus, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { localDate } from '@/lib/date';
-import { categoryLabel, childrenOf, displayName, rootsOf } from '@/lib/categories';
+import { AccountField, CategoryField } from '@/components/ui/CategoryField';
+import { displayName } from '@/lib/categories';
 import { useLang, useT } from '@/lib/i18n';
 import { haptic } from '@/lib/ui/haptics';
 import { showUndo, toast, toastError } from '@/lib/ui/toast';
@@ -146,20 +147,11 @@ const BulkRow = memo(function BulkRow({
         {row.type === 'transfer' ? (
           <span className="col-span-2 flex h-10 items-center truncate min-[440px]:col-span-1 rounded-xl bg-slate-100 px-2.5 text-[13px] font-medium dark:bg-slate-800">{labels.transfer}</span>
         ) : (
-          <select
-            value={row.cat}
-            onChange={(e) => onChange(row.key, { cat: e.target.value, low: false })}
-            aria-label={labels.category}
-            className={`${field} col-span-2 min-[440px]:col-span-1 ${row.cat ? 'border-slate-200 dark:border-slate-700' : 'border-amber-400 dark:border-amber-500/60'} text-[13px]`}
-          >
-            <option value="">{labels.noCat}</option>
-            {row.newCategory && <option value={`n:${row.newCategory.name}`}>{`+ ${row.newCategory.name} (${labels.newCat})`}</option>}
-            {catOptions[kind].map((c) => (
-              <option key={c.id} value={`c:${c.id}`}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <CategoryField categories={catOptions[kind]} label={labels.category}
+            value={row.cat.replace(/^c:/,'')}
+            onChange={v=>onChange(row.key,{cat:v && !v.startsWith('n:') ? 'c:'+v : v,low:false})}
+            className={'col-span-2 min-[440px]:col-span-1 text-[13px] '+(row.cat?'border-slate-200 dark:border-slate-700':'border-amber-400')}
+            extras={[{value:'',label:labels.noCat}, ...(row.newCategory?[{value:'n:'+row.newCategory.name,label:'+ '+row.newCategory.name+' ('+labels.newCat+')'}]:[])]} />
         )}
         <DateField
           value={row.date}
@@ -167,18 +159,9 @@ const BulkRow = memo(function BulkRow({
           aria-label={labels.date}
           className={`${field} border-slate-200 text-[13px] dark:border-slate-700`}
         />
-        <select
-          value={row.accountId ?? ''}
-          onChange={(e) => onChange(row.key, { accountId: e.target.value ? Number(e.target.value) : undefined })}
-          aria-label={labels.account}
-          className={`${field} border-slate-200 text-[13px] dark:border-slate-700`}
-        >
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+        <AccountField accounts={accounts} value={String(row.accountId ?? '')}
+          label={labels.account} onChange={v=>onChange(row.key,{accountId:Number(v)})}
+          className="border-slate-200 text-[13px] dark:border-slate-700" />
       </div>
     </li>
   );
@@ -273,13 +256,9 @@ export function BulkAdd({
   const lang = useLang();
   // parents in default order, each followed by its subs ("Food › Lunch"); hidden ones left out
   const catOptions = useMemo(() => {
-    const flat = (kind: CatKind): Category[] =>
-      rootsOf(data.categories, kind).flatMap((r) => [
-        { ...r, name: displayName(r, lang) },
-        ...childrenOf(r.id, data.categories).map((c) => ({ ...c, name: categoryLabel(c, data.categories, lang) })),
-      ]);
+    const flat = (kind: CatKind) => data.categories.filter(c=>c.type===kind && !c.hidden);
     return { expense: flat('expense'), income: flat('income') };
-  }, [data.categories, lang]);
+  }, [data.categories]);
 
   const onChange = useCallback((key: number, patch: Partial<Row>) => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -418,28 +397,8 @@ export function BulkAdd({
         </label>
         {selectedCount > 0 ? (
           <>
-            <select
-              value=""
-              onChange={(e) => setCategoryForSelected(e.target.value)}
-              aria-label={t('add.bulkSetCategory')}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-[13px] font-medium dark:border-slate-700 dark:bg-slate-900"
-            >
-              <option value="">{t('add.bulkSetCategory')}</option>
-              <optgroup label={t('common.expense')}>
-                {catOptions.expense.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label={t('common.income')}>
-                {catOptions.income.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
+            <CategoryField value="" onChange={setCategoryForSelected} categories={data.categories}
+              label={t('add.bulkSetCategory')} className="flex-1 border-slate-200 text-sm dark:border-slate-700" />
             <button
               type="button"
               onClick={() => setRows((rs) => rs.filter((r) => !r.selected))}

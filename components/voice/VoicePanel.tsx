@@ -24,6 +24,7 @@ import { CategoryPicker, NewCategoryForm } from '../add/CategoryViews';
 import { fallbackCategory, isMultiLine, kindOf, shortDate, dateWord } from '../add/add-utils';
 import { ICON_STROKE, Num, Segmented, Toggle, moneyFmt } from '../add/ui';
 import { isIOS, loadVoice, loadedVoice, prefetchVoice, type VoiceModule } from './engine';
+import { CategoryField } from '@/components/ui/CategoryField';
 import { categoryLabel, displayName } from '@/lib/categories';
 
 type Phase = 'idle' | 'listening' | 'review' | 'bulk' | 'pickCategory' | 'newCategory';
@@ -1136,13 +1137,8 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
         <p>{t('add.ruleHint')}</p>
         <input maxLength={50} value={ruleWord} onChange={e => setRuleWord(e.target.value)} placeholder={t('add.ruleWord')}
           aria-label={t('add.ruleWord')} className="mt-2 w-full rounded-xl border p-3 text-base" />
-        <select value={ruleCat} onChange={e => setRuleCat(e.target.value)} aria-label={t('add.category')}
-          className="my-2 w-full rounded-xl border p-3 dark:bg-slate-900">
-          <option value="">{t('add.selectCat')}</option>
-          {data.categories.filter(c => !c.hidden).map(c => <option key={c.id} value={c.id}>
-            {t('common.' + c.type)} · {categoryLabel(c, data.categories, lang)}
-          </option>)}
-        </select>
+        <CategoryField categories={data.categories} value={ruleCat} onChange={setRuleCat}
+          label={t('add.category')} placeholder={t('add.selectCat')} className="my-2 w-full border-slate-200 dark:border-slate-700" />
         <button disabled={!ruleCat || !/\p{L}/u.test(ruleWord)} className="w-full rounded-xl bg-emerald-600 p-3 text-white disabled:opacity-40"
           onClick={() => {
             const word = words(ruleWord);

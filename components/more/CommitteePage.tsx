@@ -1,4 +1,6 @@
 'use client';
+import { AccountField } from '@/components/ui/CategoryField';
+import { ChoiceField } from '@/components/ui/ChoiceField';
 
 import React, { useState } from 'react';
 import { Check, Plus, Star, Users } from 'lucide-react';
@@ -11,7 +13,7 @@ import type { Committee } from '@/lib/types';
 import { Sheet } from '@/components/ui/Sheet';
 import { showUndo, toastError, tryWrite } from '@/lib/ui/toast';
 import { committeeMoney } from './actions';
-import { AmountInput, Btn, Card, EmptyState, Field, Money, PageHeader, Select, addMonths, clampDay, inputCls, money, monthDiff, monthLabel, mutedCls, parseAmount, smallCls } from './ui';
+import { AmountInput, Btn, Card, EmptyState, Field, Money, PageHeader, addMonths, clampDay, inputCls, money, monthDiff, monthLabel, mutedCls, parseAmount, smallCls } from './ui';
 
 export interface CommitteeInfo {
   months: string[];
@@ -179,13 +181,7 @@ function MonthSelect({ value, onChange, from, count, label }: { value: string; o
   const lang = useLang();
   const opts = Array.from({ length: count }, (_, i) => addMonths(from, i));
   return (
-    <Select value={value} onChange={onChange} ariaLabel={label}>
-      {opts.map((m) => (
-        <option key={m} value={m}>
-          {monthLabel(m, lang)}
-        </option>
-      ))}
-    </Select>
+    <ChoiceField value={value} onChange={onChange} label={label} options={opts.map(m=>({value:m,label:monthLabel(m,lang)}))} />
   );
 }
 
@@ -295,33 +291,17 @@ function CommitteeSheet({ data, edit, onClose }: { data: AppData; edit: Committe
           <MonthSelect value={start} onChange={setStart} from={startFrom} count={37} label={t('more.startMonth')} />
         </Field>
         <Field label={t('more.myPayoutMonth')} hint={t('more.myPayoutHint')}>
-          <Select value={payout} onChange={setPayout} ariaLabel={t('more.myPayoutMonth')}>
-            <option value="">{t('more.notKnownYet')}</option>
-            {Array.from({ length: n }, (_, i) => addMonths(start, i)).map((m, i) => (
-              <option key={m} value={m}>
-                {t('more.turnN', { n: i + 1 })} · {monthLabel(m, lang)}
-              </option>
-            ))}
-          </Select>
+          <ChoiceField value={payout} onChange={setPayout} label={t('more.myPayoutMonth')}
+            options={[{value:'',label:t('more.notKnownYet')}, ...Array.from({length:n},(_,i)=>addMonths(start,i))
+              .map((m,i)=>({value:m,label:t('more.turnN',{n:i+1})+' · '+monthLabel(m,lang)}))]} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('more.dueDay')}>
-            <Select value={dueDay} onChange={setDueDay} ariaLabel={t('more.dueDay')}>
-              {Array.from({ length: 31 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {t('more.dayN', { n: i + 1 })}
-                </option>
-              ))}
-            </Select>
+            <ChoiceField calendar value={dueDay} onChange={setDueDay} label={t('more.dueDay')}
+              options={Array.from({length:31},(_,i)=>({value:String(i+1),label:t('more.dayN',{n:i+1})}))} />
           </Field>
           <Field label={t('more.account')}>
-            <Select value={accId} onChange={setAccId} ariaLabel={t('more.account')}>
-              {data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </Select>
+            <AccountField accounts={data.accounts} value={accId} onChange={setAccId} label={t('more.account')} />
           </Field>
         </div>
       </div>

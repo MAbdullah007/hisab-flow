@@ -9,6 +9,7 @@ import { savePrefs } from '@/lib/ui/snapshot';
 import { resetApp } from '@/components/more/backup-actions';
 import { ActionRow } from '@/components/more/BackupPage';
 import { Btn, Card, PageHeader, SectionTitle, Segmented, Toggle, inputCls, mutedCls, smallCls, updateSettings } from '@/components/more/ui';
+import { confirmSheet } from '@/lib/ui/confirm';
 import { Personal } from './Personal';
 import { CategoriesSheet } from './CategoriesSheet';
 import { PinGuide, PinSheet, type PinMode } from './PinSheet';
@@ -165,7 +166,12 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
                 key={c}
                 type="button"
                 aria-pressed={(s.currency || 'Rs') === c}
-                onClick={() => { if ((s.currency || 'Rs') !== c && window.confirm(t('more.currencySub') + ' → ' + c + '?')) set({ currency: c }); }}
+                onClick={async () => {
+                  if ((s.currency || 'Rs') !== c && await confirmSheet({
+                    title:t('more.currency') + ' · ' + (s.currency || 'Rs') + ' → ' + c,
+                    message:t('more.currencySub'), confirmLabel:t('common.save'), cancelLabel:t('common.cancel'),
+                  })) set({currency:c});
+                }}
                 className={`min-h-11 min-w-11 rounded-xl border px-3 text-sm font-semibold ${
                   (s.currency || 'Rs') === c
                     ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'

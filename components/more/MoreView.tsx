@@ -38,7 +38,8 @@ import { RegularPage } from './RegularPage';
 import { UdhaarPage, udhaarTotals } from './UdhaarPage';
 import { agoLabel, isBackupStale } from './backup-actions';
 import { money, mutedCls, smallCls } from './ui';
-import { HelpPage } from '@/components/help/HelpPage';
+import dynamic from 'next/dynamic';
+const HelpPage = dynamic(() => import('@/components/help/HelpPage').then(m=>m.HelpPage), {loading:()=> <div role="status" className="h-24 rounded-2xl bg-slate-100 dark:bg-slate-800"/>});
 import { SettingsPage } from '@/components/settings/SettingsPage';
 
 export type MorePage = 'scan' | 'planning' | 'hub' | 'budgets' | 'accounts' | 'udhaar' | 'bills' | 'committee' | 'regular' | 'backup' | 'settings' | 'help';
@@ -218,7 +219,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   return (
     <div>
       <div className="pb-3">
-        <button type="button" onClick={() => go('help')} className="float-end inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><LifeBuoy size={17}/>{t('more.helpTitle')}</button>
+        <button type="button" onClick={() => go('help')} className="float-end inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><LifeBuoy size={17}/>{language==='en'?'Explore & help':language==='roman'?'Features aur madad':'فیچرز اور مدد'}</button>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t('more.hubTitle')}</h1>
         <p className={`${smallCls} ${mutedCls}`}>{t('more.hubSub')}</p>
       </div>

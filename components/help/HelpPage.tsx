@@ -6,6 +6,62 @@ import { translate, useLang, useT, type Lang } from '@/lib/i18n';
 import { Card, PageHeader, SectionTitle, inputCls, mutedCls, smallCls } from '@/components/more/ui';
 import { ShareCard } from './ShareCard';
 
+import { QuickTour } from './QuickTour';
+import { useShell, type ShellApi } from '@/components/shell/shell-context';
+import type { MorePageId } from '@/components/shell/more-page';
+
+const terms: Record<string,string> = {
+  customize:'plus + keypad keyboard amount category first opens start change pehle pehla khule khulta nahi button tap when tapping screen raqam categories ترتیب کی پیڈ پہلے رقم پلس',
+  calendar:'missed past forgot yesterday old date add expense purana purani kharcha kharchay kal tareekh reh gaya hisab hisaab pehle bhool بھول گزشتہ پرانا خرچہ تاریخ',
+  find:'lost search history payment receipt dhoondo dhoondna nahi mil milti payment kahan تلاش ادائیگی',
+  quick:'daily chai repeat same roz dobara روز چائے',
+  regular:'auto automatic automatically monthly recurring rent salary har mahine kiraya khud خود کرایہ مہینے',
+  budget:'limit left bacha rozana kitna kharch بچا حد روزانہ',
+  charts:'spending summary kahan gaya paisa paise پیسے کہاں',
+  backup:'phone change changing switch new device mobile badal badalna naya data فون بدلنا نیا',
+  restore:'recover transfer phone old data wapas lao پرانا واپس',
+  trash:'deleted remove undo wapas ghalti galti hata diya غلطی بحال',
+  udhaarAdd:'udhar loan lent borrowed gave took diye liye قرض ادھار',
+  udhaarRemind:'udhar loan remind reminder repaid returned paise paisay wapas nahi diye yaad واپس پیسے نہیں',
+  scan:'receipt photo bank sms screenshot scan رسید تصویر',
+  reports:'pdf csv excel share spreadsheet رپورٹ',
+  books:'family work separate business ghar shop alag گھر دکان',
+  voiceNoMic:'mic microphone voice not working nahi chal raha آواز مائیک',
+};
+
+const destinations: Record<string,MorePageId> = {
+  scan:'scan', account:'accounts', budget:'budgets', goals:'planning', event:'planning',
+  customize:'settings', books:'settings', trash:'settings', pin:'settings', udhaarAdd:'udhaar',
+  udhaarRemind:'udhaar', bills:'bills', regular:'regular', committee:'committee',
+  backup:'backup', restore:'backup', excel:'backup', reports:'backup',
+};
+
+function actionFor(id:string, shell:ShellApi) {
+  const page = destinations[id];
+  if (page) return () => shell.openMore(page);
+  switch(id) {
+    case 'quick': case 'calendar': return () => shell.goTab('home');
+    case 'charts': return () => shell.goTab('stats');
+    case 'find': case 'cash': case 'edit': return () => shell.openHistory({focusSearch:id==='find'});
+    case 'voice': case 'voiceNoMic': return () => shell.openVoice({autoStart:false});
+    case 'bulk': return () => shell.openAdd({startInBulk:true});
+    case 'add2tap': case 'fast': return () => shell.openAdd();
+  }
+}
+
+function words(text:string) {
+  return text.toLowerCase().match(/[\p{L}\p{M}\p{N}+]+/gu) ?? [];
+}
+const noise = new Set(words('how do i can my want to a the is for mujhe ko ne main kay ke ka ki hai hain h par pe krna karna karun dabane dabao ho hone wala kab se ہے میں کو پر کا کی'));
+function matches(text:string, query:string, exact:boolean) {
+  const tokens = words(query).filter(w=>!noise.has(w));
+  if (!tokens.length) return text.includes(query);
+  const haystack = words(text);
+  const hits = tokens.filter(w=>haystack.some(h=>h===w || (w.length>=3 && h.startsWith(w))));
+  // A person's name or an amount may be present in a natural-language question.
+  return hits.length >= Math.max(1,tokens.length-(!exact && tokens.length>=3?1:0));
+}
+
 type Illo = 'tap' | 'chips' | 'bulk' | 'swipe' | 'mic' | 'type' | 'chat' | 'bell' | 'calendar' | 'ticks' | 'repeat' | 'file' | 'restore' | 'sheet' | 'lock' | 'reset' | 'share';
 
 const GROUPS: { id: string; cards: { id: string; illo: Illo }[] }[] = [
@@ -159,16 +215,22 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
     return () => window.clearTimeout(id);
   }, [focus]);
 
+  const shell = useShell();
+  const local = (en:string, roman:string, ur:string) => lang==='en'?en:lang==='ur'?ur:roman;
+  const [section, setSection] = useState<'all'|'new'|'problems'>('all');
+  const index = useMemo(()=>new Map(GROUPS.flatMap(g=>g.cards.map(({id})=>[
+    id, [terms[id], ...LANGS_ALL.flatMap(l=>[translate('more.hq_'+id,undefined,l),translate('more.ha_'+id,undefined,l)])].join(' ').toLowerCase()
+  ] as const))),[]);
   const groups = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return GROUPS;
-    return GROUPS.map((g) => ({
-      ...g,
-      cards: g.cards.filter((c) =>
-        LANGS_ALL.some((l) => `${translate(`more.hq_${c.id}`, undefined, l)} ${translate(`more.ha_${c.id}`, undefined, l)}`.toLowerCase().includes(needle))
-      ),
-    })).filter((g) => g.cards.length);
-  }, [q]);
+    const needle=q.trim().toLowerCase();
+    if (!needle && section==='all') return GROUPS;
+    const ids = section==='new' ? ['scan','customize','regular','reports','udhaarAdd'] : ['calendar','voiceNoMic','restore','pinForgot','trash','customize','udhaarRemind'];
+    const filter = (exact:boolean) => GROUPS.map(g=>({...g,cards:g.cards.filter(c=>needle?matches(index.get(c.id) ?? '',needle,exact):ids.includes(c.id))})).filter(g=>g.cards.length);
+    const strict = filter(true);
+    return strict.length || !needle ? strict : filter(false);
+  },[q,section,index]);
+  const only = groups.length===1 && groups[0].cards.length===1 ? groups[0].cards[0].id : null;
+
 
   return (
     <div>
@@ -179,27 +241,38 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
         <input
           type="search"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {setQ(e.target.value);setOpen(null);}}
           placeholder={t('more.helpSearch')}
           aria-label={t('more.helpSearch')}
           className={`${inputCls} ps-11`}
           enterKeyHint="search"
         />
       </div>
+      {!q.trim() && !focus && <>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(['all','problems','new'] as const).map(key=><button type="button" key={key}
+            aria-pressed={section===key} onClick={()=>{setSection(key);setOpen(null);}}
+            className="min-h-11 rounded-full bg-slate-100 px-3 text-sm font-medium aria-pressed:bg-emerald-700 aria-pressed:text-white dark:bg-slate-800 dark:aria-pressed:bg-emerald-700">
+            {key==='all'?local('All features','Sab features','تمام سہولتیں'):key==='new'?local('What’s new','Naya kya hai?','نیا کیا ہے؟'):local('Common problems','Aam maslay','عام مسائل')}
+          </button>)}
+        </div>
+        {section==='all' && <QuickTour />}
+      </>}
       {groups.length === 0 && <p className={`py-8 text-center ${smallCls} ${mutedCls}`}>{t('more.helpNoResult')}</p>}
       {groups.map((g) => (
         <section key={g.id}>
           <SectionTitle>{t(`more.hg_${g.id}`)}</SectionTitle>
           <div className="space-y-2">
             {g.cards.map((c) => {
-              const isOpen = open === c.id || (!!q.trim() && groups.reduce((n, x) => n + x.cards.length, 0) <= 2);
+              const action = actionFor(c.id,shell);
+              const isOpen = open===c.id || (open===null && only===c.id);
               const steps = t(`more.ha_${c.id}`).split('\n');
               return (
                 <Card key={c.id} className="overflow-hidden scroll-mt-4" ref={c.id === 'share' ? shareRef : undefined}>
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => setOpen(isOpen ? null : c.id)}
+                    onClick={() => setOpen(isOpen ? '' : c.id)}
                     className="flex min-h-16 w-full items-center gap-3 p-3 text-start"
                   >
                     {isOpen && <Illustration kind={c.illo} />}
@@ -213,6 +286,10 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
                           <li key={i}>{st}</li>
                         ))}
                       </ol>
+                      {c.id==='customize' && <p className="mt-3 text-sm">{local('To open the keypad first, select Amount keypad under “What opens when you tap +?”','Pehle keypad chahiye? “+ dabane par kya khule?” mein “Raqam ka keypad” chunein.','پہلے کی پیڈ کھولنے کے لیے “+ دبانے پر کیا کھلے؟” میں “رقم کا کی پیڈ” چنیں۔')}</p>}
+                      {action && <button type="button" onClick={action} className="mt-3 min-h-11 w-full rounded-xl bg-emerald-700 px-3 font-semibold text-white">
+                        {c.id==='calendar'?t('common.navHome'):local('Try it now','Abhi dekhein','ابھی دیکھیں')}
+                      </button>}
                       {c.id === 'share' && (
                         <div className="mt-4">
                           <ShareCard />

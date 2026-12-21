@@ -1,4 +1,6 @@
 'use client';
+import { CategoryField, AccountField } from '@/components/ui/CategoryField';
+import { ChoiceField } from '@/components/ui/ChoiceField';
 
 import React, { useState } from 'react';
 import { CalendarClock, Check, Plus } from 'lucide-react';
@@ -12,7 +14,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { logRuleNow } from '@/lib/auto-add';
 import { deleteRecurringWithUndo } from '@/lib/ui/delete-actions';
 import { showUndo, toastError, tryWrite } from '@/lib/ui/toast';
-import { AmountInput, Btn, Card, EmptyState, Field, Money, PageHeader, Segmented, Select, Toggle, inputCls, money, mutedCls, parseAmount, smallCls } from './ui';
+import { AmountInput, Btn, Card, EmptyState, Field, Money, PageHeader, Segmented, Toggle, inputCls, money, mutedCls, parseAmount, smallCls } from './ui';
 
 export function RegularPage({ data, onBack }: { data: AppData; onBack: () => void }) {
   const t = useT();
@@ -128,7 +130,7 @@ function RuleSheet({ data, edit, onClose }: { data: AppData; edit: RecurringRule
       setTitle('');
       setAmt('');
       setType('expense');
-      setCatId(String(catsOf('expense')[0]?.id ?? ''));
+      setCatId(String(catsOf('expense').find(c=>!c.hidden)?.id ?? ''));
       setAccId(String(data.accounts[0]?.id ?? ''));
       setDay(String(new Date().getDate()));
       setAuto(true);
@@ -192,7 +194,7 @@ function RuleSheet({ data, edit, onClose }: { data: AppData; edit: RecurringRule
           value={type}
           onChange={(v) => {
             setType(v);
-            setCatId(String(catsOf(v)[0]?.id ?? ''));
+            setCatId(String(catsOf(v).find(c=>!c.hidden)?.id ?? ''));
           }}
           options={[
             { value: 'expense', label: t('common.expense') },
@@ -207,33 +209,16 @@ function RuleSheet({ data, edit, onClose }: { data: AppData; edit: RecurringRule
             <AmountInput value={amt} onChange={setAmt} settings={data.settings} ariaLabel={t('more.amount')} />
           </Field>
           <Field label={t('more.whichDay')}>
-            <Select value={day} onChange={setDay} ariaLabel={t('more.whichDay')}>
-              {Array.from({ length: 31 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {t('more.dayN', { n: i + 1 })}
-                </option>
-              ))}
-            </Select>
+            <ChoiceField calendar value={day} onChange={setDay} label={t('more.whichDay')}
+              options={Array.from({length:31},(_,i)=>({value:String(i+1),label:t('more.dayN',{n:i+1})}))} />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('more.category')}>
-            <Select value={catId} onChange={setCatId} ariaLabel={t('more.category')}>
-              {catsOf(type).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <CategoryField categories={catsOf(type)} value={catId} onChange={setCatId} label={t('more.category')} />
           </Field>
           <Field label={t('more.account')}>
-            <Select value={accId} onChange={setAccId} ariaLabel={t('more.account')}>
-              {data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </Select>
+            <AccountField accounts={data.accounts} value={accId} onChange={setAccId} label={t('more.account')} />
           </Field>
         </div>
         <Toggle checked={auto} onChange={setAuto} label={t('more.autoAdd')} description={t('more.autoAddSub', { n: dayNum })} />

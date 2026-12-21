@@ -78,20 +78,14 @@ export function ConfirmSheet({
         </div>
 
         {choices && choices.options.length > 0 && (
-          <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-slate-500">{choices.label}</span>
-            <select
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm"
-            >
-              {choices.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div role="group" aria-label={choices.label} className="max-h-[40dvh] space-y-1 overflow-y-auto overscroll-contain">
+            <p className="text-sm font-semibold">{choices.label}</p>
+            {choices.options.map(o=><button key={o.value} type="button"
+              aria-pressed={value===o.value} onClick={()=>setValue(o.value)}
+              className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-3 text-start text-sm font-medium aria-pressed:bg-emerald-700 aria-pressed:text-white dark:bg-slate-800 dark:aria-pressed:bg-emerald-700">
+              <span className="[overflow-wrap:anywhere]">{o.label}</span>{value===o.value && <span aria-hidden>✓</span>}
+            </button>)}
+          </div>
         )}
 
         {typeToConfirm && (

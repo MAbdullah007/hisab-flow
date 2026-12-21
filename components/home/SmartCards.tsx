@@ -135,6 +135,19 @@ export function SmartCards({ data }: { data: AppData }) {
           run: () => shell.openMore('budgets'),
         };
         break;
+      case 'monthlyTip':
+        icon = CalendarClock;
+        title = lang==='en' ? 'Pay this every month?' : lang==='roman' ? 'Har mahine yahi payment?' : 'ہر ماہ یہی ادائیگی؟';
+        body = lang==='en' ? 'A similar expense appeared last month. Set it up once to save typing.' : lang==='roman' ? 'Pichle mahine bhi aisa kharcha tha. Baar baar likhne se bachne ke liye isay set karein.' : 'پچھلے ماہ بھی ایسا خرچ تھا۔ بار بار لکھنے سے بچنے کے لیے اسے درج کریں۔';
+        action = {label:t('more.regularTitle'),run:()=>shell.openMore('regular')};
+        break;
+      case 'limitTip':
+        icon = TrendingUp;
+        tone = 'amber';
+        title = lang==='en' ? 'Over your monthly limit' : lang==='roman' ? 'Mahine ki limit paar ho gayi' : 'ماہانہ حد سے زیادہ خرچ';
+        body = lang==='en' ? 'Check which categories used the most.' : lang==='roman' ? 'Dekhein sab se zyada kharcha kahan hua.' : 'دیکھیں سب سے زیادہ خرچ کہاں ہوا۔';
+        action = {label:t('home.seeCharts'),run:()=>shell.goTab('stats')};
+        break;
       case 'backup':
         icon = CloudUpload;
         tone = 'slate';

@@ -7,7 +7,7 @@ import { displayDate } from '@/lib/date';
 import { Calculator, LayoutGrid, Mic, Pencil } from 'lucide-react';
 import { bookSuffix, books, activeBook, createBook, switchBook } from '@/lib/books';
 import { db } from '@/lib/db';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import type { AppData } from '@/lib/app-data';
 import type { AppSettings } from '@/lib/types';
 import { confirmSheet } from '@/lib/ui/confirm';
@@ -20,7 +20,26 @@ const startModes = [
 ] as const;
 const prefKey = 'hisabflow:entry-options' + bookSuffix;
 
-function StartPreference() {
+function useHints() {
+  const lang = useLang();
+  const text = (en:string, roman:string, ur:string) => lang === 'ur' ? ur : lang === 'roman' ? roman : en;
+  return {
+    amount: text('Default · Type the amount first.', 'Aam tareeqa · Pehle raqam likhein.', 'عام طریقہ · پہلے رقم لکھیں۔'),
+    category: text('Pick a category before the amount.', 'Raqam se pehle category chunein.', 'رقم سے پہلے کیٹیگری چنیں۔'),
+    note: text('Type a note like “chai” first.', 'Pehle “chai” jaisa note likhein.', 'پہلے ”چائے“ جیسا نوٹ لکھیں۔'),
+    voice: text('Speak instead of typing.', 'Likhne ke bajaye bolein.', 'لکھنے کی بجائے بولیں۔'),
+    change: text('Change where + starts?', '+ ka pehla screen badlein?', '+ کی پہلی اسکرین بدلیں؟'),
+    reset: text('Always open the amount keypad', 'Hamesha raqam ka keypad kholein', 'ہمیشہ رقم کا کی پیڈ کھولیں'),
+    greeting: text('See your name on Home.', 'Home par apna naam dekhein.', 'ہوم پر اپنا نام دیکھیں۔'),
+    compactHome: text('Fit more entries on screen.', 'Ek saath zyada entries dekhein.', 'ایک ساتھ زیادہ اندراج دیکھیں۔'),
+    hideSmart: text('Keep Home focused on entries.', 'Home par hisaab ke liye jagah banayein.', 'ہوم پر حساب کے لیے جگہ بنائیں۔'),
+    hideQuick: text('Remove repeat shortcuts from Home.', 'Home se dobara likhne ke shortcut hatayein.', 'ہوم سے دوبارہ لکھنے کے شارٹ کٹ ہٹائیں۔'),
+    hideRings: text('Your limits stay in Budgets.', 'Limits Budget mein rahengi.', 'حدیں بجٹ میں رہیں گی۔'),
+    daily: text('Only if you haven’t logged an expense today.', 'Sirf jab aaj ka koi kharcha na likha ho.', 'صرف جب آج کا کوئی خرچ نہ لکھا ہو۔'),
+  };
+}
+
+function StartPreference({hints}:{hints:ReturnType<typeof useHints>}) {
   const t = useT();
   const [first, setFirst] = useState(() => {
     try {
@@ -28,28 +47,40 @@ function StartPreference() {
       return startModes.find(([id]) => id === current)?.[0] ?? 'amount';
     } catch { return 'amount'; }
   });
+  async function choose(id:typeof first) {
+    if (id === first) return;
+    if (id !== 'amount' && !await confirmSheet({
+      title:hints.change,
+      message:t('add.first_' + id) + ' — ' + hints[id],
+      confirmLabel:t('common.save'),
+      cancelLabel:t('common.cancel'),
+    })) return;
+    try {
+      const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
+      localStorage.setItem(prefKey, JSON.stringify({ ...prefs, first:id }));
+      setFirst(id);
+    } catch { toastError(t('common.saveFailed')); }
+  }
   return <fieldset className="py-3">
     <legend className="pt-3 font-medium">{t('add.firstField')}</legend>
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
       {startModes.map(([id,Icon]) => <label key={id}
         className="flex min-h-14 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-2 py-2 text-sm has-checked:border-emerald-600 has-checked:bg-emerald-50 dark:border-slate-700 dark:has-checked:bg-emerald-950">
         <Icon size={17} className="shrink-0" aria-hidden="true"/>
-        <span className="min-w-0 flex-1">{t('add.first_' + id)}</span>
+        <span className="min-w-0 flex-1 font-medium">{t('add.first_' + id)}
+          <span className="block text-xs font-normal leading-5 text-slate-600 dark:text-slate-300">{hints[id]}</span>
+        </span>
         <input type="radio" name="entryStart" value={id} checked={first === id} className="size-4 shrink-0 accent-emerald-600"
-          onChange={() => {
-            try {
-              const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
-              localStorage.setItem(prefKey, JSON.stringify({ ...prefs, first: id }));
-              setFirst(id);
-            } catch { toastError(t('common.saveFailed')); }
-          }} />
+          onChange={() => void choose(id)} />
       </label>)}
     </div>
+    {first !== 'amount' && <button type="button" className="mt-1 min-h-11 text-sm font-semibold text-emerald-700 dark:text-emerald-300" onClick={()=>void choose('amount')}>{hints.reset}</button>}
   </fieldset>;
 }
 
 export function Personal({data}:{data:AppData}) {
   const s = data.settings;
+  const hints = useHints();
   const t = useT();
   const [open, setOpen] = useState(false);
   const [limit,setLimit] = useState(50);
@@ -98,10 +129,10 @@ export function Personal({data}:{data:AppData}) {
       </label>
       {s.avatar && <button className="size-11" aria-label={t('common.delete')} onClick={async()=>{if(await confirmSheet({title:t('common.delete')+'?',tone:'danger'}))patch({avatar:''});}}>×</button>}
     </div>
-    <StartPreference />
+    <StartPreference hints={hints} />
     {(['greeting','compactHome','hideSmart','hideQuick','hideRings'] as const).map(k =>
-      <Toggle key={k} label={t('home.'+k)} checked={!!s[k]} onChange={v=>patch({[k]:v})} />)}
-    <Toggle label={t('home.dailyCheck')} checked={!!s.dailyCheck} onChange={v=>patch({dailyCheck:v?'20:00':''})}/>
+      <Toggle key={k} description={hints[k]} label={t('home.'+k)} checked={!!s[k]} onChange={v=>patch({[k]:v})} />)}
+    <Toggle description={hints.daily} label={t('home.dailyCheck')} checked={!!s.dailyCheck} onChange={v=>patch({dailyCheck:v?'20:00':''})}/>
     {s.dailyCheck && <input aria-label={t('home.dailyCheck')} type="time" value={s.dailyCheck} onChange={e=>patch({dailyCheck:e.target.value})} className="min-h-12 w-full"/>}
     <button className="min-h-12 w-full text-start font-medium" onClick={()=>setOpen(true)}>{t('home.binTitle')} ›</button>
     {open && <Sheet open title={t('home.binTitle')} onClose={()=>setOpen(false)}>

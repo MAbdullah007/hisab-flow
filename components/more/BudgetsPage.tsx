@@ -1,4 +1,5 @@
 'use client';
+import { CategoryField } from '@/components/ui/CategoryField';
 
 import React, { useMemo, useState } from 'react';
 import { Plus, Target } from 'lucide-react';
@@ -20,7 +21,6 @@ import {
   PageHeader,
   Ring,
   SectionTitle,
-  Select,
   Toggle,
   addMonths,
   daysInMonth,
@@ -191,7 +191,7 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
   const [catId, setCatId] = useState<string>('');
 
   const taken = new Set(data.budgets.filter((b) => b.categoryId != null).map((b) => b.categoryId));
-  const freeCats = data.categories.filter((c) => c.type === 'expense' && c.id != null && !taken.has(c.id));
+  const freeCats = data.categories.filter((c) => c.type === 'expense' && !c.hidden && c.id != null && !taken.has(c.id));
 
   // reset the form when a different budget is opened (state adjusted during render, no effect)
   const key = editing ? `${editing.categoryId}|${editing.budget?.id ?? 'new'}` : '';
@@ -261,13 +261,7 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
         {isNewCat && (
           <Field label={t('more.category')}>
             {freeCats.length ? (
-              <Select value={catId} onChange={setCatId} ariaLabel={t('more.category')}>
-                {freeCats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <CategoryField categories={freeCats} value={catId} onChange={setCatId} label={t('more.category')} />
             ) : (
               <p className={`${smallCls} ${mutedCls}`}>{t('more.allCatsHaveLimits')}</p>
             )}

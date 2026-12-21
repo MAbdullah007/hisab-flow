@@ -427,22 +427,3 @@ export function monthDiff(a: string, b: string): number {
 export function clampDay(ym: string, day: number): number {
   return Math.max(1, Math.min(daysInMonth(ym), Math.round(day) || 1));
 }
-
-/** Simple <select> styled like inputs. */
-export function Select({
-  value,
-  onChange,
-  children,
-  ariaLabel,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  children: React.ReactNode;
-  ariaLabel?: string;
-}) {
-  return (
-    <select aria-label={ariaLabel} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} appearance-auto`}>
-      {children}
-    </select>
-  );
-}

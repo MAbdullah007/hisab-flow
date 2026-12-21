@@ -1,4 +1,5 @@
 'use client';
+import { ChoiceField } from '@/components/ui/ChoiceField';
 
 // Settings > Categories: parents with their subs indented. Built-ins can be renamed / recoloured / hidden
 // (never deleted, so old entries keep their category); the user's own categories can be deleted safely.
@@ -25,11 +26,13 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
   const lang = useLang();
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [edit, setEdit] = useState<Edit>(null);
+  const [search,setSearch] = useState('');
   const counts = useMemo(() => {
     const m = new Map<number, number>();
+    if (!open) return m;
     for (const tx of data.transactions) if (tx.categoryId != null) m.set(tx.categoryId, (m.get(tx.categoryId) ?? 0) + 1);
     return m;
-  }, [data.transactions]);
+  }, [data.transactions,open]);
   // hidden ones stay listed (dimmed) so they can be shown again
   const groups = useMemo(() => {
     const all = data.categories.filter((c) => c.type === type);
@@ -37,6 +40,11 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
     const roots = sortCategories(all.filter((c) => c.parentId == null || !ids.has(c.parentId)));
     return roots.map((r) => ({ root: r, subs: childrenOf(r.id, data.categories, true) }));
   }, [data.categories, type]);
+
+  const query = search.trim().toLowerCase();
+  const matches = (cat:Category) => (displayName(cat,lang)+' '+cat.name).toLowerCase().includes(query);
+  const visible = query ? groups.map(group=>matches(group.root) ? group :
+    {...group,subs:group.subs.filter(matches)}).filter(group=>group.subs.length || matches(group.root)) : groups;
 
   // one-tap remove (−) / bring back (+) right on the list: built-ins are hidden, the user's own are deleted
   const quickRemove = async (c: Category) => {
@@ -73,7 +81,7 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
 
   const handle = (c: Category, sub: boolean) => {
     const list = siblings(c);
-    if (list.length < 2) return null;
+    if (query || list.length < 2) return null;
     const pos = list.findIndex(item => item.id === c.id);
     const label = t('add.reorder') + ' ' + displayName(c, lang);
     const hit = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -136,7 +144,7 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
           <DynamicIcon name={c.icon} className="h-5 w-5" />
         </span>
       )}
-      <span className={`min-w-0 flex-1 truncate ${sub ? 'text-[15px]' : 'font-medium'}`}>{displayName(c, lang)}</span>
+      <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${sub ? 'text-[15px]' : 'font-medium'}`}>{displayName(c, lang)}</span>
       {c.hidden && (
         <span className={`inline-flex items-center gap-1 ${smallCls} ${mutedCls}`}>
           <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -161,10 +169,9 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
     {moving === c.id && (
       <label className="flex items-center justify-between gap-2 p-2">
         {t('add.reorder')}
-        <select className="min-h-11 min-w-20 rounded-xl bg-slate-100 dark:bg-slate-800 px-3" value={c.id}
-          onChange={e => { void move(c, e.target.selectedIndex); setMoving(undefined); }}>
-          {siblings(c).map((item, i) => <option key={item.id} value={item.id}>{i + 1}</option>)}
-        </select>
+        <ChoiceField label={t('add.reorder')} value={String(c.id)} className="max-w-[65%] border-slate-200 dark:border-slate-700"
+          onChange={v=>{const i=siblings(c).findIndex(item=>String(item.id)===v); if(i>=0) void move(c,i); setMoving(undefined);}}
+          options={siblings(c).map((item,i)=>({value:String(item.id),label:(i+1)+' · '+displayName(item,lang)}))} />
       </label>
     )}</>
   );
@@ -186,14 +193,17 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
           <Segmented
             ariaLabel={t('more.type')}
             value={type}
-            onChange={setType}
+            onChange={v=>{setType(v);setSearch('');}}
             options={[
               { value: 'expense', label: t('common.expense') },
               { value: 'income', label: t('common.income') },
             ]}
           />
+          <input type="search" value={search} onChange={e=>setSearch(e.target.value)}
+            aria-label={t('home.searchCategory')} placeholder={t('home.searchCategory')} className={inputCls}/>
+          {!visible.length && <p role="status" className={mutedCls}>{t('more.helpNoResult')}</p>}
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {groups.map(({ root, subs }) => (
+            {visible.map(({ root, subs }) => (
               <li key={root.id} data-root={root.id}>
                 {row(root, false, counts.get(root.id ?? -1) ?? 0)}
                 {subs.length > 0 && (

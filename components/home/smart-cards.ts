@@ -25,6 +25,7 @@ export type SmartCard =
     }
   | { id: string; kind: 'committee'; urgency: number; committee: Committee; daysLeft: number | null }
   | { id: string; kind: 'salary'; urgency: number; income: number; billsLeft: number; committeeLeft: number }
+  | { id: string; kind: 'monthlyTip' | 'limitTip'; urgency: number }
   | { id: string; kind: 'backup'; urgency: number; newEntries: number; days: number }
   | { id: string; kind: 'summary'; urgency: number; month: string; expense: number; income: number; topCategory?: string }
   | { id: string; kind: 'insight'; urgency: number; categoryName: string; pct: number; amount: number };
@@ -189,6 +190,23 @@ export function computeSmartCards(data: AppData, now: Date = new Date()): SmartC
     if (best) {
       const name = displayName(data.categories.find((c) => c.id === best!.id)) || undefined;
       if (name) cards.push({ id: `insight:${month}`, kind: 'insight', urgency: 10, categoryName: name, pct: best.pct, amount: best.amount });
+    }
+  }
+
+  // Only consider a small sample from the cached month buckets. Never schedule
+  // anything automatically or displace a bill, backup, or other existing card.
+  if (!cards.some(c=>c.kind!=='udhaar') && !data.settings.hideBalances) {
+    const limit = data.budgets.find(b=>b.categoryId==null && b.amount>0);
+    if (limit && !limit.rollover && monthExpense>limit.amount) {
+      cards.push({id:'limit-tip',kind:'limitTip',urgency:1});
+    } else if (!data.recurring.length && previous.items.length && current.items.length) {
+      const key = (t: typeof txs[number]) =>
+        JSON.stringify([t.accountId,t.categoryId,t.amount,t.date.slice(8),t.title.trim().toLowerCase()]);
+      const eligible = (t: typeof txs[number]) => t.type==='expense' && t.title?.trim() && t.date<=today;
+      const older = new Set(previous.items.slice(-40).filter(eligible).map(key));
+      if (current.items.slice(-40).some(t=>eligible(t) && older.has(key(t)))) {
+        cards.push({id:'monthly-tip',kind:'monthlyTip',urgency:1});
+      }
     }
   }
 

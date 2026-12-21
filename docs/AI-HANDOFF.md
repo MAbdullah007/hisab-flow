@@ -3,6 +3,12 @@
 Read this whole file before you change anything.
 Owner: Abdullah. Last updated: 2026-12-21.
 
+## Explore and help after 947fdaa
+
+More → Explore & help opens the lazy Help page. Search supports everyday questions in English, Roman Urdu and Urdu. The optional five-step tour can be skipped or replayed. Home tips use existing cards and bounded recent data. Recurring suggestions never create a rule automatically.
+Use shared CategoryField, AccountField and ChoiceField for new forms. Entry preferences require confirmation for alternative starts. Reset keeps pinned items.
+Checked production export in mobile Chrome emulation offline including search, tour, preference reset with pins, budget category and regular payment choices. Initial JS 968216 bytes across 12 scripts vs 966481 baseline. TypeScript, lint, build, finance and voice passed.
+
 ## QA release after ef429ca · 21-Dec-2026
 
 ### Independent audit

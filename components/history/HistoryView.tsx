@@ -1,4 +1,5 @@
 'use client';
+import { ChoiceField } from '@/components/ui/ChoiceField';
 
 // HISTORY: month header + summary on top; search ("petrol >2000") and filter chips in a bar at the BOTTOM
 // (thumb reach, like the new iPhone Safari), month list with sticky day headers + subtotals,
@@ -476,10 +477,9 @@ export function HistoryView({ data }: { data: AppData }) {
         <div className="space-y-2 text-sm">
           <label className="flex items-center justify-between gap-2 font-medium">
             {copy.sort}
-            <select className="min-h-11 min-w-0 max-w-[65%] rounded-xl bg-white px-3 dark:bg-slate-900"
-              value={order} onChange={e => setOrder(e.target.value as Order)}>
-              {(['desc','asc','high','low'] as const).map(o => <option key={o} value={o}>{copy[o]}</option>)}
-            </select>
+            <ChoiceField label={copy.sort} value={order} onChange={v=>setOrder(v as Order)}
+              className="max-w-[65%] border-slate-200 dark:border-slate-700"
+              options={(['desc','asc','high','low'] as const).map(o=>({value:o,label:copy[o]}))} />
           </label>
           <p className="pb-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{copy.hint}</p>
           {ordered.slice(0, limit).map(tx => {
