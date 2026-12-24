@@ -116,9 +116,9 @@ export function ScanPage({onBack, categories}:{onBack:()=>void; categories:Categ
       e.preventDefault();
       const fields = new FormData(e.currentTarget);
       const base = String(fields.get('note')||'').trim();
-      const list = withItems && receipt?.items.length ? itemsNote(receipt.items, 480 - base.length) : '';
+      const list = withItems && receipt?.items.length ? itemsNote(receipt.items, 490 - base.length) : '';
       shell.openAdd({defaultDate:String(fields.get('date')), prefill:{
-        title:'', note:(list ? (base ? base+': ' : '')+list : base).slice(0,500), type:income?'income':'expense', amount:Number(amount), categoryId:category?.id
+        title:'', note:(list ? (base ? base+'\n' : '')+list : base).slice(0,500), type:income?'income':'expense', amount:Number(amount), categoryId:category?.id
       }});
       setText(''); setAmount(''); setIncome(false); setNote(''); setWithItems(false); e.currentTarget.reset();
     }}>

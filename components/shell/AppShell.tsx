@@ -6,7 +6,7 @@
 // auto-add of regular payments/bills once per open, per-tab error boundaries, no-storage banner,
 // phone back button: sheets close first, then More sub-pages, then non-Home tabs go back to Home.
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, startTransition } from 'react';
 import dynamic from 'next/dynamic';
 import { ChartPie, DatabaseZap, Wallet, House, LayoutGrid, Mic, Plus } from 'lucide-react';
 import { PinLockScreen } from '@/components/PinLockScreen';
@@ -253,6 +253,9 @@ export function AppShell() {
     const run = () => {
       void loadHistory().catch(() => {});
       preloadExternals();
+      // Build Charts in the background (React Activity "hidden" renders at idle priority, effects wait),
+      // so the first tap on Charts shows a ready screen instead of a skeleton.
+      setTimeout(() => startTransition(() => setVisited((v) => (v.has('stats') ? v : new Set(v).add('stats')))), 1200);
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;

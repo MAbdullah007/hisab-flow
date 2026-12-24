@@ -115,12 +115,13 @@ export function readReceipt(text: string): ReceiptInfo {
   return { total, merchant, category, items };
 }
 
-/** Item list for the note, kept under the note's length limit. */
+/** Item list for the note, one item per line ("• 1x Milk — 883.5"), kept under the note's length limit. */
 export function itemsNote(items: ReceiptItem[], max = 450): string {
   let out = '';
   for (const it of items) {
-    const next = out ? `${out}, ${it.name}` : it.name;
-    if (next.length > max) return out + ' …';
+    const line = `• ${it.name} — ${it.amount.toLocaleString('en-PK')}`;
+    const next = out ? `${out}\n${line}` : line;
+    if (next.length > max) return out ? `${out}\n• … +${items.length - out.split('\n').length}` : '';
     out = next;
   }
   return out;

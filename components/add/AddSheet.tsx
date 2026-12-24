@@ -15,7 +15,7 @@ import { DateField } from '@/components/ui/DateField';
 import { confirmSheet } from '@/lib/ui/confirm';
 import { bookSuffix } from '@/lib/books';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScanText, Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
+import { ZoomIn, ScanText, Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db, getReceipt } from '@/lib/db';
 import { localDate, localTime } from '@/lib/date';
@@ -50,6 +50,7 @@ import {
   type AddMode,
 } from './add-utils';
 import { getQuickRepeats, saveQuickRepeat, type QuickRepeat } from './quick-repeat';
+import { ImageViewer } from '@/components/ui/ImageViewer';
 import { ICON_STROKE, Num, Pill, Segmented, SubHeader, moneyFmt, useLongPress } from './ui';
 
 export interface AddSheetProps {
@@ -192,6 +193,7 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   const [date, setDate] = useState(init.date);
   const [datePickOpen, setDatePickOpen] = useState(false);
   const [receipt, setReceiptState] = useState<string | undefined>(init.receipt);
+  const [viewPhoto, setViewPhoto] = useState(false);
   const [receiptChanged, setReceiptChanged] = useState(init.receiptChanged);
   const [person, setPerson] = useState(init.mode === 'udhaar' ? prefill?.title ?? '' : '');
   const [debtDir, setDebtDir] = useState<'lent' | 'borrowed'>(prefill?.debtDir ?? 'lent');
@@ -1239,8 +1241,12 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
         {datePicker}
         {receipt && (
           <div className="inline-flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL, next/image cannot optimise it */}
-            <img src={receipt} alt={t('add.receiptPreview')} className="h-16 w-16 rounded-xl border border-slate-200 object-cover dark:border-slate-700" />
+            <button type="button" onClick={() => setViewPhoto(true)} aria-label={t('add.receiptPreview')} className="relative shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL, next/image cannot optimise it */}
+              <img src={receipt} alt="" className="h-16 w-16 rounded-xl border border-slate-200 object-cover dark:border-slate-700" />
+              <span className="absolute right-1 bottom-1 grid size-6 place-items-center rounded-full bg-black/60 text-white"><ZoomIn size={14} aria-hidden="true" /></span>
+            </button>
+            {viewPhoto && <ImageViewer src={receipt} alt={t('add.receiptPreview')} closeLabel={t('common.close')} onClose={() => setViewPhoto(false)} />}
             <button
               type="button"
               onClick={() => {

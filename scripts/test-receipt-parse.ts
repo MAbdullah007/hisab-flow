@@ -44,8 +44,11 @@ assert.equal(s[0], 4352.29);
 assert.ok(!s.includes(435229), 'misread total must be dropped');
 assert.ok(isMisreadTotal(435229, 4352.29));
 assert.ok(!isMisreadTotal(1207.8, 4352.29));
-assert.ok(itemsNote(r.items, 60).endsWith('…'));
-assert.ok(itemsNote(r.items, 60).length <= 62);
+const short = itemsNote(r.items, 90);
+assert.match(short, /^• 1x Susu Dry Baby Diapers Medium \(Siz — 1,207\.8\n/);
+assert.match(short, /\n• … \+\d+$/);
+assert.ok(short.length <= 100);
+assert.equal(itemsNote(r.items).split('\n').length >= 8, true);
 assert.equal(guessTitle(panda), 'Pandamart - Clifton New KHI');
 
 // restaurant bill: grand total beats total, foodpanda -> Food & Dining

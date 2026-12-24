@@ -38,7 +38,8 @@ export function HeroCard({
   const now = localMonth();
   const current = month === now;
   const lang = useLang();
-  const leftLabel = lang === 'ur' ? 'مہینے کی بچت' : lang === 'en' ? current ? 'This month left' : 'Month left' : current ? 'Is mahine bacha' : 'Mahine ki bachat';
+  // short: the tile also shows "Rs" after the label, and a long label pushed it off the edge
+  const leftLabel = lang === 'ur' ? 'بچت' : lang === 'en' ? 'Balance' : 'Bacha';
   const swipe = useSwipeX({
     onPrev: () => onMonthChange(shiftMonth(month, -1)),
     onNext: () => {
