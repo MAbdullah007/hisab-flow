@@ -197,19 +197,3 @@ export function computeAccountBalances(
   return balances;
 }
 
-export function formatMoney(
-  amount: number,
-  currency = 'Rs',
-  hidden = false
-): string {
-  if (hidden) return `${currency} ••••`;
-  const formatted = Math.abs(amount).toLocaleString('en-US', {
-    maximumFractionDigits: 2,
-  });
-  return amount < 0 ? `-${currency} ${formatted}` : `${currency} ${formatted}`;
-}
-
-export function formatCompactNumber(amount: number, hidden = false): string {
-  if (hidden) return '••••';
-  return amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
-}

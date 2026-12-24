@@ -261,7 +261,7 @@ function CommitteeSheet({ data, edit, onClose }: { data: AppData; edit: Committe
     <Sheet
       open
       onClose={onClose}
-      size="full"
+      size="screen"
       title={isNew ? t('more.newCommittee') : t('more.editCommittee')}
       footer={
         <div className="flex gap-2">

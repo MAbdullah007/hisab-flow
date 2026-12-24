@@ -6,8 +6,8 @@ import { lockText } from '@/components/more/lock-text';
 import { monthData } from './month-data';
 import { db } from '@/lib/db';
 import { toastError } from '@/lib/ui/toast';
-import { ArrowLeft, CalendarDays } from 'lucide-react';
-import { DynamicIcon } from '@/lib/icons';
+import { ArrowLeft, CalendarDays, Check, ChevronRight } from 'lucide-react';
+import { EntryLine } from '@/components/ui/EntryLine';
 import { Sheet } from '@/components/ui/Sheet';
 import { useShell } from '@/components/shell/shell-context';
 import type { AppData } from '@/lib/app-data';
@@ -102,7 +102,7 @@ export function CashCalendar({ data, month, onChange, empty, open, setOpen }: {
             <span className="flex w-full flex-col items-center leading-3">
               {!!row?.income && <span className="max-w-full truncate text-[10px] font-medium text-emerald-700 dark:text-emerald-400">{tiny(row.income)}</span>}
               {!!row?.expense && <span className="max-w-full truncate text-[10px] font-medium text-rose-700 dark:text-rose-300">{tiny(row.expense)}</span>}
-              {!row?.expense && marks.includes(key) && <span className="text-[10px] text-emerald-700 dark:text-emerald-400">✓</span>}
+              {!row?.expense && marks.includes(key) && <Check aria-hidden className="h-3 w-3 text-emerald-700 dark:text-emerald-400" strokeWidth={2.5} />}
             </span>
           </button>;
         })}
@@ -129,30 +129,22 @@ export function CashCalendar({ data, month, onChange, empty, open, setOpen }: {
         {dayRows.length === 0
           ? <div className="py-6 text-center text-sm text-slate-500">
               <p>{lockText('dayEmpty')}</p>
-              {day <= today && <button aria-pressed={marks.includes(day)} onClick={toggleDay} className="mt-3 min-h-11 w-full rounded-xl bg-slate-100 aria-pressed:text-emerald-600 dark:bg-slate-800">{marks.includes(day) ? '✓ ' : ''}{t('home.noSpend')}</button>}
+              {day <= today && <button aria-pressed={marks.includes(day)} onClick={toggleDay} className="mt-3 min-h-11 w-full rounded-xl bg-slate-100 aria-pressed:text-emerald-600 dark:bg-slate-800">{marks.includes(day) && <Check aria-hidden className="me-1 inline h-4 w-4" strokeWidth={2.25} />}{t('home.noSpend')}</button>}
             </div>
           : <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {dayRows.map(tx => {
               const cat = tx.categoryId != null ? catById.get(tx.categoryId) : undefined;
               const label = cat ? categoryLabel(cat, data.categories, lang) : t('common.' + tx.type);
               const ic = iconOf(tx.categoryId);
-              return <li key={tx.id}><button type="button" onClick={() => shell.openAdd({ editingTx: tx })}
-                className="flex min-h-16 w-full items-center gap-3 py-2 text-start active:bg-slate-50 dark:active:bg-slate-800">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full text-white" style={{ backgroundColor: ic.color }}>
-                  <DynamicIcon name={tx.type === 'transfer' ? 'ArrowLeftRight' : ic.icon} className="size-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{tx.title || label}</span>
-                  <span className="block truncate text-xs text-slate-500">{label}{tx.time ? ' · ' + tx.time : ''}{tx.description ? ' · ' + tx.description : ''}</span>
-                </span>
-                <strong dir="ltr" className={'shrink-0 ' + (tx.type === 'income' ? 'text-emerald-700 dark:text-emerald-300' : tx.type === 'expense' ? 'text-rose-700 dark:text-rose-300' : '')}>
-                  {m.hidden ? '••••' : (tx.type === 'income' ? '+' : tx.type === 'expense' ? '−' : '') + m.money(tx.amount)}
-                </strong>
-              </button></li>;
+              return <li key={tx.id}><EntryLine onClick={() => shell.openAdd({ editingTx: tx })}
+                icon={tx.type === 'transfer' ? 'ArrowLeftRight' : ic.icon} color={ic.color} title={tx.title || label}
+                sub={label + (tx.time ? ' · ' + tx.time : '') + (tx.description ? ' · ' + tx.description : '')}
+                tone={tx.type === 'income' ? 'in' : tx.type === 'expense' ? 'out' : 'none'}
+                amount={m.hidden ? '••••' : (tx.type === 'income' ? '+' : tx.type === 'expense' ? '−' : '') + m.money(tx.amount)} /></li>;
             })}
           </ul>}
         <button className="mt-2 min-h-11 w-full rounded-xl text-sm font-semibold text-emerald-700 active:bg-slate-50 dark:text-emerald-300 dark:active:bg-slate-800"
-          onClick={() => { close(); shell.openHistory({ day }); }}>{t('home.viewDay')} <span aria-hidden className="inline-block rtl:-scale-x-100">›</span></button>
+          onClick={() => { close(); shell.openHistory({ day }); }}>{t('home.viewDay')} <ChevronRight aria-hidden className="inline h-4 w-4 rtl:-scale-x-100" strokeWidth={1.75} /></button>
         <button className="mt-1 hidden w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white md:block"
           onClick={() => { close(); shell.openAdd({ defaultDate: day }); }}>+ {lockText('addThisDay')}</button>
       </section>

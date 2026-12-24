@@ -180,7 +180,7 @@ export function PayBillSheet({ data, bill, onClose }: { data: AppData; bill: Bil
       title={bill.name}
       footer={
         <Btn className="w-full" onClick={save} disabled={busy}>
-          ✓ {t('more.paidLikhDo')}
+          <Check aria-hidden className="h-5 w-5" strokeWidth={2} /> {t('more.paidLikhDo')}
         </Btn>
       }
     >
@@ -280,7 +280,7 @@ function BillSheet({ data, edit, onClose }: { data: AppData; edit: Bill | 'new' 
       open
       onClose={onClose}
       title={isNew ? t('more.newBill') : t('more.editBill')}
-      size="full"
+      size="screen"
       footer={
         <div className="flex gap-2">
           {!isNew && (

@@ -65,7 +65,7 @@ export function CategoryPickerSheet({
   }, [categories, types, query, lang]);
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} size="full">
+    <Sheet open={open} onClose={onClose} title={title} size="screen">
       {categories.length > 0 && (
         <div className="relative mb-3 mt-1">
           <input

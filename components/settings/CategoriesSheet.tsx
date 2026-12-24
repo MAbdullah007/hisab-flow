@@ -181,7 +181,7 @@ export function CategoriesSheet({ data, open, onClose }: { data: AppData; open: 
       <Sheet
         open={open && !edit}
         onClose={onClose}
-        size="full"
+        size="screen"
         title={t('more.categoriesTitle')}
         footer={
           <Btn className="w-full" onClick={() => setEdit({ isNew: true })}>
@@ -330,7 +330,7 @@ function CategoryEditSheet({
     <Sheet
       open
       onClose={onClose}
-      size="full"
+      size="screen"
       title={isNew ? t('common.newCategory') : t('more.editCategory')}
       footer={
         <div className="flex gap-2">

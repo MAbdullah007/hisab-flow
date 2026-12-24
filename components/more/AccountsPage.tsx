@@ -154,6 +154,7 @@ function AccountSheet({ data, edit, onClose, onAdjust }: { onAdjust:(a:Account)=
   return (
     <Sheet
       open
+      size="screen"
       onClose={onClose}
       title={isNew ? t('more.newAccount') : t('more.editAccount')}
       footer={

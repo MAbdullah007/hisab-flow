@@ -1,6 +1,7 @@
 'use client';
 
 import { useModalFocus } from './Sheet';
+import { Check } from 'lucide-react';
 import React, { useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   getConfirmRequest,
@@ -90,7 +91,7 @@ export function ConfirmSheet({
             {choices.options.map(o=><button key={o.value} type="button"
               aria-pressed={value===o.value} onClick={()=>setValue(o.value)}
               className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-3 text-start text-sm font-medium aria-pressed:bg-emerald-700 aria-pressed:text-white dark:bg-slate-800 dark:aria-pressed:bg-emerald-700">
-              <span className="[overflow-wrap:anywhere]">{o.label}</span>{value===o.value && <span aria-hidden>✓</span>}
+              <span className="[overflow-wrap:anywhere]">{o.label}</span>{value===o.value && <Check aria-hidden className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.25} />}
             </button>)}
           </div>
         )}

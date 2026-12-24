@@ -179,7 +179,7 @@ function RuleSheet({ data, edit, onClose }: { data: AppData; edit: RecurringRule
     <Sheet
       open
       onClose={onClose}
-      size="full"
+      size="screen"
       title={isNew ? t('more.newRegular') : t('more.editRegular')}
       footer={
         <div className="flex gap-2">

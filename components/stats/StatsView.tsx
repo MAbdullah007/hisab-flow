@@ -3,6 +3,7 @@
 // Stats (UI-C). Contract: export function StatsView(p: { data: AppData; onEditTx: (tx: Transaction) => void })
 
 import { DateField } from '@/components/ui/DateField';
+import { EntryLine } from '@/components/ui/EntryLine';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChartPie, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
@@ -292,20 +293,13 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
                   const sub = c?.parentId != null && catMap.has(c.parentId) ? c : undefined;
                   return (
                     <li key={tx.id}>
-                      <button type="button" onClick={() => onEditTx(tx)} className="flex min-h-14 w-full items-center gap-3 py-2 text-start">
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: `${c?.color ?? '#94a3b8'}22`, color: c?.color ?? '#64748b' }}>
-                          <DynamicIcon name={c?.icon ?? 'Tag'} className="h-4.5 w-4.5" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{tx.title || displayName(c, lang)}</span>
-                          <span className={`block ${smallCls} ${mutedCls}`}>
-                            {dayLabel(tx.date, lang)}
-                            {selSlice.members && c ? ` · ${displayName(c.parentId != null ? catMap.get(c.parentId) ?? c : c, lang)}` : ''}
-                            {sub && !subPick ? ` · ${displayName(sub, lang)}` : ''}
-                          </span>
-                        </span>
-                        <Money settings={s} value={tx.amount} className={`font-semibold ${kind === 'income' ? 'text-emerald-700 dark:text-emerald-400' : ''}`} />
-                      </button>
+                      <EntryLine onClick={() => onEditTx(tx)} icon={c?.icon ?? 'Tag'} color={c?.color ?? '#64748b'} title={tx.title || displayName(c, lang)}
+                        sub={<>
+                          {dayLabel(tx.date, lang)}
+                          {selSlice.members && c ? ` · ${displayName(c.parentId != null ? catMap.get(c.parentId) ?? c : c, lang)}` : ''}
+                          {sub && !subPick ? ` · ${displayName(sub, lang)}` : ''}
+                        </>}
+                        tone={kind === 'income' ? 'in' : 'none'} amount={<Money settings={s} value={tx.amount} />} />
                     </li>
                   );
                 })}

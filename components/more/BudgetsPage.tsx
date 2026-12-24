@@ -241,6 +241,7 @@ function BudgetSheet({ data, editing, onClose }: { data: AppData; editing: Editi
   return (
     <Sheet
       open={open}
+      size="screen"
       onClose={onClose}
       title={title}
       footer={

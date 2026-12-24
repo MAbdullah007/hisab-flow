@@ -138,7 +138,7 @@ export function Personal({data}:{data:AppData}) {
     {s.dailyCheck && <input aria-label={t('home.dailyCheck')} type="time" value={s.dailyCheck} onChange={e=>patch({dailyCheck:e.target.value})} className={inputCls}/>}
     </div>
     <button id="hf-set-trash" className="min-h-12 w-full scroll-mt-4 text-start font-medium" onClick={()=>setOpen(true)}>{t('home.binTitle')} <ChevronRight aria-hidden className="inline h-4 w-4 rtl:-scale-x-100" strokeWidth={1.75} /></button>
-    {open && <Sheet open title={t('home.binTitle')} onClose={()=>setOpen(false)}>
+    {open && <Sheet open size="screen" title={t('home.binTitle')} onClose={()=>setOpen(false)}>
       <p className="py-3 text-sm">{t('home.binInfo')}</p>
       {rows && rows.length === 0 && <p role="status" className="py-6 text-center text-sm text-slate-500">{lockText('binEmpty')}</p>}
       {!!count && <button disabled={busy} className="min-h-12 text-emerald-700 dark:text-emerald-400" onClick={()=>void recover()}>{t('home.recoverTx')} · {t('home.nEntries',{n:count})}</button>}
