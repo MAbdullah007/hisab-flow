@@ -5,6 +5,5 @@ Owner: Abdullah. Last updated: 2026-12-24.
 
 ## 24-Dec-2026 · Claude: safety, photo entry, CI
 
-- 25-Dec: voice entries no longer save the whole sentence as the note (lib/voice/execute.ts).
-- 25-Dec: receipts: lib/receipt-parse.ts picks the labelled final Total (not Subtotal, not balance), drops the total misread without its dot, knows ~50 Pakistani shops/apps (Pandamart, Foodpanda, Careem, K-Electric...) for note + category. One receipt = one entry; an optional checkbox puts the item list in the note. Tests: scripts/test-receipt-parse.ts.
-- 25-Dec: calendar: tap a day opens a day page (icons, totals, back arrow); desktop shows grid + day side by side. size="screen" sheets are now true full screen on phones (no rounded top, no handle).
+- 26-Dec: Excel export now uses ExcelJS (lazy, only on export): sheets Summary / All entries / By month / By category / Wallets & banks + hidden Lists. Green header, frozen top row, coloured Type and Category, dropdowns for Type / Category / Wallet. Import reads "All entries" (new) or "Transactions" (old files); new headings Money in / Money out / Item / Note / To wallet added to pickField. e2e: export then import = 0 new / 1 skipped. SheetJS stays for import and CSV.
+- 26-Dec: PDF report headings are plain words in the app language (lib/report-text.ts), real date range, RTL for Urdu.

@@ -100,3 +100,23 @@ test('calendar: tapping a day opens that day\'s entries, back returns to the mon
   await expect(dialog.locator(`[data-day="${today}"]`)).toBeVisible();
   await page.screenshot({ path: `test-results/calendar-month-${test.info().project.name}.png` });
 });
+
+test('Excel export opens with the new sheets and imports back without duplicates', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'download + file input flow checked on Chromium');
+  await open(page);
+  await page.getByRole('button', { name: 'Add (hold to speak)' }).click();
+  for (const d of ['4', '2', '0']) await page.getByRole('button', { name: d, exact: true }).first().click();
+  await page.getByRole('button', { name: /Next/ }).first().click();
+  await page.getByText('Pick a category').first().waitFor();
+  await page.getByRole('button', { name: /Groceries/ }).first().click();
+  await page.getByRole('button', { name: 'Save expense' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByText('Backup & reports').first().click();
+  const dl = page.waitForEvent('download');
+  await page.getByText('Excel report (.xlsx)').first().click();
+  const file = await (await dl).path();
+  await page.locator('input[type=file][accept*="xlsx"], input[type=file][accept*=".csv"]').first().setInputFiles(file);
+  const dialog = page.getByRole('alertdialog');
+  // 0 new rows, 1 skipped as already there: every field was read back the same
+  await expect(dialog).toContainText(/0 \/ 1/);
+});

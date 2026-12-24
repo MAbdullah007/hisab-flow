@@ -3,6 +3,8 @@ import { activeBook } from './books';
 import { db } from './db';
 import { categoryLabel } from './categories';
 import { displayDate, localDate } from './date';
+import { getLang } from './i18n';
+import { reportRtl, reportText as R } from './report-text';
 import type {
   Account,
   AppSettings,
@@ -99,7 +101,6 @@ function safeRows<T extends object>(rows: T[]): T[] {
 }
 
 export async function exportToExcel(currency = 'Rs', range?: DateRange) {
-  const XLSX = await loadXLSX();
   const { transactions, categories, accounts, opening, liveBalances } = await readReport(range);
 
   const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
@@ -137,110 +138,221 @@ export async function exportToExcel(currency = 'Rs', range?: DateRange) {
     }
   }
 
-  const monthlyRows = Array.from(monthlyMap.entries())
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([month, stats]) => ({
-      Month: month,
-      [`Total Income (${currency})`]: stats.income,
-      [`Total Expense (${currency})`]: stats.expense,
-      [`Net Balance (${currency})`]: stats.income - stats.expense,
-      'Total Entries': stats.count,
-    }));
-
-  const catMonthlyRows = Array.from(catMonthlyMap.values())
-    .sort((a, b) =>
-      b.month !== a.month ? b.month.localeCompare(a.month) : b.total - a.total
-    )
-    .map((r) => ({
-      Month: r.month,
-      Type: r.type,
-      Category: r.category,
-      [`Total (${currency})`]: r.total,
-      Entries: r.count,
-    }));
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'HisabFlow';
+  wb.created = new Date();
+  const cur = currency.replace(/"/g, '');
+  const MONEY = `"${cur} "#,##0.00;[Red]-"${cur} "#,##0.00;"–"`;
+  const GREEN = 'FF047857', RED = 'FFB91C1C', BAND = 'FFF8FAFC', LINE = 'FFE2E8F0';
+  const fill = (argb: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb } });
+  // light tint of a category colour ("#f59e0b" -> 80% towards white) so text stays readable
+  const tint = (hex?: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return 'FFF1F5F9';
+    const n = parseInt(m[1], 16);
+    const mix = (c: number) => Math.round(c + (255 - c) * 0.8).toString(16).padStart(2, '0');
+    return ('FF' + mix(n >> 16) + mix((n >> 8) & 255) + mix(n & 255)).toUpperCase();
+  };
+  const catColor = new Map(categories.map((c) => {
+    const root = c.parentId != null ? categories.find((p) => p.id === c.parentId) : undefined;
+    return [c.id, c.color || root?.color];
+  }));
+  type Col = { header: string; key: string; width: number; money?: boolean; color?: string };
+  const addSheet = (name: string, cols: Col[], tab: string) => {
+    const ws = wb.addWorksheet(name, { properties: { tabColor: { argb: tab } }, views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width,
+      style: c.money ? { numFmt: MONEY, font: c.color ? { color: { argb: c.color } } : undefined } : {} }));
+    const head = ws.getRow(1);
+    head.height = 26;
+    head.eachCell((cell) => {
+      cell.fill = fill(GREEN);
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 12 };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = { bottom: { style: 'medium', color: { argb: 'FF065F46' } } };
+    });
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9,
+      margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }, printTitlesRow: '1:1' };
+    return ws;
+  };
+  const finish = (ws: import('exceljs').Worksheet, cols: number) => {
+    const last = ws.rowCount;
+    for (let r = 2; r <= last; r++) {
+      const row = ws.getRow(r);
+      row.height = 20;
+      for (let c = 1; c <= cols; c++) {
+        const cell = row.getCell(c);
+        if (r % 2 === 0 && !cell.fill?.type) cell.fill = fill(BAND);
+        cell.border = { bottom: { style: 'thin', color: { argb: LINE } } };
+        cell.alignment = { vertical: 'middle', ...(cell.alignment ?? {}) };
+      }
+    }
+    if (last > 1) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: cols } };
+  };
+  const dropdown = (ws: import('exceljs').Worksheet, range: string, formula: string, title: string) =>
+    (ws as unknown as { dataValidations: { add(a: string, v: object): void } }).dataValidations.add(range, {
+      type: 'list', allowBlank: true, formulae: [formula], showErrorMessage: true, errorStyle: 'warning',
+      errorTitle: title, error: 'Pick from the list, or type a new name.', showInputMessage: false,
+    });
 
   const ledgers = withRunningBalance(transactions, opening).reverse();
-  const txRows = ledgers.map(({ tx, cashIn, cashOut, balance }) => ({
-    Date: displayDate(tx.date),
-    Time: tx.time || '12:00',
-    Type: tx.type.toUpperCase(),
-    Description: tx.title,
-    Notes: tx.description || '',
-    Category: tx.type === 'transfer' ? 'Transfer' : catMap.get(tx.categoryId) || 'Other',
-    Account: accMap.get(tx.accountId) || 'Cash',
-    'To Account': tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
-    [`Cash In (${currency})`]: cashIn || '',
-    [`Cash Out (${currency})`]: cashOut || '',
-    [`Balance (${currency})`]: balance,
-    [`Amount (${currency})`]: tx.amount,
-  }));
-
-  const accRows = accounts.map((a) => ({
-    Account: a.name,
-    Type: a.type.toUpperCase(),
-    [`Opening Balance (${currency})`]: a.openingBalance,
-    [`Current Balance (${currency})`]: a.id != null ? liveBalances.get(a.id) ?? 0 : 0,
-    'Include In Net Worth': a.includeInNetWorth ? 'Yes' : 'No',
-  }));
-
-  const wb = XLSX.utils.book_new();
   const cashIn = ledgers.reduce((sum, row) => sum + row.cashIn, 0);
   const cashOut = ledgers.reduce((sum, row) => sum + row.cashOut, 0);
-  const overview = XLSX.utils.aoa_to_sheet([
-    ['HisabFlow · Cash report', currency],
-    ['From', range?.from ? displayDate(range.from) : 'Start'],
-    ['Through', range?.to ? displayDate(range.to) : 'All entries'],
-    ['Entries', ledgers.length],
-    ['Opening balance', opening],
-    ['Cash In', cashIn],
-    ['Cash Out', cashOut],
-    ['Closing balance', opening + cashIn - cashOut],
-  ]);
-  overview['!cols'] = [{wch: 32}, {wch: 24}];
-  XLSX.utils.book_append_sheet(wb, overview, 'Overview');
+  const firstDate = range?.from || ledgers[ledgers.length - 1]?.tx.date || localDate();
+  const lastDate = range?.to || ledgers[0]?.tx.date || localDate();
 
-  const wsMonthly = XLSX.utils.json_to_sheet(
-    monthlyRows.length ? monthlyRows : [{ Info: 'No transactions yet' }]
-  );
-  wsMonthly['!cols'] = [{ wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 14 }];
-  if (wsMonthly['!ref']) wsMonthly['!autofilter'] = { ref: wsMonthly['!ref'] };
-  XLSX.utils.book_append_sheet(wb, wsMonthly, 'Monthly Summary');
-
-  const wsCat = XLSX.utils.json_to_sheet(
-    catMonthlyRows.length ? safeRows(catMonthlyRows) : [{ Info: 'No category data yet' }]
-  );
-  wsCat['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 18 }, { wch: 10 }];
-  if (wsCat['!ref']) wsCat['!autofilter'] = { ref: wsCat['!ref'] };
-  XLSX.utils.book_append_sheet(wb, wsCat, 'Category Summary');
-
-  const wsTx = XLSX.utils.json_to_sheet(
-    txRows.length ? safeRows(txRows) : [{ Info: 'No transactions yet' }]
-  );
-  wsTx['!cols'] = [
-    ...[17, 10, 14, 32, 42, 32, 20, 20, 21, 21, 21, 21].map(wch => ({ wch })),
+  // 1. Summary: what a person wants first
+  const sum = wb.addWorksheet('Summary', { properties: { tabColor: { argb: GREEN } }, views: [{ showGridLines: false }] });
+  sum.columns = [{ width: 30 }, { width: 26 }];
+  sum.mergeCells('A1:B1');
+  sum.getCell('A1').value = 'HisabFlow · Money report';
+  sum.getCell('A1').font = { bold: true, size: 18, color: { argb: 'FFFFFFFF' } };
+  sum.getCell('A1').fill = fill(GREEN);
+  sum.getCell('A1').alignment = { vertical: 'middle', indent: 1 };
+  sum.getRow(1).height = 36;
+  sum.mergeCells('A2:B2');
+  sum.getCell('A2').value = `Dates: ${displayDate(firstDate)} to ${displayDate(lastDate)} · ${ledgers.length} entries`;
+  sum.getCell('A2').font = { color: { argb: 'FF475569' } };
+  sum.getCell('A2').alignment = { indent: 1 };
+  const cards: Array<[string, number, string, string]> = [
+    ['Money at start', opening, 'FFF1F5F9', 'FF0F172A'],
+    ['Money in', cashIn, 'FFDCFCE7', GREEN],
+    ['Money out', cashOut, 'FFFEE2E2', RED],
+    ['Money left', opening + cashIn - cashOut, 'FFD1FAE5', 'FF065F46'],
   ];
-  if (wsTx['!ref']) wsTx['!autofilter'] = { ref: wsTx['!ref'] };
-  XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
-
-  const wsAcc = XLSX.utils.json_to_sheet(safeRows(accRows));
-  wsAcc['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 22 }, { wch: 22 }, { wch: 20 }];
-  if (wsAcc['!ref']) wsAcc['!autofilter'] = { ref: wsAcc['!ref'] };
-  XLSX.utils.book_append_sheet(wb, wsAcc, 'Accounts');
-
-  const today = displayDate(localDate());
-  for (const [sheet, columns, start] of [
-    [overview, [1], 4], [wsMonthly, [1,2,3], 1], [wsCat, [3], 1],
-    [wsTx, [8,9,10,11], 1], [wsAcc, [2,3], 1],
-  ] as const) {
-    sheet['!rows'] = [{hpt: 24}];
-    sheet['!margins'] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
-    const end = XLSX.utils.decode_range(sheet['!ref'] ?? 'A1').e.r;
-    for (let r = start; r <= end; r++) for (const c of columns) {
-      const cell = sheet[XLSX.utils.encode_cell({ r, c })];
-      if (cell?.t === 'n') cell.z = '#,##0.00;[Red](#,##0.00);0.00';
+  cards.forEach(([label, value, bg, fg], i) => {
+    const row = sum.getRow(4 + i);
+    row.height = 30;
+    row.getCell(1).value = label;
+    row.getCell(2).value = value;
+    row.getCell(2).numFmt = MONEY;
+    for (const c of [1, 2]) {
+      const cell = row.getCell(c);
+      cell.fill = fill(bg);
+      cell.font = { bold: true, size: i === 3 ? 14 : 12, color: { argb: fg } };
+      cell.alignment = { vertical: 'middle', indent: 1, horizontal: c === 2 ? 'right' : 'left' };
+      cell.border = { bottom: { style: 'thin', color: { argb: 'FFFFFFFF' } } };
     }
+  });
+  sum.getCell('A9').value = 'Tip: in "All entries" the Type, Category and Wallet columns have dropdowns.';
+  sum.getCell('A9').font = { italic: true, color: { argb: 'FF64748B' } };
+
+  // names for the dropdowns (written to a hidden "Lists" sheet at the end)
+  const catNames = [...new Set([
+    ...categories.filter((c) => c.type === 'expense').map((c) => catMap.get(c.id) || c.name),
+    ...categories.filter((c) => c.type === 'income').map((c) => catMap.get(c.id) || c.name),
+  ])];
+  const accNames = [...new Set(accounts.map((a) => a.name))];
+
+  // 2. All entries (the sheet "Import from Excel" reads back)
+  const entryCols: Col[] = [
+    { header: 'Date', key: 'date', width: 13 },
+    { header: 'Time', key: 'time', width: 8 },
+    { header: 'Type', key: 'type', width: 11 },
+    { header: 'Item', key: 'item', width: 28 },
+    { header: 'Note', key: 'note', width: 34 },
+    { header: 'Category', key: 'cat', width: 24 },
+    { header: 'Wallet / Bank', key: 'acc', width: 16 },
+    { header: 'To wallet', key: 'to', width: 14 },
+    { header: `Money in (${cur})`, key: 'in', width: 17, money: true, color: GREEN },
+    { header: `Money out (${cur})`, key: 'out', width: 17, money: true, color: RED },
+    { header: `Left after (${cur})`, key: 'bal', width: 18, money: true },
+  ];
+  const ent = addSheet('All entries', entryCols, 'FF0EA5E9');
+  const typeFill: Record<string, string> = { expense: 'FFFEE2E2', income: 'FFDCFCE7', transfer: 'FFE0F2FE' };
+  const typeFont: Record<string, string> = { expense: RED, income: GREEN, transfer: 'FF0369A1' };
+  for (const { tx, cashIn: inn, cashOut: out, balance } of ledgers) {
+    const [y, m, d] = tx.date.split('-').map(Number);
+    const row = ent.addRow({
+      date: new Date(Date.UTC(y, m - 1, d)),
+      time: tx.time || '12:00',
+      type: tx.type[0].toUpperCase() + tx.type.slice(1),
+      item: tx.title,
+      note: tx.description || '',
+      cat: tx.type === 'transfer' ? 'Transfer' : catMap.get(tx.categoryId) || 'Other',
+      acc: accMap.get(tx.accountId) || 'Cash',
+      to: tx.toAccountId ? accMap.get(tx.toAccountId) || '' : '',
+      in: inn || null,
+      out: out || null,
+      bal: balance,
+    });
+    row.getCell('date').numFmt = 'dd-mmm-yyyy';
+    row.getCell('type').fill = fill(typeFill[tx.type]);
+    row.getCell('type').font = { bold: true, color: { argb: typeFont[tx.type] } };
+    row.getCell('type').alignment = { horizontal: 'center' };
+    if (tx.type !== 'transfer') row.getCell('cat').fill = fill(tint(catColor.get(tx.categoryId)));
+    row.getCell('note').alignment = { wrapText: true, vertical: 'top' };
+    row.getCell('bal').font = { bold: true };
   }
-  XLSX.writeFile(wb, `hisabflow-report${rangeTag(range) || `-${today}`}.xlsx`);
+  finish(ent, entryCols.length);
+  // dropdowns also cover empty rows below, so new lines typed in Excel get them too
+  const dvEnd = Math.max(ent.rowCount + 300, 500);
+  dropdown(ent, `C2:C${dvEnd}`, `Lists!$A$2:$A$4`, 'Type');
+  dropdown(ent, `F2:F${dvEnd}`, `Lists!$B$2:$B$${catNames.length + 1}`, 'Category');
+  if (accNames.length) {
+    dropdown(ent, `G2:G${dvEnd}`, `Lists!$C$2:$C$${accNames.length + 1}`, 'Wallet / Bank');
+    dropdown(ent, `H2:H${dvEnd}`, `Lists!$C$2:$C$${accNames.length + 1}`, 'To wallet');
+  }
+
+  // 3. By month
+  const monCols: Col[] = [
+    { header: 'Month', key: 'm', width: 14 },
+    { header: `Money in (${cur})`, key: 'in', width: 18, money: true, color: GREEN },
+    { header: `Money out (${cur})`, key: 'out', width: 18, money: true, color: RED },
+    { header: `Saved (${cur})`, key: 'net', width: 18, money: true },
+    { header: 'Entries', key: 'n', width: 10 },
+  ];
+  const mon = addSheet('By month', monCols, 'FF8B5CF6');
+  const monthName = (ym: string) => new Date(ym + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+  for (const [month, st] of [...monthlyMap.entries()].sort((a, b) => b[0].localeCompare(a[0]))) {
+    const row = mon.addRow({ m: monthName(month), in: st.income, out: st.expense, net: st.income - st.expense, n: st.count });
+    row.getCell('net').font = { bold: true, color: { argb: st.income - st.expense < 0 ? RED : GREEN } };
+  }
+  finish(mon, monCols.length);
+
+  // 4. By category
+  const catCols: Col[] = [
+    { header: 'Month', key: 'm', width: 14 },
+    { header: 'Type', key: 't', width: 11 },
+    { header: 'Category', key: 'c', width: 26 },
+    { header: `Total (${cur})`, key: 'v', width: 18, money: true },
+    { header: 'Entries', key: 'n', width: 10 },
+  ];
+  const byCat = addSheet('By category', catCols, 'FFF59E0B');
+  const catByLabel = new Map(categories.map((c) => [catMap.get(c.id) || c.name, c]));
+  for (const r of [...catMonthlyMap.values()].sort((a, b) => b.month !== a.month ? b.month.localeCompare(a.month) : b.total - a.total)) {
+    const t = r.type.toLowerCase();
+    const row = byCat.addRow({ m: monthName(r.month), t: t[0].toUpperCase() + t.slice(1), c: r.category, v: r.total, n: r.count });
+    row.getCell('t').fill = fill(typeFill[t] ?? 'FFF1F5F9');
+    row.getCell('t').font = { bold: true, color: { argb: typeFont[t] ?? 'FF0F172A' } };
+    row.getCell('c').fill = fill(tint(catByLabel.get(r.category)?.color));
+  }
+  finish(byCat, catCols.length);
+
+  // 5. Wallets & banks
+  const accCols: Col[] = [
+    { header: 'Wallet / Bank', key: 'a', width: 20 },
+    { header: 'Kind', key: 'k', width: 12 },
+    { header: `At start (${cur})`, key: 's', width: 18, money: true },
+    { header: `Now (${cur})`, key: 'b', width: 18, money: true },
+    { header: 'In total?', key: 'i', width: 12 },
+  ];
+  const acc = addSheet('Wallets & banks', accCols, 'FF64748B');
+  for (const a of accounts) acc.addRow({ a: a.name, k: a.type[0].toUpperCase() + a.type.slice(1), s: a.openingBalance,
+    b: a.id != null ? liveBalances.get(a.id) ?? 0 : 0, i: a.includeInNetWorth ? 'Yes' : 'No' });
+  finish(acc, accCols.length);
+  acc.getColumn('b').font = { bold: true };
+
+  // hidden lists that feed the dropdowns, last so the visible sheets keep their order
+  const hidden = wb.addWorksheet('Lists', { state: 'hidden' });
+  hidden.getColumn(1).values = ['Type', 'Expense', 'Income', 'Transfer'];
+  hidden.getColumn(2).values = ['Category', ...catNames];
+  hidden.getColumn(3).values = ['Wallet', ...accNames];
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const today = displayDate(localDate());
+  downloadBlob(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    `hisabflow-report${rangeTag(range) || `-${today}`}.xlsx`);
 }
 
 export async function exportToCSV(range?: DateRange, currency = 'Rs') {
@@ -289,7 +401,7 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
     throw err;
   }
   const { transactions, categories, accounts, opening } = report;
-  const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
+  const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, getLang())]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
   const ledgers = withRunningBalance(transactions, opening);
   let totalIn = 0;
@@ -300,30 +412,34 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   }
   const net = opening + totalIn - totalOut;
   const fmt = (n: number) => `${n < 0 ? '-' : ''}${escHtml(currency)} ${Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
-  const periodLabel = range?.from || range?.to ? `${range.from ? displayDate(range.from) : 'Start'} to ${displayDate(range.to || localDate())}` : 'All entries';
+  // always real dates ("01-Dec-2026 to 22-Dec-2026"), never "All entries"
+  const firstDate = range?.from || ledgers[0]?.tx.date || localDate();
+  const lastDate = range?.to || ledgers[ledgers.length - 1]?.tx.date || localDate();
+  const periodLabel = `${displayDate(firstDate)} ${R('to')} ${displayDate(lastDate)}`;
 
   const rowsHtml = ledgers.length
     ? ledgers
         .slice()
         .reverse()
         .map(({ tx, cashIn, cashOut, balance }) => {
-          const cat = tx.type === 'transfer' ? 'Transfer' : catMap.get(tx.categoryId) || 'Other';
+          const cat = tx.type === 'transfer' ? R('transfer') : catMap.get(tx.categoryId) || R('other');
           const acc = accMap.get(tx.accountId) || 'Cash';
           return `<tr>
-            <td>${escHtml(displayDate(tx.date))}<div class="sub">${escHtml(tx.time || '12:00')}</div></td>
+            <td><bdi>${escHtml(displayDate(tx.date))}</bdi><div class="sub">${escHtml(tx.time || '12:00')}</div></td>
             <td><strong>${escHtml(tx.title)}</strong>${tx.description ? `<div class="sub">${escHtml(tx.description)}</div>` : ''}</td>
             <td>${escHtml(cat)}</td>
             <td>${escHtml(acc)}${tx.type === 'transfer' ? `<div class="sub">→ ${escHtml(accMap.get(tx.toAccountId) || '—')} · ${fmt(tx.amount)}</div>` : ''}</td>
-            <td class="num in">${cashIn ? fmt(cashIn) : '–'}</td>
-            <td class="num out">${cashOut ? fmt(cashOut) : '–'}</td>
-            <td class="num bal">${fmt(balance)}</td>
+            <td class="num in"><bdi>${cashIn ? fmt(cashIn) : '–'}</bdi></td>
+            <td class="num out"><bdi>${cashOut ? fmt(cashOut) : '–'}</bdi></td>
+            <td class="num bal"><bdi>${fmt(balance)}</bdi></td>
           </tr>`;
         })
         .join('')
-    : `<tr><td colspan="7" class="empty">No entries in this period.</td></tr>`;
+    : `<tr><td colspan="7" class="empty">${escHtml(R('none'))}</td></tr>`;
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HisabFlow Report (${escHtml(periodLabel)})</title>
+  const rtl = reportRtl();
+  const html = `<!doctype html><html lang="${rtl ? 'ur' : 'en'}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HisabFlow ${escHtml(R('title'))} (${escHtml(periodLabel)})</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;color:#0f172a;margin:24px;background:#fff}
   .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
@@ -334,9 +450,10 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   .lbl{font-size:12px;color:#64748b;font-weight:600} .val{font-size:18px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
   .in{color:#047857} .out{color:#b91c1c} .bal{font-weight:600}
   table{width:100%;border-collapse:collapse;font-size:13px}
-  th{background:#f8fafc;text-align:left;padding:9px 8px;border-bottom:2px solid #cbd5e1;font-weight:700}
+  th{background:#047857;color:#fff;text-align:start;padding:9px 8px;font-weight:700}
+  thead tr{background:#047857}
   td{padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
-  th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  th.num,td.num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
   .sub{font-size:11px;color:#64748b;margin-top:2px} .empty{text-align:center;color:#64748b;padding:24px}
   .ledger{overflow:auto} tr:nth-child(even){background:#f8fafc}
   td:not(.num){overflow-wrap:anywhere;min-width:7em}td:nth-child(2){min-width:12em}
@@ -350,15 +467,15 @@ export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
     th.num,td.num{white-space:normal;overflow-wrap:anywhere}
   }
 </style></head><body>
-<div class="top"><div><h1>HisabFlow — Cash Report</h1><div class="period">Period: ${escHtml(periodLabel)} · ${ledgers.length} entries</div></div>
-<button class="btn" onclick="window.print()">Print / Save PDF</button></div>
+<div class="top"><div><h1>HisabFlow — ${escHtml(R('title'))}</h1><div class="period">${escHtml(R('dates'))}: <bdi>${escHtml(periodLabel)}</bdi> · ${ledgers.length} ${escHtml(R('entries'))}</div></div>
+<button class="btn" onclick="window.print()">${escHtml(R('print'))}</button></div>
 <div class="cards">
-  <div class="card"><div class="lbl">Opening balance</div><div class="val">${fmt(opening)}</div></div>
-  <div class="card"><div class="lbl">Cash In</div><div class="val in">${fmt(totalIn)}</div></div>
-  <div class="card"><div class="lbl">Cash Out</div><div class="val out">${fmt(totalOut)}</div></div>
-  <div class="card"><div class="lbl">Balance</div><div class="val">${fmt(net)}</div></div>
+  <div class="card"><div class="lbl">${escHtml(R('start'))}</div><div class="val" dir="ltr">${fmt(opening)}</div></div>
+  <div class="card"><div class="lbl">${escHtml(R('moneyIn'))}</div><div class="val in" dir="ltr">${fmt(totalIn)}</div></div>
+  <div class="card"><div class="lbl">${escHtml(R('moneyOut'))}</div><div class="val out" dir="ltr">${fmt(totalOut)}</div></div>
+  <div class="card"><div class="lbl">${escHtml(R('left'))}</div><div class="val" dir="ltr">${fmt(net)}</div></div>
 </div>
-<div class="ledger"><table><thead><tr><th>Date</th><th>Item</th><th>Category</th><th>Account</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Balance</th></tr></thead>
+<div class="ledger"><table><thead><tr><th>${escHtml(R('date'))}</th><th>${escHtml(R('item'))}</th><th>${escHtml(R('category'))}</th><th>${escHtml(R('wallet'))}</th><th class="num">${escHtml(R('moneyIn'))}</th><th class="num">${escHtml(R('moneyOut'))}</th><th class="num">${escHtml(R('leftAfter'))}</th></tr></thead>
 <tbody>${rowsHtml}</tbody></table></div></body></html>`;
 
   if (w && !w.closed) {
@@ -429,9 +546,8 @@ export async function importFromSpreadsheet(file: File, range?: DateRange, previ
   if (file.size > 12*1024*1024) throw Error('LIMIT');
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array', raw:true, sheetRows:50002 });
-  const sheetName = wb.SheetNames.includes('Transactions')
-    ? 'Transactions'
-    : wb.SheetNames[0];
+  // our own files: "All entries" (new) or "Transactions" (older); anything else: the first sheet
+  const sheetName = ['All entries', 'Transactions'].find((n) => wb.SheetNames.includes(n)) ?? wb.SheetNames[0];
   const sheet = wb.Sheets[sheetName];
   const end = XLSX.utils.decode_range(sheet['!fullref'] || sheet['!ref'] || 'A1').e;
   if (end.r > 50000 || end.c >= 100) throw Error('LIMIT');
@@ -465,8 +581,8 @@ export async function importFromSpreadsheet(file: File, range?: DateRange, previ
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const cashInCell = pickField(row,['cash in','cashin']);
-    const cashOutCell = pickField(row,['cash out','cashout']);
+    const cashInCell = pickField(row,['cash in','cashin','money in']);
+    const cashOutCell = pickField(row,['cash out','cashout','money out']);
     const incoming = Number(cashInCell)===0 ? undefined : cashInCell;
     const outgoing = Number(cashOutCell)===0 ? undefined : cashOutCell;
     if (incoming != null && outgoing != null) {skipped++; continue;}
@@ -480,15 +596,15 @@ export async function importFromSpreadsheet(file: File, range?: DateRange, previ
     if (rawType.includes('transfer')) type = 'transfer';
     else if (!amountText.startsWith('-') && (rawType.includes('income') || rawType.includes('credit') || (!rawType && incoming!=null))) type = 'income';
     const accName = String(pickField(row,['account','wallet','payment']) || 'Cash').trim();
-    const dest = String(pickField(row,['to account','toaccount']) ?? '').trim();
+    const dest = String(pickField(row,['to account','toaccount','to wallet']) ?? '').trim();
     if (type==='transfer' && (!dest || dest.toLowerCase()===accName.toLowerCase())) {skipped++;continue;}
 
     const title = String(
-      pickField(row, ['description', 'title', 'note', 'memo', 'item', 'name', 'remark']) ||
+      pickField(row, ['description', 'title', 'item', 'note', 'memo', 'name', 'remark']) ||
         'Imported entry'
     ).trim();
     const description = String(
-      pickField(row, ['notes', 'details', 'comment']) || ''
+      pickField(row, ['notes', 'details', 'comment', 'note']) || ''
     ).trim();
     const date = normalizeDate(XLSX, pickField(row, ['date', 'day']));
     if (!validDate(date)) invalid.push(i+2);
