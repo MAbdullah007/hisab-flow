@@ -3,7 +3,7 @@
 // Per-tab error boundary: one broken screen shows a friendly card + reload, other tabs keep working.
 
 import React from 'react';
-import { RotateCcw, TriangleAlert } from 'lucide-react';
+import { RotateCcw, TriangleExclamationPoint } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 
 function Fallback({ onRetry }: { onRetry: () => void }) {
@@ -14,7 +14,7 @@ function Fallback({ onRetry }: { onRetry: () => void }) {
       className="mx-auto max-w-sm mt-8 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center"
     >
       <div className="mx-auto mb-3 w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
-        <TriangleAlert className="w-6 h-6" strokeWidth={1.75} />
+        <TriangleExclamationPoint className="w-6 h-6" strokeWidth={1.75} />
       </div>
       <h2 className="text-base font-semibold">{t('home.errorTitle')}</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{t('home.errorBody')}</p>

@@ -1,0 +1,70 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Wait until React has taken over from the boot snapshot (window.__hfLive), like a user who sees the app react.
+async function open(page: Page) {
+  await page.goto('./');
+  await page.waitForFunction(() => (window as Window & { __hfLive?: unknown }).__hfLive, undefined, { timeout: 30_000 });
+}
+
+test('opens Home and adds an expense with the keypad', async ({ page }) => {
+  await open(page);
+  const fab = page.getByRole('button', { name: 'Add (hold to speak)' });
+  await expect(fab).toBeVisible();
+  await fab.click();
+  for (const d of ['3', '5', '0']) await page.getByRole('button', { name: d, exact: true }).first().click();
+  await page.getByRole('button', { name: /Next/ }).first().click();
+  await page.getByText('Pick a category').first().waitFor();
+  await page.getByRole('button', { name: /Groceries/ }).first().click();
+  await page.getByRole('button', { name: 'Save expense' }).click();
+  await expect(page.getByText(/350/).first()).toBeVisible();
+});
+
+test('works offline after the first visit', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'Playwright WebKit does not run service workers offline reliably');
+  await open(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Add (hold to speak)' })).toBeVisible();
+});
+
+test('reads an amount from a receipt photo on the device', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'OCR checked once, on Chromium');
+  test.setTimeout(150_000);
+  const outside: string[] = [];
+  page.on('request', (r) => { if (!/^(blob:)?http:\/\/localhost:4173\/|^data:/.test(r.url())) outside.push(r.url()); });
+  await open(page);
+  // Draw a simple receipt and hand it to the file input.
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 2400; c.height = 1120; // larger than 2000 px, so the shrink step runs too
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#000'; g.font = 'bold 140px Arial';
+    g.fillText('Imtiaz Super Market', 80, 260);
+    g.fillText('TOTAL Rs 1,250', 80, 860);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByRole('navigation').getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible({ timeout: 20_000 }); // lazy-loaded tab
+  await page.getByRole('button', { name: /Bank SMS or receipt/ }).first().click();
+  await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.locator('input[inputmode=decimal]')).toHaveValue('1250', { timeout: 120_000 });
+  await expect(page.locator('input[name=note]')).toHaveValue('Imtiaz Super Market');
+  expect(outside, 'photo reader must not call other servers').toEqual([]);
+});
+
+test('Help "Try it now" opens the feature and Back returns to Help', async ({ page }) => {
+  await open(page);
+  await page.getByRole('navigation').getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible({ timeout: 20_000 }); // lazy-loaded tab
+  await page.getByRole('button', { name: /Explore|Help/ }).first().click();
+  const search = page.getByRole('searchbox').first();
+  await search.fill('password');
+  await page.getByRole('button', { name: /password/i }).first().click();
+  await page.getByRole('button', { name: /Try it now/ }).first().click();
+  await expect(page.getByRole('button', { name: /Backup with password/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).first().click();
+  await expect(search).toHaveValue('password');
+});

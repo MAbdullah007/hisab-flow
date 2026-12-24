@@ -9,6 +9,16 @@ import { ShareCard } from './ShareCard';
 import { QuickTour } from './QuickTour';
 import { useShell, type ShellApi } from '@/components/shell/shell-context';
 import type { MorePageId } from '@/components/shell/more-page';
+import type { SettingsFocus } from '@/components/settings/SettingsPage';
+
+export type OpenPage = (page: MorePageId, focus?: SettingsFocus) => void;
+
+// Search, filter and open card survive a trip to a "Try it now" page and back.
+const STATE_KEY = 'hisabflow:help-state';
+type HelpState = { q: string; open: string | null; section: 'all' | 'new' | 'problems' };
+function savedState(): HelpState | null {
+  try { return JSON.parse(sessionStorage.getItem(STATE_KEY) || 'null'); } catch { return null; }
+}
 
 const terms: Record<string,string> = {
   customize:'plus + keypad keyboard amount category first opens start change pehle pehla khule khulta nahi button tap when tapping screen raqam categories ترتیب کی پیڈ پہلے رقم پلس',
@@ -27,6 +37,13 @@ const terms: Record<string,string> = {
   reports:'pdf csv excel share spreadsheet رپورٹ',
   books:'family work separate business ghar shop alag گھر دکان',
   voiceNoMic:'mic microphone voice not working nahi chal raha آواز مائیک',
+  daily:'reminder remind notification alarm daily forget yaad dihani roz bhool یاد دہانی روز',
+  hideBalances:'hide privacy secret eye amount balance chhupao chupao chhupana raqam آنکھ چھپاؤ رقم',
+  categories:'category categories hide add icon colour color sub rename naam badlo nayi کیٹیگری آئیکن رنگ',
+  tags:'tag person people place places name friend banda jagah log @ # لوگ جگہ بندہ',
+  lockedBackup:'password lock secure protect encrypt backup locked tala mehfooz پاس ورڈ لاک تالا',
+  receipt:'receipt photo picture camera bill image scan raseed tasveer رسید تصویر کیمرہ',
+  checkTotals:'total totals wrong incorrect mismatch fix ghalat galat theek ٹوٹل غلط درست',
 };
 
 const destinations: Record<string,MorePageId> = {
@@ -34,14 +51,19 @@ const destinations: Record<string,MorePageId> = {
   customize:'settings', books:'settings', trash:'settings', pin:'settings', udhaarAdd:'udhaar',
   udhaarRemind:'udhaar', bills:'bills', regular:'regular', committee:'committee',
   backup:'backup', restore:'backup', excel:'backup', reports:'backup',
+  daily:'settings', categories:'settings', checkTotals:'settings', lockedBackup:'backup', receipt:'scan',
+};
+// Settings is long: these cards scroll to (and open) their row there.
+const settingsFocus: Record<string,SettingsFocus> = {
+  books:'books', trash:'trash', pin:'pin', customize:'customize', daily:'daily', categories:'categories', checkTotals:'checkTotals',
 };
 
-function actionFor(id:string, shell:ShellApi) {
+function actionFor(id:string, shell:ShellApi, open?:OpenPage) {
   const page = destinations[id];
-  if (page) return () => shell.openMore(page);
+  if (page) return () => open ? open(page, settingsFocus[id]) : shell.openMore(page);
   switch(id) {
-    case 'quick': case 'calendar': return () => shell.goTab('home');
-    case 'charts': return () => shell.goTab('stats');
+    case 'quick': case 'calendar': case 'hideBalances': return () => shell.goTab('home');
+    case 'charts': case 'tags': return () => shell.goTab('stats');
     case 'find': case 'cash': case 'edit': return () => shell.openHistory({focusSearch:id==='find'});
     case 'voice': case 'voiceNoMic': return () => shell.openVoice({autoStart:false});
     case 'bulk': return () => shell.openAdd({startInBulk:true});
@@ -65,15 +87,15 @@ function matches(text:string, query:string, exact:boolean) {
 type Illo = 'tap' | 'chips' | 'bulk' | 'swipe' | 'mic' | 'type' | 'chat' | 'bell' | 'calendar' | 'ticks' | 'repeat' | 'file' | 'restore' | 'sheet' | 'lock' | 'reset' | 'share';
 
 const GROUPS: { id: string; cards: { id: string; illo: Illo }[] }[] = [
-  { id: 'likhna', cards: [{ id: 'add2tap', illo: 'tap' }, { id: 'fast', illo: 'tap' }, { id: 'scan', illo: 'file' }, { id: 'quick', illo: 'chips' }, { id: 'bulk', illo: 'bulk' }, { id: 'edit', illo: 'swipe' }] },
-  { id: 'find', cards: [{ id: 'calendar', illo: 'calendar' }, { id: 'find', illo: 'type' }, { id: 'cash', illo: 'sheet' }, { id: 'charts', illo: 'chips' }] },
+  { id: 'likhna', cards: [{ id: 'add2tap', illo: 'tap' }, { id: 'fast', illo: 'tap' }, { id: 'scan', illo: 'file' }, { id: 'receipt', illo: 'file' }, { id: 'quick', illo: 'chips' }, { id: 'bulk', illo: 'bulk' }, { id: 'edit', illo: 'swipe' }] },
+  { id: 'find', cards: [{ id: 'calendar', illo: 'calendar' }, { id: 'find', illo: 'type' }, { id: 'cash', illo: 'sheet' }, { id: 'charts', illo: 'chips' }, { id: 'tags', illo: 'chat' }] },
   { id: 'plan', cards: [{ id: 'account', illo: 'repeat' }, { id: 'budget', illo: 'chips' }, { id: 'goals', illo: 'ticks' }, { id: 'event', illo: 'calendar' }] },
-  { id: 'setup', cards: [{ id: 'customize', illo: 'tap' }, { id: 'books', illo: 'sheet' }, { id: 'trash', illo: 'restore' }] },
+  { id: 'setup', cards: [{ id: 'customize', illo: 'tap' }, { id: 'categories', illo: 'chips' }, { id: 'daily', illo: 'bell' }, { id: 'books', illo: 'sheet' }, { id: 'trash', illo: 'restore' }, { id: 'checkTotals', illo: 'ticks' }] },
   { id: 'voice', cards: [{ id: 'voice', illo: 'mic' }, { id: 'voiceNoMic', illo: 'type' }] },
   { id: 'udhaar', cards: [{ id: 'udhaarAdd', illo: 'chat' }, { id: 'udhaarRemind', illo: 'bell' }] },
   { id: 'bills', cards: [{ id: 'bills', illo: 'calendar' }, { id: 'committee', illo: 'ticks' }, { id: 'regular', illo: 'repeat' }] },
-  { id: 'backup', cards: [{ id: 'backup', illo: 'file' }, { id: 'restore', illo: 'restore' }, { id: 'excel', illo: 'sheet' }, { id: 'reports', illo: 'file' }] },
-  { id: 'pin', cards: [{ id: 'pin', illo: 'lock' }, { id: 'pinForgot', illo: 'reset' }] },
+  { id: 'backup', cards: [{ id: 'backup', illo: 'file' }, { id: 'restore', illo: 'restore' }, { id: 'excel', illo: 'sheet' }, { id: 'reports', illo: 'file' }, { id: 'lockedBackup', illo: 'lock' }] },
+  { id: 'pin', cards: [{ id: 'pin', illo: 'lock' }, { id: 'pinForgot', illo: 'reset' }, { id: 'hideBalances', illo: 'lock' }] },
   { id: 'share', cards: [{ id: 'share', illo: 'share' }] },
 ];
 
@@ -203,11 +225,12 @@ function Illustration({ kind }: { kind: Illo }) {
   }
 }
 
-export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share' }) {
+export function HelpPage({ onBack, focus, onOpen, resume }: { onBack: () => void; focus?: 'share'; onOpen?: OpenPage; resume?: boolean }) {
   const t = useT();
   const lang = useLang();
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState<string | null>(focus === 'share' ? 'share' : null);
+  const [initial] = useState(() => (resume && !focus ? savedState() : null));
+  const [q, setQ] = useState(initial?.q ?? '');
+  const [open, setOpen] = useState<string | null>(focus === 'share' ? 'share' : initial?.open ?? null);
   const shareRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focus !== 'share') return;
@@ -215,9 +238,19 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
     return () => window.clearTimeout(id);
   }, [focus]);
 
+  // Coming back from "Try it now": show the same card again.
+  useEffect(() => {
+    if (!initial?.open) return;
+    const id = window.setTimeout(() => document.getElementById('hf-help-' + initial.open)?.scrollIntoView({ block: 'start' }), 60);
+    return () => window.clearTimeout(id);
+  }, [initial]);
+
   const shell = useShell();
   const local = (en:string, roman:string, ur:string) => lang==='en'?en:lang==='ur'?ur:roman;
-  const [section, setSection] = useState<'all'|'new'|'problems'>('all');
+  const [section, setSection] = useState<HelpState['section']>(initial?.section ?? 'all');
+  const remember = (cardId: string | null) => {
+    try { sessionStorage.setItem(STATE_KEY, JSON.stringify({ q, open: cardId, section } satisfies HelpState)); } catch { /* private mode */ }
+  };
   const index = useMemo(()=>new Map(GROUPS.flatMap(g=>g.cards.map(({id})=>[
     id, [terms[id], ...LANGS_ALL.flatMap(l=>[translate('more.hq_'+id,undefined,l),translate('more.ha_'+id,undefined,l)])].join(' ').toLowerCase()
   ] as const))),[]);
@@ -256,7 +289,7 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
             {key==='all'?local('All features','Sab features','تمام سہولتیں'):key==='new'?local('What’s new','Naya kya hai?','نیا کیا ہے؟'):local('Common problems','Aam maslay','عام مسائل')}
           </button>)}
         </div>
-        {section==='all' && <QuickTour />}
+        {section==='all' && <QuickTour onOpen={onOpen ? (p) => { remember(null); onOpen(p); } : undefined} />}
       </>}
       {groups.length === 0 && <p className={`py-8 text-center ${smallCls} ${mutedCls}`}>{t('more.helpNoResult')}</p>}
       {groups.map((g) => (
@@ -264,11 +297,12 @@ export function HelpPage({ onBack, focus }: { onBack: () => void; focus?: 'share
           <SectionTitle>{t(`more.hg_${g.id}`)}</SectionTitle>
           <div className="space-y-2">
             {g.cards.map((c) => {
-              const action = actionFor(c.id,shell);
+              const go = actionFor(c.id,shell,onOpen);
+              const action = go && (() => { remember(c.id); go(); });
               const isOpen = open===c.id || (open===null && only===c.id);
               const steps = t(`more.ha_${c.id}`).split('\n');
               return (
-                <Card key={c.id} className="overflow-hidden scroll-mt-4" ref={c.id === 'share' ? shareRef : undefined}>
+                <Card key={c.id} id={`hf-help-${c.id}`} className="overflow-hidden scroll-mt-4" ref={c.id === 'share' ? shareRef : undefined}>
                   <button
                     type="button"
                     aria-expanded={isOpen}

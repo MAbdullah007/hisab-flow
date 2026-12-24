@@ -7,7 +7,7 @@
 
 import { useShell } from '@/components/shell/shell-context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRightLeft, Calendar, Check, CircleHelp, FolderPlus, ListPlus, Mic, MicOff, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, Calendar, Check, CircleQuestionMark, FolderPlus, ListPlus, Mic, MicOff, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
 import { localDate } from '@/lib/date';
@@ -938,7 +938,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
                   {cat && (
                     <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-slate-100">
                       <span className="text-slate-500 line-through">{displayName(cat, lang)}</span>
-                      <ArrowRightLeft className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      <ArrowLeftRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
                       <span>{it.to}</span>
                     </p>
                   )}
@@ -952,7 +952,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
               return (
                 <div key={i} className="space-y-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
                   <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-400">
-                    <ArrowRightLeft className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <ArrowLeftRight className="h-4 w-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
                     {rows.length ? cmdText('moveTitle', lang, { n: rows.length, to: toLabel }) : cmdText('moveNone', lang)}
                   </p>
                   {rows.slice(0, 3).map((tx) => (
@@ -965,7 +965,7 @@ export function VoicePanel({ data, autoStart = false, initialText = '', onDone, 
             if (it.kind === 'question') {
               return (
                 <div key={i} className="flex gap-3 rounded-2xl bg-sky-50 p-3.5 dark:bg-sky-950/40">
-                  <CircleHelp className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                  <CircleQuestionMark className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <p className="text-[15px] leading-relaxed text-sky-950 dark:text-sky-100" aria-live="polite">
                     {it.answer}
                   </p>

@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react';
 import type { AppData } from '@/lib/app-data';
 import { displayDate, localDate, localMonth } from '@/lib/date';
 import { useT } from '@/lib/i18n';
+import { confirmSheet } from '@/lib/ui/confirm';
+import { toastError } from '@/lib/ui/toast';
 import { Card, PageHeader, money, inputCls, mutedCls, smallCls, updateSettings } from './ui';
 
 const modes = ['goals', 'events', 'subscriptions'] as const;
@@ -98,7 +100,7 @@ export function FinancePage({data,onBack}: {data: AppData; onBack: () => void}) 
         yearly:form.has('yearly')};
       if (!next.name || (kind === 'events' && (next.start > next.end ||
         plans.some(p=>p.id!==next.id && p.kind==='events' && p.name.toLowerCase()===next.name.toLowerCase())))) {
-        window.alert(t('more.invalidPlan'));return;
+        toastError(t('more.invalidPlan'));return;
       }
       void write([next,...plans.filter(p=>p.id!==next.id)]);
     }}>
@@ -125,8 +127,8 @@ export function FinancePage({data,onBack}: {data: AppData; onBack: () => void}) 
             {!s.hideBalances && <progress className="w-full accent-emerald-600" max={p.amount} value={n}/>}</>}
           <div className="flex justify-between">
             <button disabled={busy} className={btn} onClick={()=>setDraft(p)}>{t('common.edit')}</button>
-            <button disabled={busy} className={btn+' text-rose-600'} onClick={()=>{
-              if(window.confirm(t('common.delete')+' '+p.name+'?')) void write(plans.filter(x=>x.id!==p.id));
+            <button disabled={busy} className={btn+' text-rose-600'} onClick={async()=>{
+              if(await confirmSheet({title:t('common.delete')+' '+p.name+'?',tone:'danger',confirmLabel:t('common.delete')})) void write(plans.filter(x=>x.id!==p.id));
             }}>{t('common.delete')}</button>
           </div>
         </Card>;

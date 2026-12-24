@@ -86,7 +86,7 @@ export function CashCalendar({ data, month, onChange, empty, open, setOpen }: {
       {day <= today && !totals.get(day)?.expense && <button aria-pressed={marks.includes(day)} onClick={toggleDay} className="mt-2 min-h-11 w-full rounded-xl bg-slate-100 dark:bg-slate-800 aria-pressed:text-emerald-600">{marks.includes(day) ? '✓ ' : ''}{t('home.noSpend')}</button>}
       <button className="mt-3 w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-sm"
         onClick={() => { select(""); setOpen(false); shell.openHistory({ day }); }}>
-        <span className="flex justify-between font-semibold"><bdi>{displayDate(day)}</bdi><span className="text-emerald-700 dark:text-emerald-300">{t('home.viewDay')} ›</span></span>
+        <span className="flex justify-between font-semibold"><bdi>{displayDate(day)}</bdi><span className="text-emerald-700 dark:text-emerald-300">{t('home.viewDay')} <span aria-hidden className="inline-block rtl:-scale-x-100">›</span></span></span>
         <span className="grid grid-cols-2 gap-2 mt-2">
           {(['income','expense'] as const).map(k => <span key={k} className={k === 'income' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}>
             {t('common.'+k)}<strong className="block [overflow-wrap:anywhere]" dir="ltr">{m.money(totals.get(day)?.[k] ?? 0)}</strong>

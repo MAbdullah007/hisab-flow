@@ -2,7 +2,18 @@
 
 import { useState } from 'react';
 import { useShell } from '@/components/shell/shell-context';
+import type { MorePageId } from '@/components/shell/more-page';
 import { useLang, useT } from '@/lib/i18n';
+
+// The step survives leaving Help (Charts, Budgets, Backup...), so the tour picks up where it was.
+const STEP_KEY = 'hisabflow:tour-step';
+function savedStep() {
+  try {
+    const v = sessionStorage.getItem(STEP_KEY);
+    const n = v == null ? -1 : Number(v);
+    return Number.isInteger(n) ? n : -1;
+  } catch { return -1; }
+}
 
 const copy = {
   en: {
@@ -37,12 +48,17 @@ const copy = {
   },
 };
 
-export function QuickTour() {
+export function QuickTour({ onOpen }: { onOpen?: (page: MorePageId) => void }) {
   const shell = useShell();
   const t = useT();
   const text = copy[useLang()];
-  const [step, setStep] = useState(-1);
   const total = text.steps.length;
+  const [step, setStepState] = useState(() => Math.max(-1, Math.min(total, savedStep())));
+  const setStep = (n: number) => {
+    setStepState(n);
+    try { sessionStorage.setItem(STEP_KEY, String(n)); } catch { /* private mode */ }
+  };
+  const more = (page: MorePageId) => () => (onOpen ? onOpen(page) : shell.openMore(page));
   const button = 'min-h-11 rounded-xl px-3 text-sm font-semibold';
   if (step < 0 || step === total) return (
     <button type="button" className={button + ' w-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'}
@@ -52,8 +68,8 @@ export function QuickTour() {
     () => shell.openAdd({ defaultType: 'expense' }),
     () => shell.openVoice({ initialText: 'chai 50' }),
     () => shell.goTab('stats'),
-    () => shell.openMore('budgets'),
-    () => shell.openMore('backup'),
+    more('budgets'),
+    more('backup'),
   ];
   const labels = [t('common.add'), '“chai 50”', t('common.navStats'), t('more.budgetsTitle'), t('more.backupTitle')];
   return (

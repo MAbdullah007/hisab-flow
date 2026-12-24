@@ -7,8 +7,8 @@ import { useShell } from '@/components/shell/shell-context';
 import { useT } from '@/lib/i18n';
 import { localDate } from '@/lib/date';
 import { PageHeader, inputCls, mutedCls } from './ui';
-
-type Reader = new () => { detect(source: ImageBitmap): Promise<{rawValue:string}[]> };
+import { lockText } from './lock-text';
+import { guessTitle, hasNativeReader, readImageText } from '@/lib/ocr';
 
 // Ignore unlabelled digit strings, which often identify accounts or reference numbers.
 export function suggestedAmounts(text:string): number[] {
@@ -26,7 +26,9 @@ export function suggestedAmounts(text:string): number[] {
 export function ScanPage({onBack}:{onBack:()=>void}) {
   const t = useT();
   const shell = useShell();
-  const Detector = typeof window === 'undefined' ? undefined : (window as Window & { TextDetector?: Reader }).TextDetector;
+  const [native] = useState(hasNativeReader);
+  const [progress,setProgress] = useState(0);
+  const [note,setNote] = useState('');
   const [text,setText] = useState('');
   const [amount,setAmount] = useState('');
   const [busy,setBusy] = useState(false);
@@ -39,24 +41,24 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
     setIncome(/\b(credited|received)\b/i.test(value) && !/\b(debited|paid|sent|reversed|failed|not)\b/i.test(value));
   }
   async function scan(file:File) {
-    if (!Detector) return;
     setBusy(true);
     setFailed(false);
     setText('');
     setIncome(false);
     setAmount('');
-    let image:ImageBitmap | undefined;
+    setProgress(0);
     try {
       if(file.size>12*1024*1024 || !file.type.startsWith('image/')) throw Error();
-      image = await createImageBitmap(file);
-      const lines = await new Detector().detect(image);
-      const result = lines.map(l=>l.rawValue).join('\n').trim();
+      const result = await readImageText(file, setProgress);
       if(!result) throw Error();
-      readText(result.slice(0,12000));
+      const value = result.slice(0,12000);
+      readText(value);
+      const found = suggestedAmounts(value);
+      if(found.length===1) setAmount(String(found[0]));
+      setNote(n=>n || guessTitle(value));
     } catch {
       setFailed(true);
     } finally {
-      image?.close();
       setBusy(false);
     }
   }
@@ -78,18 +80,19 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
         <ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-600"/>
         {t('more.scanPrivacy')}
       </p>
-      {Detector && <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-emerald-500 px-3 text-sm font-medium focus-within:ring-2">
+      <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-emerald-500 px-3 text-sm font-medium focus-within:ring-2">
         <ImagePlus size={18}/>{t('more.pickReceipt')}
         <input type="file" accept="image/*" disabled={busy} className="sr-only" onChange={e=>{
           const file=e.target.files?.[0]; e.target.value=''; if(file) void scan(file);
         }}/>
-      </label>}
-      {busy && <progress className="w-full"/>}
+      </label>
+      {!native && !busy && !text && <p className={'text-xs leading-5 '+mutedCls}>{lockText('firstPhoto')}</p>}
+      {busy && <div role="status" className="space-y-1"><p className={'text-xs '+mutedCls}>{lockText('readPhoto')}</p>{progress>0 ? <progress className="w-full" value={progress} max={1}/> : <progress className="w-full"/>}</div>}
       <textarea value={text} disabled={busy} maxLength={12000} spellCheck={false} autoComplete="off"
         aria-label={t('more.bankText')} placeholder={t('more.scanExample')}
         onChange={e=>{readText(e.target.value);setAmount('');}}
         className={inputCls+' min-h-24 py-2'}/>
-      {(!Detector || failed) && !text && <p role="status" className={'text-xs leading-5 '+mutedCls}>{t('more.pasteInstead')}</p>}
+      {failed && !text && <p role="status" className="text-xs leading-5 text-amber-700 dark:text-amber-300">{lockText('photoFailed')}</p>}
     </section>
     <form className="space-y-3" onSubmit={e=>{
       e.preventDefault();
@@ -97,7 +100,7 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
       shell.openAdd({defaultDate:String(fields.get('date')), prefill:{
         title:'', note:String(fields.get('note')||'').trim(), type:income?'income':'expense', amount:Number(amount)
       }});
-      setText(''); setAmount(''); setIncome(false); e.currentTarget.reset();
+      setText(''); setAmount(''); setIncome(false); setNote(''); e.currentTarget.reset();
     }}>
       <section className={section}>
         {step(2,t('more.scanAmount'))}
@@ -119,7 +122,7 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
         className={button+' flex-1 aria-pressed:bg-emerald-700 aria-pressed:text-white'}
         onClick={()=>setIncome(value)}>{t(value?'common.income':'common.expense')}</button>)}</div>
       <label className="block">{t('more.date')}<DateField name="date"  required defaultValue={localDate()} className={inputCls}/></label>
-      <label className="block">{t('more.noteOptional')}<input name="note" maxLength={500} className={inputCls}/></label>
+      <label className="block">{t('more.noteOptional')}<input name="note" value={note} onChange={e=>setNote(e.target.value)} maxLength={500} className={inputCls}/></label>
       <p className={'text-sm '+mutedCls}>{t('more.scanReview')}</p>
       <button disabled={busy||!(Number(amount)>0)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 font-semibold text-white disabled:opacity-50">{t('more.reviewDraft')}<ArrowRight size={18} className="rtl:rotate-180"/></button>
       </section>

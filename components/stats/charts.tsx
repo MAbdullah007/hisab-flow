@@ -5,7 +5,7 @@
 // (the ranked list under the donut names every slice; tables).
 
 import React, { useState } from 'react';
-import { BarChart3, Table2 } from 'lucide-react';
+import { ChartColumn, Table2 } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import type { AppSettings } from '@/lib/types';
 import { Card, Money, money, mutedCls, smallCls, useWidth } from '@/components/more/ui';
@@ -46,7 +46,7 @@ export function ChartCard({
           aria-label={showTable ? t('more.showChart') : t('more.showTable')}
           className="-me-2 -mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
         >
-          {showTable ? <BarChart3 className="h-4 w-4" strokeWidth={1.75} /> : <Table2 className="h-4 w-4" strokeWidth={1.75} />}
+          {showTable ? <ChartColumn className="h-4 w-4" strokeWidth={1.75} /> : <Table2 className="h-4 w-4" strokeWidth={1.75} />}
           {showTable ? t('more.chart') : t('more.table')}
         </button>
       </div>

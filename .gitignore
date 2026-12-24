@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# offline photo reader, copied from node_modules by scripts/copy-ocr.mjs
+/public/ocr/
+/test-results/
+/playwright-report/

@@ -7,6 +7,7 @@ import { backupBook } from '@/lib/excel';
 import { db } from '@/lib/db';
 import {
   buildFullJsonBackup,
+  downloadBlob,
   exportFullJsonBackup,
   exportPrintReport,
   exportToCSV,
@@ -18,7 +19,8 @@ import {
 } from '@/lib/excel';
 import { translate } from '@/lib/i18n';
 import type { AppSettings } from '@/lib/types';
-import { confirmSheet } from '@/lib/ui/confirm';
+import { confirmSheet, passwordSheet } from '@/lib/ui/confirm';
+import { lockText } from './lock-text';
 import { clearLocalState } from '@/lib/ui/snapshot';
 import { toast, toastError } from '@/lib/ui/toast';
 
@@ -47,20 +49,36 @@ export function canShareFiles(): boolean {
   }
 }
 
-/** JSON backup: Web Share (WhatsApp / Drive / Gmail) when possible, else download. Returns true on success. */
-export async function takeBackup(settings: AppSettings, mode: 'auto' | 'download' = 'auto'): Promise<boolean> {
+/** JSON backup: Web Share (WhatsApp / Drive / Gmail) when possible, else download. Returns true on success.
+ *  `locked` asks for a password and saves an encrypted file instead (never falls back to a plain file). */
+export async function takeBackup(settings: AppSettings, mode: 'auto' | 'download' = 'auto', locked = false): Promise<boolean> {
   try {
+    let password: string | null = null;
+    if (locked) {
+      const { MIN_PASSWORD } = await import('@/lib/backup-lock');
+      password = await passwordSheet({
+        title: lockText('lockedBackup'), message: lockText('noRecovery'), confirmLabel: tr('common.save'),
+        password: { label: lockText('newPassword'), repeatLabel: lockText('repeatPassword'), minLength: MIN_PASSWORD },
+      });
+      if (!password) return false;
+    }
+    const built = await buildFullJsonBackup();
+    let { blob, filename } = built;
+    if (password) {
+      const { lockBackup } = await import('@/lib/backup-lock');
+      blob = await lockBackup(blob, password);
+      filename = filename.replace(/^hisabflow-backup/, 'hisabflow-backup-locked');
+    }
     if (mode === 'auto' && canShareFiles()) {
-      const { blob, filename } = await buildFullJsonBackup();
       const file = new File([blob], filename, { type: 'application/json' });
       try {
         await navigator.share({ files: [file], title: 'HisabFlow backup' });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return false; // user closed the share sheet
-        await exportFullJsonBackup();
+        downloadBlob(blob, filename);
       }
     } else {
-      await exportFullJsonBackup();
+      downloadBlob(blob, filename);
     }
     if (!await confirmedFile()) return false;
     await markBackedUp(settings);
@@ -108,6 +126,23 @@ export async function runImport(file: File, range?: DateRange): Promise<void> {
 export async function runRestore(file: File): Promise<void> {
   let backup;
   try {
+    const { isLockedBackup, unlockBackup } = await import('@/lib/backup-lock');
+    if (await isLockedBackup(file)) {
+      for (;;) {
+        const password = await passwordSheet({
+          title: lockText('enterPassword'), confirmLabel: lockText('open'),
+          password: { label: lockText('passwordLabel'), minLength: 1 },
+        });
+        if (!password) return;
+        try {
+          file = await unlockBackup(file, password);
+          break;
+        } catch (err) {
+          if (err instanceof Error && err.message === 'BACKUP_LIMIT') throw err;
+          toastError(lockText('wrongPassword'));
+        }
+      }
+    }
     backup = await readBackupFile(file);
   } catch (err) {
     toastError(err instanceof Error && err.message==='BACKUP_LIMIT' ? backupText('tooBig') : tr('more.restoreBadFile'));
@@ -153,6 +188,26 @@ export async function runRestore(file: File): Promise<void> {
   } catch (err) {
     console.warn('[HisabFlow] restore failed', err);
     toastError(tr('more.restoreFailed'));
+  }
+}
+
+/** Recount daily/monthly/account totals from the entries. Entries themselves are never written. */
+export async function checkTotals(): Promise<void> {
+  try {
+    const { rebuild, revision, revisionKey } = await import('@/lib/summaries');
+    const snap = async () => JSON.stringify((await db.summaries.toArray()).filter(r => r.key !== revisionKey)
+      .map(r => [r.key, r.balance, r.income, r.expense]).filter(r => r[1] || r[2] || r[3]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+    let same = false;
+    await db.transaction('rw', db.transactions, db.summaries, async (tx) => {
+      const before = await snap();
+      await rebuild(tx);
+      same = before === await snap();
+      await db.summaries.put(revision());
+    });
+    toast(lockText(same ? 'totalsOk' : 'totalsFixed'), { kind: 'success' });
+  } catch (err) {
+    console.warn('[HisabFlow] totals check failed', err);
+    toastError(lockText('totalsFailed'));
   }
 }
 

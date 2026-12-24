@@ -543,4 +543,17 @@ export const cases: Case[] = [
   unk(''),
   add('chai', { a: null, c: T }),
   add('petrol dalwaya', { a: null, c: FU }),
+  // 24-Dec: everyday words added to the lexicon
+  add('kaleji 400', { a: 400, c: G }),
+  add('naashpati 250 ki li', { a: 250, c: G }),
+  add('elaichi 200', { a: 200, c: G }),
+  add('kheer 300', { a: 300, c: F }),
+  add('chapati 60', { a: 60, c: F }),
+  add('dalmoth 150', { a: 150, c: T }),
+  add('ac service 2500', { a: 2500, c: H }),
+  add('gas refill 1800', { a: 1800, c: B }),
+  add('nadra fee 750', { a: 750, c: O }),
+  add('janaza ka kharcha 5000', { a: 5000, c: O }),
+  add('sim load 500', { a: 500, c: MO }),
+  add('bike petrol 1000', { a: 1000, c: FU }),
 ];

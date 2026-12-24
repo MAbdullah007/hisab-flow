@@ -31,12 +31,15 @@ export function ConfirmSheet({
   choices,
   typeToConfirm,
   hideConfirm,
+  password,
 }: ConfirmSheetProps) {
   const t = useT();
   const titleId = useId();
   const descId = useId();
   const [value, setValue] = useState(choices?.defaultValue ?? choices?.options[0]?.value ?? '');
   const [typed, setTyped] = useState('');
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
   const panel = useRef<HTMLDivElement>(null);
   useModalFocus(open, panel);
   // Back button / Escape = cancel.
@@ -45,7 +48,9 @@ export function ConfirmSheet({
   if (!open) return null;
 
   const [typePre = '', typePost = ''] = t('common.typeToConfirm', { word: '|' }).split('|');
-  const canConfirm = !typeToConfirm || typed.trim().toUpperCase() === typeToConfirm.toUpperCase();
+  const pwOk = !password || (pw.length >= password.minLength && (!password.repeatLabel || pw === pw2));
+  const canConfirm = pwOk && (!typeToConfirm || typed.trim().toUpperCase() === typeToConfirm.toUpperCase());
+  const field = 'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-base';
   const confirmCls =
     tone === 'danger'
       ? 'bg-rose-600 hover:bg-rose-700 text-white'
@@ -106,6 +111,23 @@ export function ConfirmSheet({
           </label>
         )}
 
+        {password && (
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (canConfirm) onResult({ ok: true, value: pw }); }}>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-slate-500">{password.label}</span>
+              <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={password.repeatLabel ? 'new-password' : 'current-password'} minLength={password.minLength} dir="ltr" className={field} />
+            </label>
+            {password.repeatLabel && (
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-500">{password.repeatLabel}</span>
+                <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" dir="ltr" className={field} />
+              </label>
+            )}
+            {password.hint && <p className="text-xs text-slate-500">{password.hint}</p>}
+            <button type="submit" hidden aria-hidden tabIndex={-1} />
+          </form>
+        )}
+
         <div className={`grid gap-2 ${hideConfirm ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <button
             data-autofocus
@@ -119,7 +141,7 @@ export function ConfirmSheet({
             <button
               type="button"
               disabled={!canConfirm}
-              onClick={() => onResult({ ok: true, value: choices ? value : undefined })}
+              onClick={() => onResult({ ok: true, value: password ? pw : choices ? value : undefined })}
               className={`py-3 rounded-2xl text-sm font-semibold disabled:opacity-40 ${confirmCls}`}
             >
               {confirmLabel ?? t('common.confirm')}

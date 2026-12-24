@@ -2,7 +2,7 @@
 
 import { DateField } from '@/components/ui/DateField';
 import React, { useRef, useState } from 'react';
-import { DatabaseBackup, FileDown, FileSpreadsheet, FileText, FileUp, History, Share2, ShieldCheck } from 'lucide-react';
+import { DatabaseBackup, FileDown, LockKeyhole, FileSpreadsheet, FileText, FileUp, History, Share2, ShieldCheck } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { addDays, displayDate, localDate } from '@/lib/date';
 import type { DateRange } from '@/lib/excel';
@@ -10,6 +10,7 @@ import { useT } from '@/lib/i18n';
 import { agoLabel, canShareFiles, isBackupStale, runExcel, runImport, runRestore, takeBackup } from './backup-actions';
 import { StorageStatus } from './StorageStatus';
 import { backupText } from './backup-text';
+import { lockText } from './lock-text';
 import { backupBook } from '@/lib/excel';
 import { Btn, Card, PageHeader, SectionTitle, Toggle, mutedCls, smallCls, updateSettings } from './ui';
 
@@ -88,6 +89,10 @@ export function BackupPage({ data, onBack }: { data: AppData; onBack: () => void
           </Btn>
         )}
         <p className={`mt-2 ${smallCls} ${mutedCls}`}>{backupText('private')}</p>
+        <Btn variant="ghost" className="mt-1 w-full" disabled={busy} onClick={() => run(() => takeBackup(s, 'auto', true))}>
+          <LockKeyhole className="h-5 w-5" strokeWidth={1.75} /> {lockText('lockedBackup')}
+        </Btn>
+        <p className={`${smallCls} ${mutedCls} text-center`}>{lockText('lockedSub')}</p>
       </Card>
 
       <SectionTitle>{t('more.reports')}</SectionTitle>

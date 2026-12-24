@@ -5,7 +5,7 @@ export const common: Strings = {
   en: {
     navHome: 'Home', navHistory: 'History', navStats: 'Charts', navMore: 'More',
     add: 'Add', save: 'Done', saveEntry: 'Add', cancel: 'Cancel', close: 'Close', edit: 'Edit',
-    delete: 'Delete', undo: 'Undo', deleted: 'Deleted', saved: 'Added', retry: 'Try again',
+    delete: 'Delete', undo: 'Undo', deleted: 'Deleted', saved: 'Added', retry: 'Try again', loading: 'Opening your cashbook…',
     today: 'Today', yesterday: 'Yesterday', thisMonth: 'This month',
     expense: 'Expense', income: 'Income', transfer: 'Transfer', udhaar: 'Udhaar', balance: 'Balance',
     cash: 'Cash', bank: 'Bank', search: 'Search', seeAll: 'See all', more: 'More', newCategory: 'New category',
@@ -29,7 +29,7 @@ export const common: Strings = {
   roman: {
     navHome: 'Home', navHistory: 'Hisaab', navStats: 'Charts', navMore: 'Aur',
     add: 'Likho', save: 'Ho gaya', saveEntry: 'Likh do', cancel: 'Rehne do', close: 'Band karo', edit: 'Badlo',
-    delete: 'Hatao', undo: 'Wapas', deleted: 'Hata diya', saved: 'Likh diya', retry: 'Phir se try karo',
+    delete: 'Hatao', undo: 'Wapas', deleted: 'Hata diya', saved: 'Likh diya', retry: 'Phir se try karo', loading: 'Khata khul raha hai…',
     today: 'Aaj', yesterday: 'Kal', thisMonth: 'Is mahine',
     expense: 'Kharcha', income: 'Aamdani', transfer: 'Transfer', udhaar: 'Udhaar', balance: 'Bachat',
     cash: 'Cash', bank: 'Bank', search: 'Dhoondo', seeAll: 'Sab dekho', more: 'Aur', newCategory: 'Nayi category',
@@ -53,7 +53,7 @@ export const common: Strings = {
   ur: {
     navHome: 'ہوم', navHistory: 'حساب', navStats: 'چارٹس', navMore: 'مزید',
     add: 'لکھو', save: 'ہو گیا', saveEntry: 'لکھ دو', cancel: 'رہنے دو', close: 'بند کرو', edit: 'بدلو',
-    delete: 'ہٹاؤ', undo: 'واپس', deleted: 'ہٹا دیا', saved: 'لکھ دیا', retry: 'دوبارہ کوشش',
+    delete: 'ہٹاؤ', undo: 'واپس', deleted: 'ہٹا دیا', saved: 'لکھ دیا', retry: 'دوبارہ کوشش', loading: 'کھاتا کھل رہا ہے…',
     today: 'آج', yesterday: 'کل', thisMonth: 'اس مہینے',
     expense: 'خرچہ', income: 'آمدنی', transfer: 'ٹرانسفر', udhaar: 'ادھار', balance: 'بچت',
     cash: 'کیش', bank: 'بینک', search: 'تلاش', seeAll: 'سب دیکھو', more: 'مزید', newCategory: 'نئی کیٹیگری',

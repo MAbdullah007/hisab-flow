@@ -6,6 +6,7 @@
 // - Back button / Escape close it (top sheet first), focus moves into the sheet and returns on close, body scroll is locked.
 // - Respects safe-area insets and prefers-reduced-motion. No dependencies.
 
+import { X } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { useBackHandler } from '@/lib/ui/use-back';
@@ -224,7 +225,7 @@ export function Sheet({
               )}
               <div className="flex shrink-0 items-center gap-1">
                 {headerAction}
-                <button aria-label={t('common.close')} type="button" className="size-11 rounded-full text-xl" onClick={onClose}>×</button>
+                <button aria-label={t('common.close')} type="button" className="size-11 rounded-full text-xl" onClick={onClose}><X className="mx-auto h-5 w-5" strokeWidth={1.75} /></button>
               </div>
             </div>
           )}

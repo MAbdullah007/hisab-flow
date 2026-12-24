@@ -8,22 +8,27 @@
     "postbuild": "node scripts/postbuild-sw.mjs",
     "start": "next start",
     "lint": "eslint",
-    "test:finance": "tsx scripts/verify-consistency.ts",
+    "test:finance": "tsx scripts/verify-consistency.ts && tsx scripts/test-backup-lock.ts",
     "test:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/run-tests.ts && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/fuzz.ts",
     "icons": "node scripts/generate-icons.mjs",
     "size": "node scripts/first-load-bytes.mjs",
-    "serve:out": "node scripts/serve-out.mjs"
+    "serve:out": "node scripts/serve-out.mjs",
+    "predev": "node scripts/copy-ocr.mjs",
+    "prebuild": "node scripts/copy-ocr.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "lucide-react": "^1.90.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tesseract.js": "^7.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",

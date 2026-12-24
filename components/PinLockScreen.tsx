@@ -22,7 +22,7 @@ export function PinLockScreen({
   const t = useT();
   const pick = (en:string, roman:string, ur:string) => lang === 'en' ? en : lang === 'ur' ? ur : roman;
   const forgot = pick('Forgot PIN?', 'PIN bhool gaye?', 'پن بھول گئے؟');
-  const book = activeBook?.name || 'Main';
+  const book = activeBook?.name || t('home.bookMain');
   const length = pinLengthOf(settings);
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
@@ -33,7 +33,11 @@ export function PinLockScreen({
 
   useEffect(() => {
     if (lockUntil <= Date.now()) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
+    const t = setInterval(() => {
+      const n = Date.now();
+      setNow(n);
+      if (n >= lockUntil) clearInterval(t);
+    }, 500);
     return () => clearInterval(t);
   }, [lockUntil]);
 

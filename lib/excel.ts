@@ -29,7 +29,7 @@ function loadXLSX(): Promise<XLSXModule> {
   return xlsxPromise;
 }
 
-function downloadBlob(blob: Blob, filename: string) {
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -281,7 +281,14 @@ function escHtml(v: string): string {
 export async function exportPrintReport(currency = 'Rs', range?: DateRange) {
   // Open the tab before any await so it still counts as the user's tap (iPhone/Safari blocks it otherwise).
   const w = typeof window !== 'undefined' ? window.open('', '_blank') : null;
-  const { transactions, categories, accounts, opening } = await readReport(range);
+  let report: Awaited<ReturnType<typeof readReport>>;
+  try {
+    report = await readReport(range);
+  } catch (err) {
+    w?.close(); // do not leave an empty tab behind
+    throw err;
+  }
+  const { transactions, categories, accounts, opening } = report;
   const catMap = new Map(categories.map((c) => [c.id, categoryLabel(c, categories, 'en')]));
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
   const ledgers = withRunningBalance(transactions, opening);

@@ -165,8 +165,12 @@ export function PayBillSheet({ data, bill, onClose }: { data: AppData; bill: Bil
     }
     if (busy) return;
     setBusy(true);
-    const ok = await payBill(data, bill, n, money(data.settings, n, { noHide: true }));
-    setBusy(false);
+    let ok = false;
+    try {
+      ok = await payBill(data, bill, n, money(data.settings, n, { noHide: true }));
+    } finally {
+      setBusy(false);
+    }
     if (ok) onClose();
   };
   return (

@@ -23,6 +23,8 @@ export interface ConfirmOptions {
   typeToConfirm?: string;
   /** Hide the confirm button (info-only sheet). */
   hideConfirm?: boolean;
+  /** Ask for a password; the result value is the password. `repeatLabel` asks twice and requires a match. */
+  password?: { label: string; repeatLabel?: string; minLength: number; hint?: string };
 }
 
 export interface ConfirmResult {
@@ -81,6 +83,12 @@ export function openConfirm(options: ConfirmOptions): Promise<ConfirmResult> {
 export async function confirmSheet(options: ConfirmOptions): Promise<boolean> {
   const r = await openConfirm(options);
   return r.ok;
+}
+
+/** Resolves the typed password, or null when cancelled. */
+export async function passwordSheet(options: ConfirmOptions & { password: NonNullable<ConfirmOptions['password']> }): Promise<string | null> {
+  const r = await openConfirm(options);
+  return r.ok && r.value ? r.value : null;
 }
 
 /** Resolves the chosen option value, or null when cancelled. */

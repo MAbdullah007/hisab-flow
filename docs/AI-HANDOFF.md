@@ -1,7 +1,19 @@
 # HisabFlow — Handoff for any AI helper (Claude, Antigravity, ChatGPT)
 
 Read this whole file before you change anything.
-Owner: Abdullah. Last updated: 2026-12-21.
+Owner: Abdullah. Last updated: 2026-12-24.
+
+## 24-Dec-2026 · Claude: safety, photo entry, CI
+
+- **CI gate** (.github/workflows/deploy.yml): tsc, eslint, test:voice, test:finance, build, then Playwright (`e2e/`, Pixel 7 Chromium + iPhone 14 WebKit) on the built `out/`. Any failure stops the deploy. CodeQL (codeql.yml) and Dependabot (dependabot.yml) added. Run locally: `npm run build && npx playwright test`.
+- **Photo → entry** (lib/ocr.ts, ScanPage): browser TextDetector if present, else bundled Tesseract (Apache-2.0) served from `/hisab-flow/ocr/` (same origin, copied from node_modules by scripts/copy-ocr.mjs on predev/prebuild, git-ignored, NOT precached; runtime-cached after first use, ~7 MB). No CDN, image never leaves the phone. One found amount is auto-picked, a shop name guess fills the note. English text only for now.
+- **Password-locked backup** (lib/backup-lock.ts): WebCrypto AES-GCM 256 + PBKDF2-SHA256 310k. Restore detects locked files and asks for the password. Safety backups before restore/reset stay plain. Forgotten password = no recovery (UI says so). Tests: scripts/test-backup-lock.ts (part of test:finance).
+- **Settings → Check and fix totals**: runs `rebuild()` on the summaries store and writes a fresh revision; entries are never written.
+- `passwordSheet()` in lib/ui/confirm.ts for password prompts (no window.prompt).
+- Voice: ~45 everyday words added (kaleji, naashpati, elaichi, kheer, chapati, AC service, gas refill, NADRA fee…), tests in scripts/voice/cases.ts (475 main).
+- Audit fixes: PIN screen loading text + retry, Udhaar WhatsApp popup fallback, Bills busy reset, print tab closed on error, PIN lockout timer stops, Planning uses confirmSheet/toast, deprecated lucide names, glyph icons → lucide with RTL flip, Settings inputs styled, empty recycle bin text, help wording.
+- New labels live in components/more/lock-text.ts (en/roman/ur), same pattern as backup-text.ts.
+- Not done on purpose: database encryption (PIN loss = data loss, slower open), on-device-only voice (would turn voice off on most phones), domain move (origin change loses browser data). Open: iOS share after async work falls back to download.
 
 ## Explore and help after 947fdaa
 

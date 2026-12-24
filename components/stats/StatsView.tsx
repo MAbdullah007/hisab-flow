@@ -4,7 +4,7 @@
 
 import { DateField } from '@/components/ui/DateField';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, PieChart, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChartPie, X } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { addDays, localDate } from '@/lib/date';
 import { displayName } from '@/lib/categories';
@@ -212,7 +212,7 @@ export function StatsView({ data, onEditTx }: { data: AppData; onEditTx: (tx: Tr
       {group !== 'categories' && <p className={smallCls + ' ' + mutedCls}>{copy.hint}</p>}
       {txs.length === 0 ? (
         <EmptyState
-          icon={<PieChart className="h-7 w-7" strokeWidth={1.75} />}
+          icon={<ChartPie className="h-7 w-7" strokeWidth={1.75} />}
           title={t('more.statsEmptyTitle')}
           body={txs.length === 0 ? t('more.statsEmptyBody') : t('more.statsFewBody', { n: 3 - txs.length })}
         />

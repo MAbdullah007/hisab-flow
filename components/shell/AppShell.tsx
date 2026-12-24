@@ -357,7 +357,7 @@ export function AppShell() {
         {data.ready ? (
           <PinLockScreen settings={settings} onUnlock={() => setUnlocked(true)} />
         ) : (
-          <div className="fixed inset-0 z-50 bg-slate-950" />
+          <LockWait />
         )}
         {hosts}
       </>
@@ -560,5 +560,23 @@ export function AppShell() {
         {hosts}
       </div>
     </ShellContext.Provider>
+  );
+}
+
+/** Shown while the cashbook opens behind the PIN screen. Offers a retry if opening stalls. */
+function LockWait() {
+  const t = useT();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-slate-950 p-6 text-center text-slate-200">
+      <div className="space-y-4">
+        <p className="text-sm">{t('common.loading')}</p>
+        {slow && <button type="button" className="rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white" onClick={() => location.reload()}>{t('common.retry')}</button>}
+      </div>
+    </div>
   );
 }

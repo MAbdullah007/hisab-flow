@@ -21,6 +21,7 @@ import {
   Settings,
   Target,
   Users,
+  ScanText,
 } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { localMonth } from '@/lib/date';
@@ -40,7 +41,7 @@ import { agoLabel, isBackupStale } from './backup-actions';
 import { money, mutedCls, smallCls } from './ui';
 import dynamic from 'next/dynamic';
 const HelpPage = dynamic(() => import('@/components/help/HelpPage').then(m=>m.HelpPage), {loading:()=> <div role="status" className="h-24 rounded-2xl bg-slate-100 dark:bg-slate-800"/>});
-import { SettingsPage } from '@/components/settings/SettingsPage';
+import { SettingsPage, type SettingsFocus } from '@/components/settings/SettingsPage';
 
 export type MorePage = 'scan' | 'planning' | 'hub' | 'budgets' | 'accounts' | 'udhaar' | 'bills' | 'committee' | 'regular' | 'backup' | 'settings' | 'help';
 
@@ -62,6 +63,10 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   const [page, setPage] = useState<MorePage>(initialPage);
   const [helpFocus, setHelpFocus] = useState<'share' | undefined>(undefined);
   const [toolsOpen, setToolsOpen] = useState(true);
+  // A page opened from Help ("Try it now") goes back to Help, with its search kept.
+  const [fromHelp, setFromHelp] = useState(false);
+  const [helpResume, setHelpResume] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus | undefined>(undefined);
   // follow the shell when it deep-links into a page (smart cards), without an effect
   const [lastInitial, setLastInitial] = useState(initialPage);
   if (initialPage !== lastInitial) {
@@ -73,8 +78,22 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
     setPage(p);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   };
+  const openFromHelp = (p: MorePage, focus?: SettingsFocus) => {
+    setFromHelp(true);
+    setSettingsFocus(focus);
+    go(p);
+  };
   const back = () => {
     setHelpFocus(undefined);
+    setSettingsFocus(undefined);
+    if (fromHelp && page !== 'help') {
+      setFromHelp(false);
+      setHelpResume(true);
+      go('help');
+      return;
+    }
+    setFromHelp(false);
+    setHelpResume(false);
     if (initialPage === 'budgets') shell.goTab('home');
     else go('hub');
   };
@@ -105,11 +124,11 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
 
     return [
       {
-        id: 'scan', icon: <Receipt size={20} />, title: t('more.scanTitle'),
+        id: 'scan', icon: <ScanText className="h-5 w-5" strokeWidth={1.75} />, title: t('more.scanTitle'),
         value: t('more.reviewDraft'), sub: t('more.bankText'), used: true,
       },
       {
-        id: 'planning', icon: <Target size={20} />, title: t('more.planning'),
+        id: 'planning', icon: <Target className="h-5 w-5" strokeWidth={1.75} />, title: t('more.planning'),
         value: t('more.goals'), sub: t('more.events') + ' · ' + t('more.subscriptions'), used: true,
       },
       {
@@ -211,9 +230,9 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
     case 'backup':
       return <BackupPage data={data} onBack={back} />;
     case 'settings':
-      return <SettingsPage data={data} onBack={back} />;
+      return <SettingsPage data={data} onBack={back} focus={settingsFocus} />;
     case 'help':
-      return <HelpPage onBack={back} focus={helpFocus} />;
+      return <HelpPage onBack={back} focus={helpFocus} onOpen={openFromHelp} resume={helpResume} />;
   }
 
   return (

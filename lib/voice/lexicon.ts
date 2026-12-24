@@ -58,7 +58,8 @@ cutlets cutlet spring_rolls dumplings fries french_fries nuggets donut donuts do
 waffles waffle tuck_shop canteen cafe café dhaba khokha tapri tea_stall chai_khana peanuts moongphali choley_chaat
 papad sandwich sandwiches club_sandwich tikki aloo_tikki corn_cup bhel breakfast_snack mints gum
 chewing_gum bubble_gum slanty super_crisp kolson peek_freans tuc gala zeera_plus candi prince oreo
-gloria_jeans starbucks tim_hortons dunkin dunkin_donuts chaaye_khana chai_shai tea_shop coffee_shop bakery jalal_sons`,
+gloria_jeans starbucks tim_hortons dunkin dunkin_donuts chaaye_khana chai_shai tea_shop coffee_shop bakery jalal_sons
+dalmoth doodh_soda`,
     weak: `snacks_ meetha mitha thanda garam`,
   },
   {
@@ -79,7 +80,8 @@ cheetay careem_food talabat eatout dine_out dawat treat party_khana hotel dhaaba
 zinger_burger shami_burger anda_burger club_khana mess tiffin lunch_box dabba_khana catering daig deg degh
 nihari_naan fish machli machhli prawns jhinga fried_fish finger_fish mandi arabic_mandi kabuli_pulao
 pizza_max broadway_pizza california_pizza kaybees johnny_jugnu bbq_tonight kolachi haveli chargha lahori_chargha
-biryani_centre karachi_biryani tikka_house nihari_house hotel_bill restaurant_bill`,
+biryani_centre karachi_biryani tikka_house nihari_house hotel_bill restaurant_bill
+chapati chapatti phulka roti_wala kheer zarda sooji_halwa gajar_halwa`,
     weak: `khaya khaya_ dawat_ order_khana`,
   },
   {
@@ -109,7 +111,8 @@ bartan_soap mineral_water water_bottle nestle_water aquafina
 chai_patti tea_patti patti danedar tapal_danedar lipton_yellow_label supreme_tea vital everyday_milk tarang nesvita
 milkpak dairy_omung adams nurpur anhaar habib_oil sufi_oil eva_oil meezan_oil canola soya_supreme kisan_ghee
 shan_masala knorr_noodles kolson mitchells tang lu_biscuit peek_freans_ kns k_and_ns sabroso menu_chicken chakki_atta
-sunridge fauji_cereal bake_parlor_ springs_store al_jadeed gourmet_store gourmet `,
+sunridge fauji_cereal bake_parlor_ springs_store al_jadeed gourmet_store gourmet
+dabal_roti gobhi indomie elaichi ajwain imli baisan kalonji saunf darchini laung kali_mirch arvi shakarkandi corn mushroom aalo_bukhara cherry aadu naashpati lychee leechi coconut nariyal chilgoza siri kaleji chanp chops fillet drumsticks bottle_water filter_water`,
     weak: `samaan saman sauda_ store bazar bazaar_ kitchen`,
   },
   {
@@ -125,7 +128,8 @@ maid masi maasi kaam_wali kaamwali naukrani mali gardener chowkidar guard watchm
 cleaning safai jharu pocha pest_control spray mosquito machar_spray mortein kachra garbage sweeper jamadar
 society_charges maintenance_charges maintenance service_charges lift tanki tanker water_tanker bartan utensils
 crockery decor decoration lamp pot gamla plants paudhe tiles cement sariya bricks eent construction tameer
-locks taala key_making chabi  shisha door darwaza window khirki grill`,
+locks taala key_making chabi  shisha door darwaza window khirki grill
+ac_service ac_repair iron_press generator tubelight wiring`,
     weak: `ghar house home flat makan makaan room kamra`,
   },
   {
@@ -139,7 +143,8 @@ challan e_challan traffic_challan token_tax excise water_charges pti_bill utilit
 net_metering electricity_bill gas_ka_bill bijli_ka_bill pani_ka_bill cable cable_bill dish dth tv_bill
 bank_charges atm_charges annual_fee card_fee insurance bima takaful jubilee efu state_life adamjee
 committee kameti committee_kist bc_committee bc kist qist installment instalment emi loan_kist car_kist bike_kist lease
-sui_northern sui_southern k_electric_bill kelectric_bill water_tanker_bill wasa_bill gas_meter`,
+sui_northern sui_southern k_electric_bill kelectric_bill water_tanker_bill wasa_bill gas_meter
+gas_refill cylinder_refill`,
     weak: `bill bills bil utility_ charges dues`,
   },
   {
@@ -164,7 +169,8 @@ swvl indrive_ride careem_ride rickshaw_fare bus_fare train_ticket metro_card mot
     icon: 'Fuel',
     strong: `petrol patrol petrool petroll pertol diesel deisel dizel disel cng c_n_g gas_station fuel tanki_full
 full_tank pso shell total_parco  attock hascol go_petrol byco caltex octane hi_octane high_octane
-super_petrol mobil_oil_`,
+super_petrol mobil_oil_
+bike_petrol car_petrol`,
     weak: `pump petrol_pump`,
   },
   {
@@ -206,7 +212,8 @@ evo charji mobilink sim sim_card netflix youtube_premium spotify amazon_prime pr
 tamasha disney chatgpt subscription subscriptions icloud google_one domain hosting mb gb internet_bill
 mobile_bill phone_bill mobile_ka_bill postpaid prepaid 4g 3g 5g
 jazz_load zong_load telenor_load ufone_load jazz_package zong_internet cybernet optix flash_fiber flashfiber
-zong_4g jazz_4g internet_device evo_device`,
+zong_4g jazz_4g internet_device evo_device
+sim_load`,
     weak: `mobile phone`,
   },
   {
@@ -226,7 +233,8 @@ aqeeqa aqiqa aqeeqah nazar niaz niyaz langar masjid mosque madrasa madrassa imam
 edhi saylani chhipa shaukat_khanum_donation akhuwat alkhidmat al_khidmat gift gifts tohfa tohfe tauhfa
 present eidi eidee salami salaami shagun nyota neota lifafa lifaafa shaadi shadi wedding barat baraat walima
 waleema mehndi mehendi mayun dholki nikah nikkah engagement mangni rasm rukhsati jahez jahaiz bhikari beggar
-faqeer fakir ghareeb_ko help madad imdad committee_dena  quran_khwani milad mehfil`,
+faqeer fakir ghareeb_ko help madad imdad committee_dena  quran_khwani milad mehfil
+hadiya quran_khwani`,
     weak: ` dua`,
   },
   {
@@ -267,7 +275,8 @@ cinema movie movies film ticket_movie concert event picnic outing ghoomna tour t
 game games pubg_uc uc free_fire_diamonds playstation xbox steam netflix_ cigarette cigarettes cigrette
 sigrate gold_flake marlboro dunhill capstan vape shisha_ hookah naswar pet billi cat dog kutta pet_food
 vet tobacco lottery prize_bond bond_khareeda
-akhbar newspaper magazine`,
+akhbar newspaper magazine
+funeral janaza sigrat printout nadra nadra_fee passport passport_fee`,
     weak: `kharcha expense kuch other`,
   },
   // ---------------- income ----------------
@@ -629,16 +638,16 @@ const KEY_TERMS: Record<string, string> = {
 macdonalds burger_king hardees subway dominos domino pizza_hut pizzahut fries french_fries nuggets cheezious optp fast_food`,
   'food.delivery': 'foodpanda food_panda cheetay careem_food home_delivery talabat',
   'food.restaurant': 'restaurant resturant restaurent hotel_khana dine_out eatout',
-  'food.sweets': 'mithai mithaai gulab_jamun ras_malai rasmalai barfi laddu ladoo jalebi jalebiyan sweets',
+  'food.sweets': 'kheer zarda sooji_halwa gajar_halwa mithai mithaai gulab_jamun ras_malai rasmalai barfi laddu ladoo jalebi jalebiyan sweets',
   'tea.chai': 'gloria_jeans starbucks tim_hortons chaaye_khana chai_shai tea_shop coffee_shop chai tea doodh_patti doodhpatti kashmiri_chai pink_chai karak karak_chai dhaba_chai qehwa kahwa kehwa green_tea coffee cappuccino latte',
   'tea.samosa': 'samosa samose samosay samosey samoosa pakora pakore pakoray pakode pakoda bhajia',
   'tea.drinks': 'cold_drink colddrink coke pepsi sprite fanta 7up dew mountain_dew sting juice juices jus shake milkshake lassi sharbat',
   'tea.bakery': 'dunkin dunkin_donuts jalal_sons bakery biscuit biscuits rusk rusks cake pastry pastries patties puff croissant donut donuts muffin',
   'groceries.atta': 'aata atta flour maida chawal chaawal rice basmati sella',
   'groceries.milk': 'doodh milk dahi yogurt yoghurt olpers milkpak haleeb nurpur prema adams dairy_omung anhaar nestle_milk tarang',
-  'groceries.sabzi': 'sabzi sabzee subzi aloo pyaz piyaz tamatar tomato tomatoes',
-  'groceries.fruits': 'fruit fruits phal kela kele bananas apple seb aam mango',
-  'groceries.meat': 'gosht meat chicken murgi murghi mutton beef qeema keema',
+  'groceries.sabzi': 'gobhi arvi shakarkandi corn mushroom sabzi sabzee subzi aloo pyaz piyaz tamatar tomato tomatoes',
+  'groceries.fruits': 'aadu naashpati lychee leechi cherry coconut nariyal aalo_bukhara fruit fruits phal kela kele bananas apple seb aam mango',
+  'groceries.meat': 'siri kaleji chanp chops fillet drumsticks gosht meat chicken murgi murghi mutton beef qeema keema',
   'groceries.kiryana': 'kiryana kiryana_store karyana kariyana general_store chai_patti tea_patti patti danedar tapal_danedar',
   'groceries.oil': 'ghee ghi oil tel cooking_oil dalda habib_oil sufi_oil eva_oil meezan_oil canola kisan_ghee',
   'home.rent': 'kiraya rent house_rent ghar_kiraya flat_rent',
@@ -659,7 +668,7 @@ uber_moto bykea_bike yango_bike indrive_bike`,
   'transport.bus': 'bus bas metro metro_bus orange_line green_line brt daewoo coaster wagon',
   'transport.parking': 'parking toll toll_tax motorway_toll',
   'transport.service': 'car_service bike_service gari_service gaari_service oil_change tyre tire puncture panchar mechanic workshop',
-  'fuel.petrol': 'petrol patrol petrool petroll pertol super_petrol octane hi_octane high_octane',
+  'fuel.petrol': 'bike_petrol car_petrol petrol patrol petrool petroll pertol super_petrol octane hi_octane high_octane',
   'fuel.diesel': 'diesel deisel dizel disel',
   'fuel.cng': 'cng c_n_g',
   'health.doctor': MED_DOCTOR,
@@ -672,7 +681,7 @@ uber_moto bykea_bike yango_bike indrive_bike`,
   'shopping.electronics': 'electronics headphones earphones airpods handsfree charger power_bank speaker led_tv television',
   'shopping.online': 'daraz daraz_pk amazon aliexpress temu shein online_order online_shopping',
   'shopping.cosmetics': 'makeup cosmetics lipstick perfume nail_polish',
-  'mobile.load': 'load easyload easy_load recharge balance_load mobile_load card_load jazz_load zong_load telenor_load ufone_load',
+  'mobile.load': 'sim_load load easyload easy_load recharge balance_load mobile_load card_load jazz_load zong_load telenor_load ufone_load',
   'mobile.packages': 'package packages bundle internet_package data_package call_package monthly_package weekly_package',
   'mobile.device': 'mobile_phone sim sim_card',
   'family.kids': 'toys toy khilona khilone',

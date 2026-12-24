@@ -4,7 +4,8 @@ import { restoreDeleted } from '@/components/history/tx-actions';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { displayDate } from '@/lib/date';
-import { Calculator, LayoutGrid, Mic, Pencil } from 'lucide-react';
+import { Calculator, Check, ChevronRight, LayoutGrid, Mic, Pencil, Plus, X } from 'lucide-react';
+import { lockText } from '@/components/more/lock-text';
 import { bookSuffix, books, activeBook, createBook, switchBook } from '@/lib/books';
 import { db } from '@/lib/db';
 import { useLang, useT } from '@/lib/i18n';
@@ -12,7 +13,7 @@ import type { AppData } from '@/lib/app-data';
 import type { AppSettings } from '@/lib/types';
 import { confirmSheet } from '@/lib/ui/confirm';
 import { toastError } from '@/lib/ui/toast';
-import { Card, Toggle, updateSettings } from '@/components/more/ui';
+import { Card, Toggle, inputCls, updateSettings } from '@/components/more/ui';
 import { Sheet } from '@/components/ui/Sheet';
 
 const startModes = [
@@ -61,7 +62,7 @@ function StartPreference({hints}:{hints:ReturnType<typeof useHints>}) {
       setFirst(id);
     } catch { toastError(t('common.saveFailed')); }
   }
-  return <fieldset className="py-3">
+  return <fieldset id="hf-set-customize" className="scroll-mt-4 py-3">
     <legend className="pt-3 font-medium">{t('add.firstField')}</legend>
     <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
       {startModes.map(([id,Icon]) => <label key={id}
@@ -112,31 +113,34 @@ export function Personal({data}:{data:AppData}) {
     finally { setBusy(false); }
   }
   return <Card className="my-3 divide-y divide-slate-100 px-4 dark:divide-slate-800">
-    <details className="py-3">
+    <details id="hf-set-books" className="scroll-mt-4 py-3">
       <summary className="cursor-pointer font-medium">{t('home.books')} · {activeBook?.name || t('home.bookMain')}</summary>
       <p className="py-2 text-sm">{t('home.bookHelp')}</p>
       {[{id:'',name:t('home.bookMain')},...books()].map(b=><button key={b.id} disabled={b.id===(activeBook?.id ?? '')}
-        className="block min-h-11 w-full truncate text-start disabled:text-emerald-600" onClick={()=>switchBook(b.id)}>{b.name} {b.id===(activeBook?.id ?? '')?'✓':'›'}</button>)}
+        className="block min-h-11 w-full truncate text-start disabled:text-emerald-600" onClick={()=>switchBook(b.id)}>{b.name} {b.id===(activeBook?.id ?? '')?<Check aria-hidden className="inline h-4 w-4" strokeWidth={2} />:<ChevronRight aria-hidden className="inline h-4 w-4 rtl:-scale-x-100" strokeWidth={1.75} />}</button>)}
       <form className="flex gap-2" onSubmit={e=>{e.preventDefault();try{createBook(String(new FormData(e.currentTarget).get('name') || ''));}catch{toastError(t('common.saveFailed'));}}}>
-        <input name="name" required maxLength={40} placeholder={t('home.newBook')} className="min-w-0 flex-1 rounded-xl border p-2" />
-        <button className="size-11 rounded-xl bg-emerald-700 text-white" aria-label={t('home.newBook')}>＋</button>
+        <input name="name" required maxLength={40} placeholder={t('home.newBook')} className={inputCls+' min-w-0 flex-1'} />
+        <button className="size-11 rounded-xl bg-emerald-700 text-white" aria-label={t('home.newBook')}><Plus className="mx-auto h-5 w-5" strokeWidth={2} /></button>
       </form>
     </details>
     <div className="flex items-center gap-3">
       <label className="flex min-h-12 flex-1 items-center text-sm font-medium text-emerald-600">
-        {t('home.avatar')} ＋
+        {t('home.avatar')} <Plus aria-hidden className="ms-1 h-4 w-4" strokeWidth={2} />
         <input type="file" accept="image/*" className="sr-only" onChange={e => { const f=e.target.files?.[0]; if(f) void photo(f); e.target.value=''; }} />
       </label>
-      {s.avatar && <button className="size-11" aria-label={t('common.delete')} onClick={async()=>{if(await confirmSheet({title:t('common.delete')+'?',tone:'danger'}))patch({avatar:''});}}>×</button>}
+      {s.avatar && <button className="size-11" aria-label={t('common.delete')} onClick={async()=>{if(await confirmSheet({title:t('common.delete')+'?',tone:'danger'}))patch({avatar:''});}}><X className="mx-auto h-5 w-5" strokeWidth={1.75} /></button>}
     </div>
     <StartPreference hints={hints} />
     {(['greeting','compactHome','hideSmart','hideQuick','hideRings'] as const).map(k =>
       <Toggle key={k} description={hints[k]} label={t('home.'+k)} checked={!!s[k]} onChange={v=>patch({[k]:v})} />)}
+    <div id="hf-set-daily" className="scroll-mt-4">
     <Toggle description={hints.daily} label={t('home.dailyCheck')} checked={!!s.dailyCheck} onChange={v=>patch({dailyCheck:v?'20:00':''})}/>
-    {s.dailyCheck && <input aria-label={t('home.dailyCheck')} type="time" value={s.dailyCheck} onChange={e=>patch({dailyCheck:e.target.value})} className="min-h-12 w-full"/>}
-    <button className="min-h-12 w-full text-start font-medium" onClick={()=>setOpen(true)}>{t('home.binTitle')} ›</button>
+    {s.dailyCheck && <input aria-label={t('home.dailyCheck')} type="time" value={s.dailyCheck} onChange={e=>patch({dailyCheck:e.target.value})} className={inputCls}/>}
+    </div>
+    <button id="hf-set-trash" className="min-h-12 w-full scroll-mt-4 text-start font-medium" onClick={()=>setOpen(true)}>{t('home.binTitle')} <ChevronRight aria-hidden className="inline h-4 w-4 rtl:-scale-x-100" strokeWidth={1.75} /></button>
     {open && <Sheet open title={t('home.binTitle')} onClose={()=>setOpen(false)}>
       <p className="py-3 text-sm">{t('home.binInfo')}</p>
+      {rows && rows.length === 0 && <p role="status" className="py-6 text-center text-sm text-slate-500">{lockText('binEmpty')}</p>}
       {!!count && <button disabled={busy} className="min-h-12 text-emerald-700 dark:text-emerald-400" onClick={()=>void recover()}>{t('home.recoverTx')} · {t('home.nEntries',{n:count})}</button>}
       {rows?.map(r=><div className="flex items-center gap-2 py-2" key={r.id}><div className="min-w-0 flex-1 truncate">{r.tx.title}<br/>{displayDate(r.tx.date)}</div>
         <button className="min-h-11 text-emerald-600" disabled={busy} onClick={()=>void recover(r.id)}>{t('home.recoverTx')}</button></div>)}

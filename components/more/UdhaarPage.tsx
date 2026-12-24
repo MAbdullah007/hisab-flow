@@ -248,7 +248,9 @@ function PersonLedger({
     if (phone.trim() && !/^[1-9][0-9]{6,14}$/.test(number)) return toastError(t('more.whatsappFail'));
     const url = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
     try {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      // After the number prompt the tap may have expired and the popup is blocked: open in this tab instead.
+      const w = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!w) location.href = url;
     } catch {
       toastError(t('more.whatsappFail'));
     }

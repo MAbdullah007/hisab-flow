@@ -1,18 +1,22 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ChevronRight, KeyRound, Languages, Lock, Mic, Monitor, Moon, RotateCcw, ShieldCheck, Shapes, Sun, Type, User, Vibrate } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Calculator, ChevronRight, KeyRound, Languages, Lock, Mic, Monitor, Moon, RotateCcw, ShieldCheck, Shapes, Sun, Type, User, Vibrate } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { LANGS, setLang, useLang, useT, type Lang } from '@/lib/i18n';
 import type { AppSettings } from '@/lib/types';
 import { savePrefs } from '@/lib/ui/snapshot';
-import { resetApp } from '@/components/more/backup-actions';
+import { checkTotals, resetApp } from '@/components/more/backup-actions';
+import { lockText } from '@/components/more/lock-text';
 import { ActionRow } from '@/components/more/BackupPage';
 import { Btn, Card, PageHeader, SectionTitle, Segmented, Toggle, inputCls, mutedCls, smallCls, updateSettings } from '@/components/more/ui';
 import { confirmSheet } from '@/lib/ui/confirm';
 import { Personal } from './Personal';
 import { CategoriesSheet } from './CategoriesSheet';
 import { PinGuide, PinSheet, type PinMode } from './PinSheet';
+
+/** A spot Help can jump to (element id hf-set-<focus>). */
+export type SettingsFocus = 'books' | 'trash' | 'pin' | 'customize' | 'daily' | 'categories' | 'checkTotals';
 
 const CURRENCIES = ['Rs', 'PKR', '$', '€', '£', 'AED', 'SAR', '₹'];
 
@@ -51,9 +55,9 @@ export function LanguagePicker({ big = false, onPick }: { big?: boolean; onPick?
   );
 }
 
-function Row({ icon, title, sub, children }: { icon: React.ReactNode; title: string; sub?: string; children: React.ReactNode }) {
+function Row({ id, icon, title, sub, children }: { id?: string; icon: React.ReactNode; title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <div className="px-4 py-3.5">
+    <div id={id} className="scroll-mt-4 px-4 py-3.5">
       <div className="mb-2.5 flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden="true">
           {icon}
@@ -68,13 +72,25 @@ function Row({ icon, title, sub, children }: { icon: React.ReactNode; title: str
   );
 }
 
-export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => void }) {
+export function SettingsPage({ data, onBack, focus }: { data: AppData; onBack: () => void; focus?: SettingsFocus }) {
   const t = useT();
   const s = data.settings;
   const [editName, setEditName] = useState(false);
   const [name, setName] = useState('');
   const [pinMode, setPinMode] = useState<PinMode | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  // Opened from Help: scroll to the right row (and open Cashbooks, which is folded).
+  useEffect(() => {
+    if (!focus) return;
+    const id = window.setTimeout(() => {
+      const el = document.getElementById('hf-set-' + focus);
+      if (!el) return;
+      if (el instanceof HTMLDetailsElement) el.open = true;
+      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [focus]);
   const hasVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
   const set = (patch: Partial<AppSettings>) => void updateSettings(s, patch);
@@ -194,7 +210,7 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
             ]}
           />
         </Row>
-        <div className="px-4">
+        <div id="hf-set-categories" className="scroll-mt-4 px-4">
           <button type="button" onClick={() => setCatsOpen(true)} className="flex min-h-16 w-full items-center gap-3 text-start">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden="true">
               <Shapes className="h-5 w-5" strokeWidth={1.75} />
@@ -210,7 +226,7 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
 
       <SectionTitle>{t('more.securitySection')}</SectionTitle>
       <Card className="divide-y divide-slate-100 dark:divide-slate-800">
-        <Row icon={<Lock className="h-5 w-5" strokeWidth={1.75} />} title={t('more.pinLock')} sub={s.pinHash ? t('more.pinIsOn') : t('more.pinIsOff')}>
+        <Row id="hf-set-pin" icon={<Lock className="h-5 w-5" strokeWidth={1.75} />} title={t('more.pinLock')} sub={s.pinHash ? t('more.pinIsOn') : t('more.pinIsOff')}>
           {s.pinHash ? (
             <div className="flex gap-2">
               <Btn variant="secondary" className="flex-1" onClick={() => setPinMode('change')}>
@@ -271,6 +287,11 @@ export function SettingsPage({ data, onBack }: { data: AppData; onBack: () => vo
             />
           </div>
         </div>
+      </Card>
+
+      <Card id="hf-set-checkTotals" className="mt-3 scroll-mt-4">
+        <ActionRow icon={<Calculator className="h-5 w-5" strokeWidth={1.75} />} title={lockText('checkTotals')} sub={lockText('checkTotalsSub')} disabled={checking}
+          onClick={() => { setChecking(true); void checkTotals().finally(() => setChecking(false)); }} />
       </Card>
 
       <SectionTitle>{t('more.dangerZone')}</SectionTitle>
