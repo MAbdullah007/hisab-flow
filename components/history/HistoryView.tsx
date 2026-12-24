@@ -8,7 +8,9 @@ import { ChoiceField } from '@/components/ui/ChoiceField';
 import { DateField } from '@/components/ui/DateField';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ledger, labels, naturalQuery, type Order } from './ledger';
-import { ArrowLeft, CalendarDays, ChevronDown, List, Search, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronDown, Eye, EyeOff, List, Search, X } from 'lucide-react';
+import { db } from '@/lib/db';
+import { toastError } from '@/lib/ui/toast';
 import { useShell } from '@/components/shell/shell-context';
 import { Sheet } from '@/components/ui/Sheet';
 import { Amount, compareTxDesc, dateLabel, groupByDay, monthLabel, shiftMonth, useMoney } from '@/components/home/helpers';
@@ -409,6 +411,19 @@ export function HistoryView({ data }: { data: AppData }) {
             {copy.book}
           </button>
         </div>}
+        {/* Same switch as tapping the amount on Home: amounts hidden there are hidden here too */}
+        <button type="button" aria-pressed={!!data.settings.hideBalances}
+          aria-label={t(data.settings.hideBalances ? 'home.showAmounts' : 'home.hideAmounts')}
+          title={t(data.settings.hideBalances ? 'home.showAmounts' : 'home.hideAmounts')}
+          onClick={async () => {
+            const id = data.settings.id;
+            if (id == null) return;
+            try { await db.settings.update(id, { hideBalances: !data.settings.hideBalances }); }
+            catch { toastError(t('common.saveFailed')); }
+          }}
+          className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-slate-600 aria-pressed:bg-amber-100 aria-pressed:text-amber-800 dark:bg-slate-900 dark:text-slate-300 dark:aria-pressed:bg-amber-950 dark:aria-pressed:text-amber-300">
+          {data.settings.hideBalances ? <EyeOff size={19} strokeWidth={1.75} /> : <Eye size={19} strokeWidth={1.75} />}
+        </button>
       </div>
       {/* scope line: month switcher (month scope) or label + totals */}
       <div className="flex flex-wrap items-center justify-between gap-1 -mt-1">

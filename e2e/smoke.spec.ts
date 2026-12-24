@@ -70,3 +70,14 @@ test('Help "Try it now" opens the feature and Back returns to Help', async ({ pa
   await page.getByRole('button', { name: 'Back' }).first().click();
   await expect(search).toHaveValue('password');
 });
+
+test('amounts hidden on Home can be shown again from History', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'History' }).first().click();
+  const hide = page.getByRole('button', { name: 'Hide amounts' });
+  await hide.click();
+  const show = page.getByRole('button', { name: 'Show amounts' });
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await show.click();
+  await expect(page.getByRole('button', { name: 'Hide amounts' })).toHaveAttribute('aria-pressed', 'false');
+});
