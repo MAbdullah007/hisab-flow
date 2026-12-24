@@ -3,6 +3,7 @@
 // Account picker (sub page) and the Transfer "From -> To" cards with swap.
 
 import React from 'react';
+import { textSheet } from '@/lib/ui/confirm';
 import { ArrowLeftRight, Check } from 'lucide-react';
 import { DynamicIcon } from '@/lib/icons';
 import { db } from '@/lib/db';
@@ -35,7 +36,8 @@ export function AccountPicker({
   const t = useT();
   const lang = useLang();
   const create = async () => {
-    const name = window.prompt(lang === 'en' ? 'New wallet name (JazzCash, Easypaisa…)' : lang === 'ur' ? 'نئے والٹ کا نام' : 'Naye wallet ka naam (JazzCash, Easypaisa…)')?.trim();
+    const label = lang === 'en' ? 'New wallet name (JazzCash, Easypaisa…)' : lang === 'ur' ? 'نئے والٹ کا نام' : 'Naye wallet ka naam (JazzCash, Easypaisa…)';
+    const name = (await textSheet({ title: label, confirmLabel: t('common.save'), text: { label, placeholder: 'JazzCash', maxLength: 40 } }))?.trim();
     if (!name) return;
     try {
       const account: Account = {name:name.slice(0,40), type:'wallet', openingBalance:0, includeInNetWorth:true, icon:'Wallet', color:'#059669'};

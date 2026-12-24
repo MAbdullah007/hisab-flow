@@ -3,7 +3,7 @@
 import { DateField } from '@/components/ui/DateField';
 import React, { useMemo, useState } from 'react';
 import { useBackHandler } from '@/lib/ui/use-back';
-import { BellRing, HandCoins, Plus, Search } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, BellRing, Check, HandCoins, Plus, Search } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db } from '@/lib/db';
 import { localDate } from '@/lib/date';
@@ -13,6 +13,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { deleteDebtWithUndo } from '@/lib/ui/delete-actions';
 import { toast, toastError, tryWrite } from '@/lib/ui/toast';
 import { settleUdhaar } from './actions';
+import { textSheet } from '@/lib/ui/confirm';
 import {
   AmountInput,
   Btn,
@@ -155,7 +156,7 @@ export function UdhaarPage({ data, onBack }: { data: AppData; onBack: () => void
                 <Avatar name={p.name} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{p.name}</span>
-                  <span className={`block ${smallCls} ${mutedCls}`}>{t('more.entriesCount', { n: p.records.length })}</span>
+                  <span className={`block ${smallCls} ${mutedCls}`}>{p.records.length === 1 ? t('more.entryOne') : t('more.entriesCount', { n: p.records.length })}</span>
                 </span>
                 <NetLabel data={data} net={p.net} />
               </button>
@@ -239,10 +240,19 @@ function PersonLedger({
     });
   }, [person.records, t]);
 
-  const remind = () => {
+  const remind = async () => {
     const amount = money(s, Math.abs(person.net), { noHide: true });
     const text = t('more.remindMsg', { name: person.name, amount });
-    const phone = window.prompt(lang === 'en' ? 'WhatsApp number with country code (optional)' : lang === 'ur' ? 'ملکی کوڈ سمیت واٹس ایپ نمبر (اختیاری)' : 'WhatsApp number mulki code ke saath (optional)');
+    // in-app sheet instead of the old browser prompt box
+    const phone = await textSheet({
+      title: t('more.remind'),
+      message: text,
+      confirmLabel: 'WhatsApp',
+      text: {
+        label: lang === 'en' ? 'WhatsApp number with country code (optional)' : lang === 'ur' ? 'ملکی کوڈ سمیت واٹس ایپ نمبر (اختیاری)' : 'WhatsApp number mulki code ke saath (optional)',
+        inputMode: 'tel', placeholder: '92 300 1234567', maxLength: 20,
+      },
+    });
     if (phone === null) return;
     const number = phone.replace(/[^0-9]/g,'');
     if (phone.trim() && !/^[1-9][0-9]{6,14}$/.test(number)) return toastError(t('more.whatsappFail'));
@@ -257,7 +267,7 @@ function PersonLedger({
   };
 
   return (
-    <div className="flex min-h-[70dvh] flex-col">
+    <div className="flex flex-col">
       <PageHeader title={person.name} subtitle={t('more.ledgerSub')} onBack={onBack} />
       <Card className="flex items-center gap-3 p-4">
         <div className="min-w-0 flex-1">
@@ -276,6 +286,19 @@ function PersonLedger({
           </Btn>
         )}
       </Card>
+
+      {/* main actions right under the balance, where the eye already is */}
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Btn variant="secondary" className="flex-col gap-1 whitespace-nowrap px-2 py-2 text-sm" onClick={() => onAdd('lent')}>
+          <ArrowUpRight className="h-5 w-5 text-rose-600" strokeWidth={1.75} aria-hidden="true" />{t('more.gaveMore')}
+        </Btn>
+        <Btn variant="secondary" className="flex-col gap-1 whitespace-nowrap px-2 py-2 text-sm" onClick={() => onAdd('borrowed')}>
+          <ArrowDownLeft className="h-5 w-5 text-emerald-600" strokeWidth={1.75} aria-hidden="true" />{t('more.tookMore')}
+        </Btn>
+        <Btn className="flex-col gap-1 whitespace-nowrap px-2 py-2 text-sm" disabled={person.lena === 0 && person.dena === 0} onClick={() => setSettleOpen(true)}>
+          <HandCoins className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />{t('more.settle')}
+        </Btn>
+      </div>
 
       {/* chat thread */}
       <div className="flex-1 space-y-2 py-4" role="list" aria-label={t('more.ledgerSub')}>
@@ -301,11 +324,6 @@ function PersonLedger({
         ))}
       </div>
 
-      <div className="sticky bottom-0 -mx-1 grid grid-cols-3 gap-2 bg-[var(--background)] px-1 pb-2 pt-2">
-        <Btn variant="secondary" className="whitespace-nowrap px-2 text-sm" onClick={() => onAdd('lent')}>{t('more.gaveMore')}</Btn>
-        <Btn variant="secondary" className="whitespace-nowrap px-2 text-sm" onClick={() => onAdd('borrowed')}>{t('more.tookMore')}</Btn>
-        <Btn className="whitespace-nowrap px-2 text-sm" disabled={person.lena === 0 && person.dena === 0} onClick={() => setSettleOpen(true)}>{t('more.settle')}</Btn>
-      </div>
 
       <SettleSheet data={data} person={person} open={settleOpen} onClose={() => setSettleOpen(false)} />
       <RecordSheet data={data} rec={editRec} onClose={() => setEditRec(null)} />
@@ -356,6 +374,7 @@ function SettleSheet({ data, person, open, onClose }: { data: AppData; person: P
   return (
     <Sheet
       open
+      size="screen"
       onClose={onClose}
       title={t('more.settleTitle', { name: person.name })}
       footer={
@@ -389,7 +408,8 @@ function SettleSheet({ data, person, open, onClose }: { data: AppData; person: P
           {dir === 'lent' ? t('more.theyPaid') : t('more.iPaid')} · {t('more.openAmount')} <Money settings={data.settings} value={max} className="font-semibold" />
         </p>
         <Field label={t('more.howMuch')}>
-          <AmountInput value={amt} onChange={setAmt} settings={data.settings} autoFocus ariaLabel={t('more.howMuch')} />
+          {/* no auto keyboard: the open amount is already filled in, and the keyboard would cover the sheet */}
+          <AmountInput value={amt} onChange={setAmt} settings={data.settings} ariaLabel={t('more.howMuch')} />
         </Field>
       </div>
     </Sheet>
@@ -434,6 +454,7 @@ function RecordSheet({ data, rec, onClose }: { data: AppData; rec: DebtRecord | 
   return (
     <Sheet
       open
+      size="screen"
       onClose={onClose}
       title={rec.type === 'lent' ? t('more.youGave') : t('more.youTook')}
       footer={
@@ -522,20 +543,8 @@ function UdhaarSheet({
     toast(t('common.saved'), { kind: 'success', duration: 1800 });
     onClose();
   };
-  return (
-    <Sheet open onClose={onClose} title={t('more.newUdhaar')} footer={<Btn className="w-full" onClick={save}>✓ {t('common.saveEntry')}</Btn>}>
-      <div className="space-y-4 pt-1">
-        <DebtHint />
-        <Segmented
-          ariaLabel={t('more.type')}
-          value={type}
-          onChange={setType}
-          size="lg"
-          options={[
-            { value: 'lent', label: t('more.diya') },
-            { value: 'borrowed', label: t('more.liya') },
-          ]}
-        />
+  // amount first when the person is already known, so the keyboard opens right under the title
+  const personField = (
         <Field label={t('more.personName')}>
           <input
             data-autofocus={adding.person ? undefined : ''}
@@ -553,9 +562,27 @@ function UdhaarSheet({
             ))}
           </datalist>
         </Field>
+  );
+  const amountField = (
         <Field label={t('more.amount')}>
           <AmountInput value={amt} onChange={setAmt} settings={data.settings} autoFocus={!!adding.person} ariaLabel={t('more.amount')} />
         </Field>
+  );
+  return (
+    <Sheet open size="screen" onClose={onClose} title={t('more.newUdhaar')} footer={<Btn className="w-full" onClick={save}><Check className="h-5 w-5" strokeWidth={2} aria-hidden="true" /> {t('common.saveEntry')}</Btn>}>
+      <div className="space-y-4 pt-1">
+        <DebtHint />
+        <Segmented
+          ariaLabel={t('more.type')}
+          value={type}
+          onChange={setType}
+          size="lg"
+          options={[
+            { value: 'lent', label: t('more.diya') },
+            { value: 'borrowed', label: t('more.liya') },
+          ]}
+        />
+        {adding.person ? <>{amountField}{personField}</> : <>{personField}{amountField}</>}
         <Field label={t('more.noteOptional')}>
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t('more.udhaarNotePh')} />
         </Field>

@@ -32,6 +32,7 @@ export function ConfirmSheet({
   typeToConfirm,
   hideConfirm,
   password,
+  text,
 }: ConfirmSheetProps) {
   const t = useT();
   const titleId = useId();
@@ -40,6 +41,7 @@ export function ConfirmSheet({
   const [typed, setTyped] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
+  const [txt, setTxt] = useState('');
   const panel = useRef<HTMLDivElement>(null);
   useModalFocus(open, panel);
   // Back button / Escape = cancel.
@@ -128,9 +130,21 @@ export function ConfirmSheet({
           </form>
         )}
 
+        {text && (
+          <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); onResult({ ok: true, value: txt.trim() }); }}>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-slate-500">{text.label}</span>
+              <input data-autofocus type={text.inputMode === 'tel' ? 'tel' : 'text'} inputMode={text.inputMode ?? 'text'} value={txt}
+                onChange={(e) => setTxt(e.target.value)} placeholder={text.placeholder} maxLength={text.maxLength ?? 80} dir="auto" className={field} />
+            </label>
+            {text.hint && <p className="text-xs text-slate-500">{text.hint}</p>}
+            <button type="submit" hidden aria-hidden tabIndex={-1} />
+          </form>
+        )}
+
         <div className={`grid gap-2 ${hideConfirm ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <button
-            data-autofocus
+            data-autofocus={text ? undefined : ''}
             type="button"
             onClick={() => onResult({ ok: false })}
             className="py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold"
@@ -141,7 +155,7 @@ export function ConfirmSheet({
             <button
               type="button"
               disabled={!canConfirm}
-              onClick={() => onResult({ ok: true, value: password ? pw : choices ? value : undefined })}
+              onClick={() => onResult({ ok: true, value: password ? pw : text ? txt.trim() : choices ? value : undefined })}
               className={`py-3 rounded-2xl text-sm font-semibold disabled:opacity-40 ${confirmCls}`}
             >
               {confirmLabel ?? t('common.confirm')}

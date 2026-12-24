@@ -120,3 +120,22 @@ test('Excel export opens with the new sheets and imports back without duplicates
   // 0 new rows, 1 skipped as already there: every field was read back the same
   await expect(dialog).toContainText(/0 \/ 1/);
 });
+
+test('delete from the entry detail removes it at once', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add (hold to speak)' }).click();
+  for (const d of ['6', '1', '7']) await page.getByRole('button', { name: d, exact: true }).first().click();
+  await page.getByRole('button', { name: /Next/ }).first().click();
+  await page.getByText('Pick a category').first().waitFor();
+  await page.getByRole('button', { name: /Groceries/ }).first().click();
+  await page.getByRole('button', { name: 'Save expense' }).click();
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: /Tap to edit/ }).first().click();
+  const del = page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true });
+  await del.waitFor();
+  const t0 = Date.now();
+  await del.click();
+  await expect(page.getByText(/Deleted|deleted/).first()).toBeVisible({ timeout: 5000 });
+  console.log(`[${test.info().project.name}] delete took ${Date.now() - t0} ms`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

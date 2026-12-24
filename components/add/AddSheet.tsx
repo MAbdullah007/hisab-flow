@@ -643,7 +643,10 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
   };
 
   const remove = async () => {
-    if (!editingTx || busy || !data.ready) return;
+    if (!editingTx) return;
+    if (busy) return; // already deleting (a long press also fires a click)
+    // not a silent no-op while the app is still loading: say so
+    if (!data.ready) { toast(t('common.loading')); return; }
     setBusy(true);
     try {
       if (await deleteTransactionWithUndo(editingTx)) onClose();
@@ -910,16 +913,20 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             <button
               type="button"
               onClick={() => void duplicate()}
+              onContextMenu={(e) => e.preventDefault()}
               aria-label={t('add.duplicate')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
+              className="grid h-11 w-11 shrink-0 select-none place-items-center [-webkit-touch-callout:none] [touch-action:manipulation] rounded-full text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
             >
               <Copy className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => void remove()}
+              // a long press on a phone opens the context menu and swallows the click; treat it as a tap
+              onContextMenu={(e) => { e.preventDefault(); void remove(); }}
               aria-label={t('common.delete')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
+              aria-busy={busy}
+              className="grid h-11 w-11 shrink-0 select-none place-items-center rounded-full text-red-600 [-webkit-touch-callout:none] [touch-action:manipulation] aria-busy:opacity-50 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950/40"
             >
               <Trash2 className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
             </button>

@@ -134,6 +134,13 @@ export function Sheet({
     };
   }, [open]);
 
+  // When the keyboard finishes opening (the inset grows), bring the focused field back into view.
+  useEffect(() => {
+    if (!open || !kbInset) return;
+    const el = document.activeElement as HTMLElement | null;
+    if (el && panelRef.current?.contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [open, kbInset]);
+
   // A text field that gets focus scrolls into view once the keyboard has opened (never hidden behind it).
   useEffect(() => {
     const panel = panelRef.current;

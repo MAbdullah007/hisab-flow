@@ -25,6 +25,8 @@ export interface ConfirmOptions {
   hideConfirm?: boolean;
   /** Ask for a password; the result value is the password. `repeatLabel` asks twice and requires a match. */
   password?: { label: string; repeatLabel?: string; minLength: number; hint?: string };
+  /** Ask for one line of text (in-app, instead of window.prompt); the result value is the text. */
+  text?: { label: string; inputMode?: 'text' | 'tel' | 'numeric'; placeholder?: string; hint?: string; maxLength?: number };
 }
 
 export interface ConfirmResult {
@@ -89,6 +91,12 @@ export async function confirmSheet(options: ConfirmOptions): Promise<boolean> {
 export async function passwordSheet(options: ConfirmOptions & { password: NonNullable<ConfirmOptions['password']> }): Promise<string | null> {
   const r = await openConfirm(options);
   return r.ok && r.value ? r.value : null;
+}
+
+/** In-app replacement for window.prompt: resolves the typed text ('' allowed), or null when cancelled. */
+export async function textSheet(options: ConfirmOptions & { text: NonNullable<ConfirmOptions['text']> }): Promise<string | null> {
+  const r = await openConfirm(options);
+  return r.ok ? r.value ?? '' : null;
 }
 
 /** Resolves the chosen option value, or null when cancelled. */
