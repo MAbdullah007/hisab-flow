@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
   retries: process.env.CI ? 1 : 0,
-  workers: 2, // the OCR test is CPU heavy; more workers make the others time out
+  workers: 1, // the OCR test is CPU heavy; running tests side by side makes slow WebKit time out
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: 'http://localhost:4173/hisab-flow/', trace: 'retain-on-failure' },
   projects: [

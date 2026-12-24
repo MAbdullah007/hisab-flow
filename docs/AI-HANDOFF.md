@@ -12,6 +12,10 @@ Owner: Abdullah. Last updated: 2026-12-24.
 - `passwordSheet()` in lib/ui/confirm.ts for password prompts (no window.prompt).
 - Voice: ~45 everyday words added (kaleji, naashpati, elaichi, kheer, chapati, AC service, gas refill, NADRA fee…), tests in scripts/voice/cases.ts (475 main).
 - Audit fixes: PIN screen loading text + retry, Udhaar WhatsApp popup fallback, Bills busy reset, print tab closed on error, PIN lockout timer stops, Planning uses confirmSheet/toast, deprecated lucide names, glyph icons → lucide with RTL flip, Settings inputs styled, empty recycle bin text, help wording.
+- Add step 2: the category search box filters right in the grid (CategoryResults), one tap to pick. The All categories screen still exists.
+- Add step 1 has a Scan receipt button next to Speak. lib/receipt-guess.ts guesses category (voice lexicon) and date (day-first, within the last year) from the text; tests in scripts/test-receipt-guess.ts.
+- Calendar: tapping a day lists that day's entries below (tap = edit). Desktop: two columns, screen sheets are 90dvh high.
+- Playwright runs with workers: 1 (OCR test is CPU heavy).
 - New labels live in components/more/lock-text.ts (en/roman/ur), same pattern as backup-text.ts.
 - Not done on purpose: database encryption (PIN loss = data loss, slower open), on-device-only voice (would turn voice off on most phones), domain move (origin change loses browser data). Open: iOS share after async work falls back to download.
 

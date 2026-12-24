@@ -8,7 +8,7 @@
     "postbuild": "node scripts/postbuild-sw.mjs",
     "start": "next start",
     "lint": "eslint",
-    "test:finance": "tsx scripts/verify-consistency.ts && tsx scripts/test-backup-lock.ts",
+    "test:finance": "tsx scripts/verify-consistency.ts && tsx scripts/test-backup-lock.ts && tsx scripts/test-receipt-guess.ts",
     "test:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/run-tests.ts && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice/fuzz.ts",
     "icons": "node scripts/generate-icons.mjs",
     "size": "node scripts/first-load-bytes.mjs",

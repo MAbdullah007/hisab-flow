@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { guessCategoryName, guessDate } from '../lib/receipt-guess';
+const today = '2026-12-24';
+assert.equal(guessCategoryName('IMTIAZ SUPER MARKET\nMilk 1L 280\nAtta 10kg 1450\nTOTAL Rs 1,730'), 'Groceries');
+assert.equal(guessCategoryName('Student Biryani\nChicken Biryani x2\nTotal 900'), 'Food & Dining');
+assert.equal(guessCategoryName('PSO Fuel Station\nSuper Petrol 10 L\nAmount 2,750'), 'Fuel');
+assert.equal(guessCategoryName('K-Electric bill\nAmount paid 5,400'), 'Bills & Utilities');
+assert.equal(guessCategoryName('Thank you\nTotal 500'), undefined);
+assert.equal(guessDate('Date: 21/12/2026 14:05', today), '2026-12-21');
+assert.equal(guessDate('22-12-26', today), '2026-12-22');
+assert.equal(guessDate('on 3 Dec 2026 at', today), '2026-12-03');
+assert.equal(guessDate('2026-11-30', today), '2026-11-30');
+assert.equal(guessDate('31/02/2026', today), undefined);
+assert.equal(guessDate('valid till 10/01/2027', today), undefined);
+console.log('PASS receipt category and date guesses');

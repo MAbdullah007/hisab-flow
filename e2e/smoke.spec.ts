@@ -46,12 +46,14 @@ test('reads an amount from a receipt photo on the device', async ({ page, browse
     g.fillText('TOTAL Rs 1,250', 80, 860);
     return c.toDataURL('image/png').split(',')[1];
   });
-  await page.getByRole('navigation').getByRole('button', { name: 'More', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible({ timeout: 20_000 }); // lazy-loaded tab
-  await page.getByRole('button', { name: /Bank SMS or receipt/ }).first().click();
+  // The Add sheet itself offers Scan receipt, so users find it without opening More.
+  await page.getByRole('button', { name: 'Add (hold to speak)' }).click();
+  await page.getByRole('button', { name: 'Scan receipt' }).click();
+  await expect(page.getByRole('heading', { name: 'Bank SMS or receipt' })).toBeVisible({ timeout: 20_000 });
   await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(page.locator('input[inputmode=decimal]')).toHaveValue('1250', { timeout: 120_000 });
   await expect(page.locator('input[name=note]')).toHaveValue('Imtiaz Super Market');
+  await expect(page.getByText('Category found')).toContainText('Groceries');
   expect(outside, 'photo reader must not call other servers').toEqual([]);
 });
 

@@ -1,4 +1,6 @@
 'use client';
+import { useShell } from '@/components/shell/shell-context';
+import { lockText } from '@/components/more/lock-text';
 
 // Add / edit sheet, one thing per step (the amount is pinned on top and never scrolls away):
 //   1 Amount   : type switch · big amount · Today/Cash chips · "Category: Select ›" · quick repeats,
@@ -13,7 +15,7 @@ import { DateField } from '@/components/ui/DateField';
 import { confirmSheet } from '@/lib/ui/confirm';
 import { bookSuffix } from '@/lib/books';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
+import { ScanText, Calendar, Camera, Check, ChevronRight, Copy, LayoutGrid, ListPlus, Mic, Trash2, Wallet, X, History } from 'lucide-react';
 import type { AppData } from '@/lib/app-data';
 import { db, getReceipt } from '@/lib/db';
 import { localDate, localTime } from '@/lib/date';
@@ -110,6 +112,7 @@ function forgetDraft() {
 }
 
 function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, startInBulk, prefill }: AddSheetProps) {
+  const shell = useShell();
   const t = useT();
   const lang = useLang();
   const money = useMemo(() => moneyFmt(data), [data]);
@@ -1074,6 +1077,20 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
             {t('add.speak')}
           </button>
         )}
+        {!isEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic('tap');
+              onClose();
+              shell.openMore('scan');
+            }}
+            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-50 text-[14px] font-semibold text-sky-800 active:scale-[0.98] active:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:bg-sky-950/50 dark:text-sky-300"
+          >
+            <ScanText className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            {lockText('scanFromPhoto')}
+          </button>
+        )}
         </div>
         <Keypad
           onKey={onKey}
@@ -1098,6 +1115,13 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
           onPick={pickCategory}
           onLong={longPickCategory}
           onMore={() => setView('allCats')}
+          categories={categories}
+          kind={kind}
+          onNewNamed={(name) => {
+            setNewCatName(name);
+            setNewCatParent(undefined);
+            setView('newCat');
+          }}
           onNew={() => {
             setNewCatName('');
             setNewCatParent(undefined);

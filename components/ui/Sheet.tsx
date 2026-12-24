@@ -196,7 +196,7 @@ export function Sheet({
         aria-label={title ? undefined : ariaLabel}
         className={`relative w-full md:max-w-lg flex flex-col bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100
           rounded-t-[28px] md:rounded-[28px] shadow-lg transition-transform duration-150 overscroll-contain
-          ${size === 'screen' ? '' : 'motion-safe:animate-[hf-sheet-up_140ms_cubic-bezier(0.2,0.8,0.2,1)]'} ${className}`}
+          ${size === 'screen' ? 'md:h-[90dvh]! md:max-h-[90dvh]! md:pt-0!' : 'motion-safe:animate-[hf-sheet-up_140ms_cubic-bezier(0.2,0.8,0.2,1)]'} ${className}`}
         style={{
           maxHeight: `calc(${size === 'screen' ? 100 : 92}dvh - ${kbInset}px)`,
           height: size !== 'auto' ? `calc(${size === 'screen' ? 100 : 92}dvh - ${kbInset}px)` : undefined,

@@ -9,6 +9,11 @@ import { localDate } from '@/lib/date';
 import { PageHeader, inputCls, mutedCls } from './ui';
 import { lockText } from './lock-text';
 import { guessTitle, hasNativeReader, readImageText } from '@/lib/ocr';
+import { guessCategoryName, guessDate } from '@/lib/receipt-guess';
+import { displayName } from '@/lib/categories';
+import { useLang } from '@/lib/i18n';
+import type { Category } from '@/lib/types';
+import { Tag } from 'lucide-react';
 
 // Ignore unlabelled digit strings, which often identify accounts or reference numbers.
 export function suggestedAmounts(text:string): number[] {
@@ -23,8 +28,9 @@ export function suggestedAmounts(text:string): number[] {
   return [...values];
 }
 
-export function ScanPage({onBack}:{onBack:()=>void}) {
+export function ScanPage({onBack, categories}:{onBack:()=>void; categories:Category[]}) {
   const t = useT();
+  const lang = useLang();
   const shell = useShell();
   const [native] = useState(hasNativeReader);
   const [progress,setProgress] = useState(0);
@@ -35,6 +41,10 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
   const [failed,setFailed] = useState(false);
   const [income,setIncome] = useState(false);
   const suggestions = suggestedAmounts(text);
+  const [today] = useState(localDate);
+  const dateGuess = text ? guessDate(text, today) : undefined;
+  const catName = text ? guessCategoryName(text, income ? 'income' : 'expense') : undefined;
+  const category = catName ? categories.find(c => c.name === catName && c.type === (income ? 'income' : 'expense') && c.parentId == null) : undefined;
 
   function readText(value:string) {
     setText(value);
@@ -98,7 +108,7 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
       e.preventDefault();
       const fields = new FormData(e.currentTarget);
       shell.openAdd({defaultDate:String(fields.get('date')), prefill:{
-        title:'', note:String(fields.get('note')||'').trim(), type:income?'income':'expense', amount:Number(amount)
+        title:'', note:String(fields.get('note')||'').trim(), type:income?'income':'expense', amount:Number(amount), categoryId:category?.id
       }});
       setText(''); setAmount(''); setIncome(false); setNote(''); e.currentTarget.reset();
     }}>
@@ -121,7 +131,8 @@ export function ScanPage({onBack}:{onBack:()=>void}) {
       <div className="flex gap-2">{[false,true].map(value=><button key={String(value)} type="button" aria-pressed={income===value}
         className={button+' flex-1 aria-pressed:bg-emerald-700 aria-pressed:text-white'}
         onClick={()=>setIncome(value)}>{t(value?'common.income':'common.expense')}</button>)}</div>
-      <label className="block">{t('more.date')}<DateField name="date"  required defaultValue={localDate()} className={inputCls}/></label>
+      {category && <p role="status" className="flex items-center gap-2 text-sm"><Tag size={16} aria-hidden className="text-emerald-600"/>{lockText('scanCategory')}: <b>{displayName(category, lang)}</b></p>}
+      <label className="block">{t('more.date')}<DateField key={dateGuess ?? 'today'} name="date" required defaultValue={dateGuess ?? today} className={inputCls}/></label>
       <label className="block">{t('more.noteOptional')}<input name="note" value={note} onChange={e=>setNote(e.target.value)} maxLength={500} className={inputCls}/></label>
       <p className={'text-sm '+mutedCls}>{t('more.scanReview')}</p>
       <button disabled={busy||!(Number(amount)>0)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 font-semibold text-white disabled:opacity-50">{t('more.reviewDraft')}<ArrowRight size={18} className="rtl:rotate-180"/></button>

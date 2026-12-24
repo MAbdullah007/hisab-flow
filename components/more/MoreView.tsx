@@ -29,6 +29,7 @@ import { useT } from '@/lib/i18n';
 import { useBackHandler } from '@/lib/ui/use-back';
 import { useShell } from '@/components/shell/shell-context';
 import { ScanPage } from './ScanPage';
+import { lockText } from './lock-text';
 import { FinancePage } from './FinancePage';
 import { AccountsPage, netWorth } from './AccountsPage';
 import { BackupPage } from './BackupPage';
@@ -125,7 +126,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
     return [
       {
         id: 'scan', icon: <ScanText className="h-5 w-5" strokeWidth={1.75} />, title: t('more.scanTitle'),
-        value: t('more.reviewDraft'), sub: t('more.bankText'), used: true,
+        value: t('more.reviewDraft'), sub: lockText('scanTile'), used: true,
       },
       {
         id: 'planning', icon: <Target className="h-5 w-5" strokeWidth={1.75} />, title: t('more.planning'),
@@ -213,7 +214,7 @@ export function MoreView({ data, initialPage = 'hub' }: { data: AppData; initial
   const spare = tiles.filter((x) => !x.used && OPTIONAL.has(x.id));
 
   switch (page) {
-    case 'scan': return <ScanPage onBack={back} />;
+    case 'scan': return <ScanPage onBack={back} categories={data.categories} />;
     case 'planning': return <FinancePage data={data} onBack={back} />;
     case 'budgets':
       return <BudgetsPage data={data} onBack={back} />;

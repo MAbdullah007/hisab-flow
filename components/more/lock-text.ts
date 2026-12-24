@@ -18,6 +18,10 @@ const copy = {
  readPhoto: ['Reading the photo on this phone…','Photo isi phone par parhi ja rahi hai…','تصویر اسی فون پر پڑھی جا رہی ہے…'],
  firstPhoto: ['First time only: downloads the reader (about 7 MB) from this app. After that it works offline.','Sirf pehli baar: reader (taqreeban 7 MB) isi app se download hoga. Phir offline chalega.','صرف پہلی بار: ریڈر (تقریباً ۷ ایم بی) اسی ایپ سے ڈاؤن لوڈ ہوگا۔ پھر آف لائن چلے گا۔'],
  binEmpty: ['The recycle bin is empty.','Recycle bin khaali hai.','ری سائیکل بن خالی ہے۔'],
+ scanTile: ['Photo of a receipt or bill → entry','Raseed ya bill ki photo se entry','رسید یا بل کی تصویر سے اندراج'],
+ scanCategory: ['Category found','Category mili','کیٹیگری ملی'],
+ scanFromPhoto: ['Scan receipt','Raseed scan','رسید اسکین'],
+ dayEmpty: ['No entries on this day.','Is din koi entry nahi.','اس دن کوئی اندراج نہیں۔'],
  photoFailed: ['Could not read text from this photo. Try a clearer photo, or type the amount.','Is photo se text nahi parha gaya. Saaf photo lo ya raqam likh do.','اس تصویر سے متن نہیں پڑھا گیا۔ صاف تصویر لیں یا رقم لکھیں۔'],
 };
 export const lockText = (key:keyof typeof copy) => copy[key][{en:0,roman:1,ur:2}[getLang()]];

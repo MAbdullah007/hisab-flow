@@ -67,9 +67,16 @@ export function CategoryGrid({
   onLong,
   onMore,
   onNew,
+  onNewNamed,
+  categories,
+  kind,
   children,
 }: {
   top: Category[];
+  /** all categories + kind: the search box filters right here, no extra screen */
+  categories?: Category[];
+  kind?: CatKind;
+  onNewNamed?: (name: string) => void;
   total: number;
   selectedId?: number;
   onPick: (c: Category) => void;
@@ -81,9 +88,30 @@ export function CategoryGrid({
 }) {
   const t = useT();
   const lang = useLang();
+  const [q, setQ] = useState('');
+  const inline = !!categories && !!kind;
   return (
     <div>
-      <button type="button" onClick={onMore} className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-slate-100 px-3 text-sm dark:bg-slate-800"><Search className="h-4 w-4" />{t('add.searchCategory')}</button>
+      {inline ? (
+        <label className="relative mb-2 block">
+          <span className="sr-only">{t('add.searchCategory')}</span>
+          <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('add.searchCategory')}
+            enterKeyHint="search"
+            autoComplete="off"
+            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 ps-10 pe-3 text-[15px] placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
+          />
+        </label>
+      ) : (
+        <button type="button" onClick={onMore} className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-slate-100 px-3 text-sm dark:bg-slate-800"><Search className="h-4 w-4" />{t('add.searchCategory')}</button>
+      )}
+      {inline && q.trim() ? (
+        <CategoryResults categories={categories} kind={kind} selectedId={selectedId} q={q} onPick={(c) => { setQ(''); onPick(c); }} onNew={(name) => (onNewNamed ? onNewNamed(name) : onNew())} />
+      ) : <>
       <div className="grid grid-cols-3 min-[380px]:grid-cols-4 gap-2">
         {top.map((c) => (
           <CategoryTile key={c.id} cat={c} label={displayName(c, lang)} selected={c.id === selectedId} onPick={onPick} onLong={onLong} />
@@ -112,6 +140,7 @@ export function CategoryGrid({
           {t('common.newCategory')}
         </button>
       </div>
+      </>}
     </div>
   );
 }
@@ -173,25 +202,24 @@ export function SubChips({
   );
 }
 
-/** Full list: parents with their subs nested, searchable. Typing a name that does not exist offers to create it. */
-export function CategoryPicker({
+/** Matching parents with their subs nested. Typing a name that does not exist offers to create it. */
+export function CategoryResults({
   categories,
   kind,
   selectedId,
+  q,
   onPick,
-  onBack,
   onNew,
 }: {
   categories: Category[];
   kind: CatKind;
   selectedId?: number;
+  q: string;
   onPick: (c: Category) => void;
-  onBack: () => void;
   onNew: (name: string) => void;
 }) {
   const t = useT();
   const lang = useLang();
-  const [q, setQ] = useState('');
   const groups = useMemo(
     () => rootsOf(categories, kind).map((root) => ({ root, subs: childrenOf(root.id, categories) })),
     [categories, kind]
@@ -220,24 +248,7 @@ export function CategoryPicker({
   }, [groups, lang, deferred]);
 
   return (
-    <div>
-      <SubHeader title={t('add.allCategories')} onBack={onBack} backLabel={t('add.back')} />
-      <label className="relative mb-3 block">
-        <span className="sr-only">{t('add.searchCategory')}</span>
-        <Search
-          className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-          strokeWidth={ICON_STROKE}
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t('add.searchCategory')}
-          enterKeyHint="search"
-          className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 ps-10 pe-3 text-[15px] placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
-        />
-      </label>
+    <>
       <ul className="space-y-1" inert={deferred !== q}>
         {shown.map(({ root, subs }) => {
           const on = root.id === selectedId;
@@ -311,6 +322,48 @@ export function CategoryPicker({
           {t('common.newCategory')}
         </button>
       )}
+    </>
+  );
+}
+
+/** Full list ("All categories") with its own search box. */
+export function CategoryPicker({
+  categories,
+  kind,
+  selectedId,
+  onPick,
+  onBack,
+  onNew,
+}: {
+  categories: Category[];
+  kind: CatKind;
+  selectedId?: number;
+  onPick: (c: Category) => void;
+  onBack: () => void;
+  onNew: (name: string) => void;
+}) {
+  const t = useT();
+  const [q, setQ] = useState('');
+  return (
+    <div>
+      <SubHeader title={t('add.allCategories')} onBack={onBack} backLabel={t('add.back')} />
+      <label className="relative mb-3 block">
+        <span className="sr-only">{t('add.searchCategory')}</span>
+        <Search
+          className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          strokeWidth={ICON_STROKE}
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('add.searchCategory')}
+          enterKeyHint="search"
+          className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 ps-10 pe-3 text-[15px] placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-400"
+        />
+      </label>
+      <CategoryResults categories={categories} kind={kind} selectedId={selectedId} q={q} onPick={onPick} onNew={onNew} />
     </div>
   );
 }
