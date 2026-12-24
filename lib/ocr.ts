@@ -65,7 +65,9 @@ export function guessTitle(text: string): string {
   for (const raw of text.split(/\r?\n/).slice(0, 8)) {
     const line = raw.replace(/[^\p{L}\p{N}&'. -]/gu, ' ').replace(/\s+/g, ' ').trim();
     const letters = (line.match(/\p{L}/gu) || []).length;
-    if (letters >= 3 && letters >= line.length / 2 && line.length <= 40 && !/\b(receipt|invoice|tax|date|time|bill|cash|total|ntn|strn|tel|phone)\b/i.test(line)) return line;
+    // skip phone status bars ("5:30 wal FTE"), app screen titles and receipt headings
+    if (/\d{1,2}[:.]\d{2}/.test(raw) || /^(lte|wifi|vo|4g|5g)\b/i.test(line)) continue;
+    if (letters >= 3 && letters >= line.length / 2 && line.length <= 40 && !/\b(receipt|invoice|tax|date|time|bill|cash|total|ntn|strn|tel|phone|checkout|order|summary|payment|details|back|cart)\b/i.test(line)) return line;
   }
   return '';
 }

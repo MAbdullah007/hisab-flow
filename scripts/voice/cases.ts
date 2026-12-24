@@ -556,4 +556,13 @@ export const cases: Case[] = [
   add('janaza ka kharcha 5000', { a: 5000, c: O }),
   add('sim load 500', { a: 500, c: MO }),
   add('bike petrol 1000', { a: 1000, c: FU }),
+  // command words and date words stay out of the title ("add kar do", "2 din pehle")
+  add('chai add kar do 2 din pahle 500', { a: 500, c: T, t: 'Chai', d: -2 }),
+  add('ek chai add kar do 2 din pehle 500 rupay ki', { a: 500, c: T, t: 'Chai', d: -2 }),
+  add('500 ki chai add kar dein 3 din pehle', { a: 500, c: T, t: 'Chai', d: -3 }),
+  add('chai ... 500 ... kal', { a: 500, c: T, t: 'Chai', d: -1 }),
+  add('chai, umm, 500, kal wali', { a: 500, c: T, t: 'Chai', d: -1 }),
+  add('chai likh do 500 kal', { a: 500, c: T, t: 'Chai', d: -1 }),
+  add('please add chai 500 two days ago', { a: 500, c: T, t: 'Chai', d: -2 }),
+  add('chai ke 500 note kar lo', { a: 500, c: T, t: 'Chai', d: 0 }),
 ];

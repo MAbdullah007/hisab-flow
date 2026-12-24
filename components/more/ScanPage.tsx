@@ -10,6 +10,7 @@ import { PageHeader, inputCls, mutedCls } from './ui';
 import { lockText } from './lock-text';
 import { guessTitle, hasNativeReader, readImageText } from '@/lib/ocr';
 import { guessCategoryName, guessDate } from '@/lib/receipt-guess';
+import { isMisreadTotal, itemsNote, readReceipt } from '@/lib/receipt-parse';
 import { displayName } from '@/lib/categories';
 import { useLang } from '@/lib/i18n';
 import type { Category } from '@/lib/types';
@@ -18,11 +19,14 @@ import { Tag } from 'lucide-react';
 // Ignore unlabelled digit strings, which often identify accounts or reference numbers.
 export function suggestedAmounts(text:string): number[] {
   const values = new Set<number>();
+  // a labelled final total ("Total", "Grand total") goes first; the same digits without the dot are a misread
+  const total = readReceipt(text).total;
+  if (total != null) values.add(total);
   const pattern = /(?:\b(?:grand\s+total|total|amount(?:\s+paid)?|paid|debited|credited|pkr|rs\.?|rupees)\b|₨)\s*(?:[.:=-]\s*)?(?:rs\.?|pkr|₨)?\s*(\d[\d,]*(?:\.\d{1,2})?)(?![\d.,]\d|\d)/gi;
   for (const match of text.matchAll(pattern)) {
     if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d{1,2})?$/.test(match[1].replace(/,$/, ''))) continue;
     const n = Number(match[1].replaceAll(',',''));
-    if(n>0 && n<1e12) values.add(n);
+    if(n>0 && n<1e12 && !isMisreadTotal(n,total)) values.add(n);
     if(values.size>=12) break;
   }
   return [...values];
@@ -41,9 +45,11 @@ export function ScanPage({onBack, categories}:{onBack:()=>void; categories:Categ
   const [failed,setFailed] = useState(false);
   const [income,setIncome] = useState(false);
   const suggestions = suggestedAmounts(text);
+  const receipt = text ? readReceipt(text) : undefined;
+  const [withItems,setWithItems] = useState(false);
   const [today] = useState(localDate);
   const dateGuess = text ? guessDate(text, today) : undefined;
-  const catName = text ? guessCategoryName(text, income ? 'income' : 'expense') : undefined;
+  const catName = text ? (!income && receipt?.category) || guessCategoryName(text, income ? 'income' : 'expense') : undefined;
   const category = catName ? categories.find(c => c.name === catName && c.type === (income ? 'income' : 'expense') && c.parentId == null) : undefined;
 
   function readText(value:string) {
@@ -64,8 +70,10 @@ export function ScanPage({onBack, categories}:{onBack:()=>void; categories:Categ
       const value = result.slice(0,12000);
       readText(value);
       const found = suggestedAmounts(value);
-      if(found.length===1) setAmount(String(found[0]));
-      setNote(n=>n || guessTitle(value));
+      const info = readReceipt(value);
+      if(info.total!=null) setAmount(String(info.total));
+      else if(found.length===1) setAmount(String(found[0]));
+      setNote(n=>n || info.merchant || guessTitle(value));
     } catch {
       setFailed(true);
     } finally {
@@ -107,16 +115,19 @@ export function ScanPage({onBack, categories}:{onBack:()=>void; categories:Categ
     <form className="space-y-3" onSubmit={e=>{
       e.preventDefault();
       const fields = new FormData(e.currentTarget);
+      const base = String(fields.get('note')||'').trim();
+      const list = withItems && receipt?.items.length ? itemsNote(receipt.items, 480 - base.length) : '';
       shell.openAdd({defaultDate:String(fields.get('date')), prefill:{
-        title:'', note:String(fields.get('note')||'').trim(), type:income?'income':'expense', amount:Number(amount), categoryId:category?.id
+        title:'', note:(list ? (base ? base+': ' : '')+list : base).slice(0,500), type:income?'income':'expense', amount:Number(amount), categoryId:category?.id
       }});
-      setText(''); setAmount(''); setIncome(false); setNote(''); e.currentTarget.reset();
+      setText(''); setAmount(''); setIncome(false); setNote(''); setWithItems(false); e.currentTarget.reset();
     }}>
       <section className={section}>
         {step(2,t('more.scanAmount'))}
         <p role="status" className={'text-sm '+mutedCls}>
           {t(suggestions.length ? 'more.scanChoose' : text.trim() ? 'more.scanMissing' : 'more.scanManual')}
         </p>
+        {receipt?.total!=null && <p role="status" className="text-sm font-medium text-emerald-800 dark:text-emerald-300">{lockText('totalFound')}: <span dir="ltr">{receipt.total.toLocaleString('en-PK')}</span></p>}
         {suggestions.length > 0 && <div className="flex flex-wrap gap-2">
           {suggestions.map(n=><button type="button" className={button+' aria-pressed:bg-emerald-700 aria-pressed:text-white'} dir="ltr"
             key={n} aria-pressed={Number(amount)===n} onClick={()=>setAmount(String(n))}>{n.toLocaleString('en-PK')}</button>)}
@@ -134,6 +145,10 @@ export function ScanPage({onBack, categories}:{onBack:()=>void; categories:Categ
       {category && <p role="status" className="flex items-center gap-2 text-sm"><Tag size={16} aria-hidden className="text-emerald-600"/>{lockText('scanCategory')}: <b>{displayName(category, lang)}</b></p>}
       <label className="block">{t('more.date')}<DateField key={dateGuess ?? 'today'} name="date" required defaultValue={dateGuess ?? today} className={inputCls}/></label>
       <label className="block">{t('more.noteOptional')}<input name="note" value={note} onChange={e=>setNote(e.target.value)} maxLength={500} className={inputCls}/></label>
+      {receipt && receipt.items.length>1 && <label className="flex min-h-11 items-center gap-3 text-sm">
+        <input type="checkbox" checked={withItems} onChange={e=>setWithItems(e.target.checked)} className="size-5 accent-emerald-700"/>
+        <span>{lockText('itemsInNote').replace('{n}', String(receipt.items.length))}<span className={'block text-xs '+mutedCls}>{lockText('oneEntry')}</span></span>
+      </label>}
       <p className={'text-sm '+mutedCls}>{t('more.scanReview')}</p>
       <button disabled={busy||!(Number(amount)>0)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 font-semibold text-white disabled:opacity-50">{t('more.reviewDraft')}<ArrowRight size={18} className="rtl:rotate-180"/></button>
       </section>

@@ -93,8 +93,9 @@ export async function applyVoicePlan(plan: VoicePlan, edits?: VoiceApplyEdits): 
               type: e.type,
               amount: e.amount,
               title: e.title.trim() || 'Voice entry',
-              // the entry note (Transaction.description): who / why words, else the transcript for reference
-              description: e.note?.trim() ? e.note.trim() : plan.transcript.trim(),
+              // the entry note (Transaction.description): only the who / why words the parser kept.
+              // Never the whole sentence: "chai add kar do 2 din pehle" must save as just "Chai".
+              description: e.note?.trim() ?? '',
               categoryId,
               accountId,
               toAccountId: e.type === 'transfer' ? e.toAccountId : undefined,

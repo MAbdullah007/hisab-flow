@@ -1071,10 +1071,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               haptic('tap');
               setView('voice');
             }}
-            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-50 text-[14px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
+            aria-label={t('add.speak')}
+            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-50 px-2 text-[13px] font-semibold text-emerald-700 active:scale-[0.98] active:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300"
           >
-            <Mic className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-            {t('add.speak')}
+            <Mic className="size-[18px] shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span className="truncate">{lockText('speakShort')}</span>
           </button>
         )}
         {!isEdit && (
@@ -1085,10 +1086,11 @@ function AddSheetBody({ onClose, data, editingTx, defaultDate, defaultType, star
               onClose();
               shell.openMore('scan');
             }}
-            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-50 text-[14px] font-semibold text-sky-800 active:scale-[0.98] active:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:bg-sky-950/50 dark:text-sky-300"
+            aria-label={lockText('scanFromPhoto')}
+            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-sky-50 px-2 text-[13px] font-semibold text-sky-800 active:scale-[0.98] active:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:bg-sky-950/50 dark:text-sky-300"
           >
-            <ScanText className="h-5 w-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-            {lockText('scanFromPhoto')}
+            <ScanText className="size-[18px] shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span className="truncate">{lockText('scanShort')}</span>
           </button>
         )}
         </div>

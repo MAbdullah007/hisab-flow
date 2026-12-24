@@ -22,6 +22,17 @@ const copy = {
  scanCategory: ['Category found','Category mili','کیٹیگری ملی'],
  scanFromPhoto: ['Scan receipt','Raseed scan','رسید اسکین'],
  dayEmpty: ['No entries on this day.','Is din koi entry nahi.','اس دن کوئی اندراج نہیں۔'],
+ totalFound: ['Total found','Total mil gaya','ٹوٹل مل گیا'],
+ itemsInNote: ['Add the {n} items to the note','{n} cheezon ki list note mein daal do','{n} چیزوں کی فہرست نوٹ میں ڈال دیں'],
+ oneEntry: ['Saved as one entry with the total amount.','Ek hi entry banegi, total raqam ke saath.','ایک ہی اندراج بنے گا، کل رقم کے ساتھ۔'],
+ speakShort: ['Speak','Bol kar','بول کر'],
+ scanShort: ['Scan bill','Bill scan','بل اسکین'],
+ dayTotal: ['Expenses','Kharcha','خرچ'],
+ dayIncome: ['Income','Aamdani','آمدنی'],
+ backToMonth: ['Back to month','Mahine par wapas','مہینے پر واپس'],
+ overBudget: ['Over daily budget','Roz ke budget se zyada','روزانہ بجٹ سے زیادہ'],
+ withinBudget: ['Within daily budget','Roz ke budget mein','روزانہ بجٹ کے اندر'],
+ addThisDay: ['Add entry for this day','Is din ki entry daalo','اس دن کا اندراج ڈالیں'],
  photoFailed: ['Could not read text from this photo. Try a clearer photo, or type the amount.','Is photo se text nahi parha gaya. Saaf photo lo ya raqam likh do.','اس تصویر سے متن نہیں پڑھا گیا۔ صاف تصویر لیں یا رقم لکھیں۔'],
 };
 export const lockText = (key:keyof typeof copy) => copy[key][{en:0,roman:1,ur:2}[getLang()]];

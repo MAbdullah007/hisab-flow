@@ -52,7 +52,7 @@ test('reads an amount from a receipt photo on the device', async ({ page, browse
   await expect(page.getByRole('heading', { name: 'Bank SMS or receipt' })).toBeVisible({ timeout: 20_000 });
   await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(page.locator('input[inputmode=decimal]')).toHaveValue('1250', { timeout: 120_000 });
-  await expect(page.locator('input[name=note]')).toHaveValue('Imtiaz Super Market');
+  await expect(page.locator('input[name=note]')).toHaveValue('Imtiaz');
   await expect(page.getByText('Category found')).toContainText('Groceries');
   expect(outside, 'photo reader must not call other servers').toEqual([]);
 });
@@ -80,4 +80,23 @@ test('amounts hidden on Home can be shown again from History', async ({ page }) 
   await expect(show).toHaveAttribute('aria-pressed', 'true');
   await show.click();
   await expect(page.getByRole('button', { name: 'Hide amounts' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('calendar: tapping a day opens that day\'s entries, back returns to the month', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add (hold to speak)' }).click();
+  for (const d of ['7', '5']) await page.getByRole('button', { name: d, exact: true }).first().click();
+  await page.getByRole('button', { name: /Next/ }).first().click();
+  await page.getByText('Pick a category').first().waitFor();
+  await page.getByRole('button', { name: /Groceries/ }).first().click();
+  await page.getByRole('button', { name: 'Save expense' }).click();
+  await page.getByRole('button', { name: 'Calendar', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  await dialog.locator(`[data-day="${today}"]`).click();
+  await expect(dialog.getByRole('listitem').filter({ hasText: '75' })).toBeVisible();
+  await page.screenshot({ path: `test-results/calendar-day-${test.info().project.name}.png` });
+  await dialog.getByRole('button', { name: 'Back to month' }).click();
+  await expect(dialog.locator(`[data-day="${today}"]`)).toBeVisible();
+  await page.screenshot({ path: `test-results/calendar-month-${test.info().project.name}.png` });
 });
