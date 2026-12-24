@@ -56,7 +56,7 @@ jobs:
           if grep -q "__PRECACHE__" out/sw.js; then echo "sw.js precache list was not generated"; exit 1; fi
           node scripts/first-load-bytes.mjs | tail -1
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ./out
 
